@@ -44,6 +44,7 @@
   <!-- ros2_control plugins, loaded at runtime from the URDF; nothing here compiles against
        them. -->
   <exec_depend>g1_hardware_interface</exec_depend>
+  <exec_depend>g1_inspire_hand</exec_depend>
   <exec_depend>g1_hand_interface</exec_depend>
 
   <!-- Manual teleop demo dependency (see README). -->

@@ -94,7 +94,7 @@ Localization has a committed map for `navigation` and `apartment` only.
 | `mock_margin_m` | `0.005` | How far past an object's box the mock's mask may spill. |
 | `grasp_source` | `fixed_top_down` | `fixed_top_down`, or `generated`, which needs a `grasp_engine` that answers. |
 | `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (the GraspGenX server on the host). |
-| `grasp_offset` | `[0.0, 0.0, 0.07, 1.5707963, 0.0, 3.1415927]` | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
+| `grasp_offset` | empty: the hand's server YAML sets it | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
 | `only_from_below` | `false` | Test aid: the mock generator offers only grasps from under the table, which the filter must refuse. |
 | `vla` | `false` | The learned-grasp skill and its policy engine. Needs `manipulation:=true`. |
 | `vla_engine` | `mock` | `mock` needs no model. `groot` talks to a policy server outside the container. |
@@ -105,7 +105,7 @@ The other launch files:
 - `sim.launch.py` takes `headless`, `world`, `hand_model`, `sensors`, `cameras`, `odometry`, `pin_pelvis` and `sim_start_delay_s` (default `2.0`) with the meanings above. It also takes `rviz`, to open `g1_sensors.rviz` with sensors on.
 - `rviz.launch.py` takes `rviz_config` (required) and `node_name` (`rviz2`).
 - `control.launch.py` takes `pin_pelvis`, which `sim.launch.py` sets, and `controllers_overrides` (empty): a params file layered over `g1_controllers`' controller config. `sim.launch.py` passes it on for tests such as `test_emergency_freeze`.
-- `control.launch.py` also takes `hardware` (`false`), `robot_address` (empty), `hands` (`true`) and `hand_model` (`dex3`), described in [Running on the robot](#running-on-the-robot). `hand_model:=inspire` layers `g1_controllers`' `lowcmd_controllers_inspire.yaml` on.
+- `control.launch.py` also takes `hardware` (`false`), `robot_address` (empty), `hands` (`true`) and `hand_model` (`inspire`), described in [Running on the robot](#running-on-the-robot). `hand_model:=inspire` layers `g1_controllers`' `lowcmd_controllers_inspire.yaml` on.
 
 `world_model.launch.py` starts canopy with the G1's odometry and LiDAR topics and its own
 `config/world_model.yaml`. Its arguments:
@@ -117,6 +117,7 @@ The other launch files:
 | `detector` | `false` | `detector:=true` starts canopy's detector per camera against the host semantic server. `detector:=mock` starts canopy_perception's mock per camera instead, with `config/mock_detector.yaml`, looking for every label in `worlds/<world>.truth.yaml` (`world`, default `apartment`). |
 | `describe` | `false` | `describe:=true` names objects and types rooms through canopy_perception's describer. |
 | `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It runs against canopy's semantic server started with SAM 3.1 (`./scripts/serve.sh canopy --detector sam3.1`), with `config/segmenter.yaml`. |
+| `camera_transport` | `raw` | `compressed` has canopy read each camera's JPEG color and lossless PNG depth and decode them on this machine under `/decoded`, for a link too slow for raw images, such as WiFi to the robot. |
 | `rviz` | `false` | `rviz:=true` opens `config/world_model.rviz`, canopy's view with the chest camera added. |
 
 [docs/guides/world-model.md](../../../docs/guides/world-model.md) runs it with an exploration tree.
@@ -137,14 +138,14 @@ The [guides](../../../docs/guides/) cover each combination in full.
 ## Running on the robot
 
 `control.launch.py hardware:=true` drives the physical G1. Run it on the robot's Orin, where
-`scripts/robot.sh` builds and runs the robot-side packages in their own image, detached from the
-operator's session:
+`scripts/robot/robot.sh` builds and runs the robot-side packages in their own image, detached from
+the operator's session:
 
 ```bash
-./scripts/robot.sh start control           # control.launch.py hardware:=true, logs on the Orin
-./scripts/robot.sh start sensors           # robot_sensors.launch.py
-./scripts/robot.sh stop control            # Ctrl-C's release, then exits
-./scripts/robot.sh operator ros2 control list_controllers
+./scripts/robot/robot.sh start control           # control.launch.py hardware:=true, logs on the Orin
+./scripts/robot/robot.sh start sensors           # robot_sensors.launch.py
+./scripts/robot/robot.sh stop control            # Ctrl-C's release, then exits
+./scripts/robot/robot.sh operator ros2 control list_controllers
 ```
 
 Robot work runs on ROS domain 7 and has a Zenoh router on each machine. The Orin's container runs
@@ -153,6 +154,12 @@ operator's in the dev container, on loopback port 7448, and links it to the Orin
 operator's nodes connect to it alone. The simulator's router on the operator's machine stays off
 that link, so its graph (domain 1) never meets the robot's. A new robot image needs
 `robot.sh down` and `robot.sh up` to recreate the container.
+
+The operator's machine reaches the Orin over the Ethernet cable or over the Orin's WiFi hotspot;
+over WiFi, `world_model.launch.py camera_transport:=compressed` reads the head camera as JPEG color
+and lossless PNG depth (`config/robot_camera.yaml`). The
+[real-robot guide](../../../docs/guides/real-robot.md) covers the link, a whole session and the
+Inspire hands.
 
 - `hardware:=true` points the SDK at the robot's own DDS domain, releases Unitree's onboard
   controller (a robot reboot gives it back), layers `g1_controllers`'
@@ -177,13 +184,13 @@ the policy's controllers by hand, inactive, if a spawner hung on the Zenoh link 
 them out of `list_controllers`.
 
 ```bash
-./scripts/robot.sh stand
-./scripts/robot.sh arm acquire     # the arms to MoveIt's trajectory controller; `release` returns them
-./scripts/robot.sh release         # in its stand: arms and legs back to freeze, then stop everything
+./scripts/robot/robot.sh stand
+./scripts/robot/robot.sh arm acquire     # the arms to MoveIt's trajectory controller; `release` returns them
+./scripts/robot/robot.sh release         # in its stand: arms and legs back to freeze, then stop everything
 ```
 
-`release` asks first, since a robot that stands when control stops falls. The navigation guide's
-launcher runs these from split panes ([On the real robot](../../../docs/guides/navigation-and-moveit.md#on-the-real-robot)).
+`release` asks first, since a robot that stands when control stops falls. `scripts/robot/demo.sh`
+runs these from split panes ([the real-robot guide](../../../docs/guides/real-robot.md)).
 
 `waist_yaw` is not the policy's. On the robot `waist_freeze_controller` turns it to 0 over 3 s as
 control starts, from wherever the torso hangs, so the robot stands up straight; the waist moves by

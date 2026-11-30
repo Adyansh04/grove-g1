@@ -17,3 +17,8 @@ camera:
     # The URDF owns the camera frames; the driver's own transforms would fight
     # robot_state_publisher's.
     publish_tf: false
+    # The compressed streams a WiFi operator reads (world_model.launch.py camera_transport:=
+    # compressed), encoded only while subscribed. Measured at 15 Hz on the Orin: JPEG 80 is 7.9
+    # Mbit/s (95: 17.4), and PNG level 1 keeps depth lossless at 12.5 Mbit/s for 4 % of a core.
+    camera.color.image_raw.compressed.jpeg_quality: 80
+    camera.aligned_depth_to_color.image_raw.compressedDepth.png_level: 1

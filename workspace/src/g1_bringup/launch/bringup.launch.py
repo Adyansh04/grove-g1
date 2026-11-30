@@ -168,6 +168,7 @@ def _moveit():
     return _include(
         os.path.join(_share("g1_moveit_config"), "launch", "move_group.launch.py"),
         servo=EqualsSubstitution(LaunchConfiguration("vla_execution_mode"), "servo"),
+        hand_model=LaunchConfiguration("hand_model"),
     )
 
 
@@ -192,6 +193,7 @@ def _manipulation(want_perception, visualization, world, hand_model):
         grasp_source=LaunchConfiguration("grasp_source"),
         grasp_offset=LaunchConfiguration("grasp_offset"),
         visualization=visualization,
+        hand_model=hand_model,
     )
 
 
@@ -215,6 +217,7 @@ def _vla():
         os.path.join(_share("g1_vla"), "launch", "vla.launch.py"),
         engine=LaunchConfiguration("vla_engine"),
         execution_mode=LaunchConfiguration("vla_execution_mode"),
+        hand_model=LaunchConfiguration("hand_model"),
     )
 
 

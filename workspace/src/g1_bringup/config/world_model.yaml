@@ -13,11 +13,18 @@
       # Measured on the AGILE gait: Nav2 averages about 0.35 m/s, turning is 1:1 up to 0.84 rad/s.
       travel_speed: 0.35
       turn_speed: 0.8
-      # The detector answers about once a second on frames 1.4-1.9 s old.
-      dwell_time: 2.5
+      # explore.xml's dwell at each heading: since a still frame comes about 1 s into it on a
+      # standing G1, 2 s leaves room for it; SAM 3.1 answers later from the frame's history.
+      dwell_time: 2.0
+      # Exploration over completeness: on the 13 Nov lab run two thirds of 71 viewpoints turned to
+      # 3 headings, and the camera pass kept on until every room's floor was 90 % seen and its
+      # walls 80 %. Two headings and lower goals end each room sooner.
+      max_headings: 2
+      room_floor_goal: 0.75
+      room_face_goal: 0.6
+      min_viewpoint_rate: 3.0
     approach:
-      # Out of the steep part of Nav2's inflation (g1_navigation's nav2_params.yaml: radius
-      # 0.45 m, inflation 0.85 m, scaling 2.5): the target 0.72 m off costs 252·e^(-2.5·0.27)
-      # ≈ 128, half the inscribed cost; anything else at least 0.65 m off, 153.
+      # Outside Nav2's inflation (g1_navigation's nav2_params.yaml: radius 0.45 m, inflation
+      # 0.55 m), so the target costs nothing to stand at.
       standoff: 0.72
       margin: 0.20
