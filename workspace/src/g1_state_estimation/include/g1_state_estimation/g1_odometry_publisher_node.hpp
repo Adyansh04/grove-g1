@@ -134,6 +134,8 @@ private:
     std::string              lidar_body_frame_id_;
     std::vector<std::string> foot_frame_ids_;
     double                   sole_below_foot_m_ = 0.0;
+    /// s. Feet older than this in TF give no height: the odometry's is used.
+    double max_foot_age_s_ = 0.5;
     /// Beyond this the heading is ill-conditioned and the last good one is held instead.
     double                 max_tilt_rad_     = 0.0;
     double                 start_height_m_   = 0.0;

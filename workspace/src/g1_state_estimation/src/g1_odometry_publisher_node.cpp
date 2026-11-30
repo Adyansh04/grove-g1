@@ -57,6 +57,8 @@ G1OdometryPublisher::G1OdometryPublisher(const rclcpp::NodeOptions& options)
     // odometry's z drifts to; empty takes it from the odometry.
     declare_parameter<std::vector<std::string>>("foot_frame_ids", std::vector<std::string>{});
     declare_parameter<double>("sole_below_foot_m", 0.0);
+    // Older feet give no height: a stopped /joint_states would hold it at its last value.
+    declare_parameter<double>("max_foot_age_s", 0.5);
     // Per-sample slerp toward the IMU's tilt; must stay slow, see levelledAttitude().
     declare_parameter<double>("tilt_correction_gain", 0.05);
     declare_parameter<double>("publish_rate_hz", 50.0);
@@ -104,6 +106,7 @@ bool G1OdometryPublisher::readParameters()
     lidar_body_frame_id_  = get_parameter("lidar_body_frame_id").as_string();
     foot_frame_ids_       = get_parameter("foot_frame_ids").as_string_array();
     sole_below_foot_m_    = get_parameter("sole_below_foot_m").as_double();
+    max_foot_age_s_       = get_parameter("max_foot_age_s").as_double();
     if (!foot_frame_ids_.empty() && pelvis_frame_id_.empty())
     {
         RCLCPP_ERROR(
@@ -303,12 +306,15 @@ std::optional<double> G1OdometryPublisher::heightFromFeetInTf(const Quaternion& 
     }
     std::vector<Pose3d> feet;
     feet.reserve(foot_frame_ids_.size());
+    const rclcpp::Time now    = this->now();
+    rclcpp::Time       oldest = now;
     try
     {
         for (const std::string& foot : foot_frame_ids_)
         {
             // The newest leg state: the height is wanted now, not at a scan's start.
             const auto tf = tf_buffer_->lookupTransform(pelvis_frame_id_, foot, tf2::TimePointZero);
+            oldest        = std::min(oldest, rclcpp::Time(tf.header.stamp, now.get_clock_type()));
             feet.push_back(Pose3d{ .x = tf.transform.translation.x,
                                    .y = tf.transform.translation.y,
                                    .z = tf.transform.translation.z,
@@ -326,6 +332,16 @@ std::optional<double> G1OdometryPublisher::heightFromFeetInTf(const Quaternion& 
             5000,
             "No feet in TF (%s): the pelvis height follows the LiDAR odometry.",
             e.what());
+        return std::nullopt;
+    }
+    if (const double age_s = (now - oldest).seconds(); age_s > max_foot_age_s_)
+    {
+        RCLCPP_WARN_THROTTLE(
+            get_logger(),
+            steady_clock_,
+            5000,
+            "The feet in TF are %.1f s old: the pelvis height follows the LiDAR odometry.",
+            age_s);
         return std::nullopt;
     }
     return heightFromFeet(feet, tilt, sole_below_foot_m_);

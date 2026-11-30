@@ -99,6 +99,7 @@ disconnected root off `/tf`.
 | `start_height_m` | `0.0` | `fast_lio` only: body height above the floor at the origin latch. The fast_lio config sets `0.729`. |
 | `foot_frame_ids` | `[]` | Feet whose lower one gives the pelvis height above the floor, through TF, so the published height ignores the LiDAR odometry's z drift on a walking robot. Needs `pelvis_frame_id`. Empty takes the height from the odometry. The fast_lio config sets both `*_ankle_roll_link`. |
 | `sole_below_foot_m` | `0.0` | How far the sole sits below each foot frame's origin, metres. The fast_lio config sets `0.035`. |
+| `max_foot_age_s` | `0.5` | Feet older than this in TF, seconds, give no height: the odometry's z is used, with a warning, so a stopped `/joint_states` cannot hold the height at its last value. |
 | `max_tilt_deg` | `80.0` | Past this tilt the last well-conditioned heading is held. The attitude is still published, since a fallen robot really is tilted. The origin latch waits until the pelvis is within this tilt of upright. Must be in (0, 180). |
 | `publish_rate_hz` | `50.0` | Must be positive. |
 | `publish_odom_msg` | `true` | Publish `~/odom` as well as TF. |
