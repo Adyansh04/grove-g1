@@ -90,7 +90,7 @@ on_robot() {
 
 stack_launch() {
     case "$1" in
-        # No hand components until each hand's RS485 line is checked on the robot.
+        # The hands only when asked (start control hands:=true): each needs its 24 V supply.
         control) echo "ros2 launch g1_bringup control.launch.py hardware:=true" \
             "robot_address:=$ROBOT_LAN_ADDRESS hands:=false" ;;
         sensors) echo "ros2 launch g1_bringup robot_sensors.launch.py" ;;
@@ -158,15 +158,21 @@ stack_running() {
 }
 
 stack_start() {
-    local launch
-    launch="$(stack_launch "$1") ${*:2}"
+    local launch extra="" command
+    # Quoted once for bash -c in the container and once more for the Orin's shell, so an argument
+    # with a space or a quote arrives whole.
+    if (( $# > 1 )); then
+        extra=$(printf ' %q' "${@:2}")
+    fi
+    launch="$(stack_launch "$1")$extra"
     if stack_running "$1"; then
         echo "$1 is already running." >&2
         exit 1
     fi
-    on_robot "mkdir -p $REMOTE_WS/log && docker exec -d -e G1_HAND_MODEL=$HAND_MODEL $CONTAINER bash -c \
-        'source /opt/ros/jazzy/setup.bash && source /root/workspace/install/setup.bash && \
-         exec $launch > /root/workspace/log/$1.log 2>&1'"
+    command="source /opt/ros/jazzy/setup.bash && source /root/workspace/install/setup.bash && \
+exec $launch > /root/workspace/log/$1.log 2>&1"
+    on_robot "mkdir -p $REMOTE_WS/log && docker exec -d -e G1_HAND_MODEL=$HAND_MODEL $CONTAINER \
+        bash -c $(printf '%q' "$command")"
     echo "$1 started; ./scripts/robot/robot.sh log $1 follows it."
 }
 
