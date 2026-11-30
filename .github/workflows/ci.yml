@@ -202,7 +202,7 @@ jobs:
           router=$!
           trap 'kill "$router"' EXIT
           colcon test \
-            --packages-select-regex '^(g1_|canopy)' \
+            --packages-select-regex '^(g1_|canopy|sam3_)' \
             --executor sequential \
             --return-code-on-test-failure \
             --ctest-args -LE simulator
@@ -266,7 +266,7 @@ jobs:
           /opt/ros/jazzy/lib/rmw_zenoh_cpp/rmw_zenohd > zenohd.log 2>&1 &
           router=$!
           trap 'kill "$router"' EXIT
-          colcon test --packages-select-regex '^(g1_|canopy)' --executor sequential \
+          colcon test --packages-select-regex '^(g1_|canopy|sam3_)' --executor sequential \
             --ctest-args -LE simulator
 
       - name: Report
@@ -279,7 +279,7 @@ jobs:
             echo 'largely unmeasured here. Read it per package, not as a repo total.'
             echo
             echo '```'
-            gcovr --root . --filter 'src/(g1_|canopy)' --exclude '.*/test/' \
+            gcovr --root . --filter 'src/(g1_|canopy|sam3_)' --exclude '.*/test/' \
                   --txt --print-summary 2>&1 || echo "gcovr produced no data"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

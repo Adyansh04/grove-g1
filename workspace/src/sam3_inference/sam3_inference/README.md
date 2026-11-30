@@ -68,7 +68,9 @@ The second call needs `image_topic` set, since it sends no image of its own.
 ./scripts/manage.sh test sam3_inference
 ```
 
-runs the tokenizer and request-check tests, which need no GPU. `check_sam3_engine` runs the
+runs the tokenizer and request-check tests, which need no GPU; grove-g1's CI runs them too.
+`./scripts/manage.sh format` and `lint` cover its formatting, but not grove-g1's clang-tidy rule,
+a test of grove-g1's own CMake, which this package stays free of. `check_sam3_engine` runs the
 engines on one image for a manual check on a GPU:
 
 ```bash
