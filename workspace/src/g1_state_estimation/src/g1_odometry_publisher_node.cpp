@@ -111,6 +111,14 @@ bool G1OdometryPublisher::readParameters()
             "foot_frame_ids needs pelvis_frame_id: the height is the pelvis's");
         return false;
     }
+    // Ground-truth odometry listens to no TF, so the feet could never be resolved.
+    if (!foot_frame_ids_.empty() && source_ == OdometrySource::kGroundTruth)
+    {
+        RCLCPP_ERROR(
+            get_logger(),
+            "foot_frame_ids needs TF, which ground-truth odometry leaves out");
+        return false;
+    }
     max_tilt_rad_     = get_parameter("max_tilt_deg").as_double() * M_PI / 180.0;
     publish_rate_hz_  = get_parameter("publish_rate_hz").as_double();
     publish_odom_msg_ = get_parameter("publish_odom_msg").as_bool();
@@ -192,7 +200,8 @@ G1OdometryPublisher::on_configure(const rclcpp_lifecycle::State&)
             baseStateQos(),
             [this](sensor_msgs::msg::Imu::SharedPtr msg) { onImu(msg); });
 
-        if (!lidar_body_frame_id_.empty())
+        // The lidar's body frame and the feet both resolve through TF.
+        if (!lidar_body_frame_id_.empty() || !foot_frame_ids_.empty())
         {
             tf_buffer_.emplace(get_clock());
             tf_listener_.emplace(*tf_buffer_, this, false);
