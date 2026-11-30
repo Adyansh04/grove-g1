@@ -168,6 +168,9 @@ std::vector<ControlledPart> handParts(const rclcpp::Node::SharedPtr& node, doubl
         timeout_s);
     if (controllers == nullptr || components == nullptr)
     {
+        RCLCPP_WARN(
+            node->get_logger(),
+            "the hands are left as they are: controller_manager did not list them");
         return {};
     }
     return pairHands(*controllers, *components);
