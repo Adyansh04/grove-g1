@@ -6,7 +6,9 @@
 #include "g1_inspire_hand/serial_port.hpp"
 
 #include <fcntl.h>
+#include <linux/serial.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -93,6 +95,14 @@ SerialPort::open(const std::string& path, int baud_rate, std::string& error)
     {
         error = std::format("cannot set {} to {} 8N1: {}", path, baud_rate, errnoText());
         return nullptr;
+    }
+    // An FTDI adapter holds received bytes for its 16 ms latency timer: low latency cuts a read
+    // from 16 ms to 3.4 ms on the G1. A pty has no such setting, so a refusal is ignored.
+    serial_struct serial{};
+    if (::ioctl(fd, TIOCGSERIAL, &serial) == 0)
+    {
+        serial.flags |= static_cast<int>(ASYNC_LOW_LATENCY);
+        static_cast<void>(::ioctl(fd, TIOCSSERIAL, &serial));
     }
     static_cast<void>(::tcflush(fd, TCIOFLUSH));
     return port;

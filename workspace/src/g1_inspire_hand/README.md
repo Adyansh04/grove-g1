@@ -30,10 +30,12 @@ Positions are in radians, mapped linearly to the hand's angle register: 1000 is 
 
 ## Behaviour
 
-- Activation opens the line and reads the hand, waiting up to 2 s for an answer. It then clears
-  the hand's latched errors, writes its speed and force limits, and seeds every command from the
-  measured angle, so the first command moves nothing. A hand that does not answer fails
-  activation with the port and the protocol in the message.
+- Activation opens the line, in the adapter's low-latency mode where it has one (a read takes
+  3.4 ms on the G1's FTDI ports instead of 16 ms), and reads the hand, waiting up to 2 s for an
+  answer. It then replaces any targets the hand powered up with by "no action" (-1, which holds
+  every finger where it is), clears the hand's latched errors, writes its speed and force limits,
+  and seeds every command from the measured angle, so the first command moves nothing. A hand
+  that does not answer fails activation with the port and the protocol in the message.
 - A thread of its own runs the bus at `io_rate_hz`. Each cycle writes the six targets when one
   changed, then reads the angles and forces; every `diagnostics_every` cycles it also reads
   current, error, status and temperature, and logs an actuator whose error flags change.
@@ -43,6 +45,10 @@ Positions are in radians, mapped linearly to the hand's angle register: 1000 is 
 - A stop (deactivate, error, shutdown) sends nothing more. The actuators are lead screws and hold
   their last target, which the slew keeps within one step of the measured position: a stopped
   hand keeps what it holds and never opens.
+- A force sensor can read hundreds of grams with nothing touching it, and a finger that reads more
+  than `force_limit_g` does not start closing. The hand's own calibration zeroes them (write 1 to
+  register 1009, fingers unloaded); while it runs, about 15 s, the hand moves on its own through
+  its full range, fast.
 
 ## Protocol
 
@@ -67,7 +73,7 @@ In `g1_description`'s `config/inspire_params.yaml`, passed as `<param>` tags:
 
 | Parameter | Value | Meaning |
 |---|---|---|
-| `serial_port` | `/tmp/g1_inspire_<side>` in sim, `/dev/ttyUSB2` (left) and `/dev/ttyUSB1` (right) on the robot | The line. USB numbering follows plug order: check it on the robot. |
+| `serial_port` | `/tmp/g1_inspire_<side>` in sim, `/dev/ttyUSB1` (left) and `/dev/ttyUSB2` (right) on the robot | The line: the wrist ports of the Orin's built-in FT4232H. |
 | `protocol` | `inspire` | See above. |
 | `baud_rate`, `slave_id` | `115200`, `1` | The hand's defaults. |
 | `io_rate_hz` | `50` | Bus cycles a second. A cycle is about 10 ms of bus time at 115200 baud. |
@@ -94,4 +100,4 @@ with `hand_model:=inspire` (see `g1_bringup`).
 |---|---|
 | `test_protocol` | Both framings against golden frames: Unitree's service for `inspire`, the Modbus specification's CRC example. Replies refused for a bad checksum, another id or a Modbus exception. The angle and force mappings. |
 | `test_serial_hand` | The serial line and the register client against a fake hand on a pseudo-terminal, in both framings: reads, writes, "no change" targets, the one-byte registers, clearing errors, a silent hand's timeout. |
-| `test_system` | The component through its lifecycle against the fake: the plugin export, joints out of order refused, limits written and commands seeded at activation, the slew, a stop that sends nothing, a hand that stops answering, one that never does, and the same over Modbus. |
+| `test_system` | The component through its lifecycle against the fake: the plugin export, joints out of order refused, stale targets cleared, limits written and commands seeded at activation, the slew, a stop that sends nothing, a hand that stops answering, one that never does, and the same over Modbus. |

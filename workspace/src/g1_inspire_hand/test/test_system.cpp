@@ -161,6 +161,8 @@ TEST(InspireSystem, ActivationSetsTheLimitsAndSeedsFromTheMeasuredAngles)
 {
     FakeHand fake;
     fake.setWords(reg::kAngleAct, { 1000, 1000, 500, 0, 1000, 0 });
+    // Targets the hand powered up with and never ran, as a real one did on the G1.
+    fake.setWords(reg::kAngleSet, { 30, 30, 30, 30, 1000, 600 });
     fake.setByte(reg::kError + 1, 0x01);
     auto hand = activated(fake);
     hand->run(100ms);
@@ -172,8 +174,11 @@ TEST(InspireSystem, ActivationSetsTheLimitsAndSeedsFromTheMeasuredAngles)
     EXPECT_THAT(fake.words(reg::kSpeedSet), ::testing::Each(800));
     EXPECT_THAT(fake.words(reg::kForceSet), ::testing::Each(300));
     EXPECT_EQ(fake.byteAt(reg::kError + 1), 0);
-    // Seeded commands equal the measurement, so nothing moves and nothing is sent.
-    EXPECT_EQ(fake.angleWrites(), 0);
+    // The stale targets are replaced by "no action" and nothing moves; seeded commands equal the
+    // measurement, so no target follows.
+    EXPECT_EQ(fake.angleWrites(), 1);
+    EXPECT_THAT(fake.words(reg::kAngleSet), ::testing::Each(-1));
+    EXPECT_EQ(fake.words(reg::kAngleAct)[3], 0);
     hand->system.on_deactivate(kActive);
 }
 

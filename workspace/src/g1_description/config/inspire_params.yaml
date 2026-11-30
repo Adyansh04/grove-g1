@@ -37,12 +37,12 @@ system:
   # rad/s. Slew on the commanded angle, so a large trajectory step is still a ramp.
   max_joint_velocity_rad_s: 3.0
 
-# The physical G1 (hardware:=true): each hand's USB to RS485 adapter on the development computer.
-# Unitree's service drives the right hand on ttyUSB1 and the left on ttyUSB2; USB numbering follows
-# plug order, so check them on the robot.
+# The physical G1 (hardware:=true): the wrist lines end on the Orin's built-in four-port FT4232H,
+# whose port numbers follow its interfaces, not plug order. On this robot the left wrist is ttyUSB1
+# and the right ttyUSB2, the reverse of Unitree's dfx_inspire_service defaults.
 hardware:
-  serial_port_left: "/dev/ttyUSB2"
-  serial_port_right: "/dev/ttyUSB1"
+  serial_port_left: "/dev/ttyUSB1"
+  serial_port_right: "/dev/ttyUSB2"
 
 # Per actuator, in the hand's register order: pinky, ring, middle, index, thumb bend, thumb
 # rotation. The component refuses a xacro that reorders them. The mimic joints have no actuator

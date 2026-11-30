@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 #include <optional>
 #include <string_view>
 
@@ -249,13 +248,22 @@ hardware_interface::CallbackReturn G1InspireSystem::on_activate(const rclcpp_lif
         return hardware_interface::CallbackReturn::ERROR;
     }
 
+    // A hand can power up holding targets it has not run yet. -1 replaces them with "no action",
+    // which leaves every finger where it is, a closed one still gripping; it goes out first.
+    std::array<std::int16_t, kNumActuators> no_targets{};
+    no_targets.fill(kAngleNoChange);
+    const char* what   = "clearing its stored targets";
+    ReplyError  result = hand_->writeWords(reg::kAngleSet, no_targets);
     // Volatile registers: the hand powers up at its own defaults, so these go out every time.
     std::array<std::int16_t, kNumActuators> speeds{};
     std::array<std::int16_t, kNumActuators> forces{};
     speeds.fill(speed_);
     forces.fill(force_limit_g_);
-    const char* what   = "clearing its errors";
-    ReplyError  result = hand_->clearErrors();
+    if (result.empty())
+    {
+        what   = "clearing its errors";
+        result = hand_->clearErrors();
+    }
     if (result.empty())
     {
         what   = "setting its speed";
