@@ -34,7 +34,7 @@ if(BUILD_TESTING)
   # first. CI skips the `simulator` label, since on shared cores they measure the runner.
   add_launch_test(test/test_lidar_geometry.launch.py TARGET test_lidar_geometry TIMEOUT 300)
   set_tests_properties(test_lidar_geometry PROPERTIES RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3")
 
   # Here rather than in g1_state_estimation, which this package depends on: launching
@@ -42,14 +42,14 @@ if(BUILD_TESTING)
   add_launch_test(test/test_fastlio_odometry.launch.py TARGET test_fastlio_odometry TIMEOUT 300)
   set_tests_properties(test_fastlio_odometry PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 90)
 
   # The rt/lowcmd stack under the AGILE policy: standing on its own balance, then walking.
   add_launch_test(test/test_agile_walk.launch.py TARGET test_agile_walk TIMEOUT 360)
   set_tests_properties(test_agile_walk PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 100)
 
   # The safety controller's emergency handover through the real chain, its detector tightened
@@ -57,7 +57,7 @@ if(BUILD_TESTING)
   add_launch_test(test/test_emergency_freeze.launch.py TARGET test_emergency_freeze TIMEOUT 240)
   set_tests_properties(test_emergency_freeze PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 60)
 
   # canopy's acceptance run: explores the apartment and scores rooms, coverage and objects against
@@ -67,21 +67,21 @@ if(BUILD_TESTING)
     TARGET test_explore_apartment TIMEOUT 4200)
   set_tests_properties(test_explore_apartment PROPERTIES
     LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" RESOURCE_LOCK mujoco_sim COST 3000)
   # The same run from no map at all: slam_toolbox builds it while the robot explores.
   add_launch_test(test/test_explore_apartment.launch.py
     TARGET test_explore_apartment_mapping TIMEOUT 6000)
   set_tests_properties(test_explore_apartment_mapping PROPERTIES
     LABELS simulator RESOURCE_LOCK mujoco_sim COST 5000
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_EXPLORE_TEST_MAPPING=1;G1_HAND_MODEL=dex3")
 
   # DDS drain gap between simulator suites.
   add_test(NAME sim_settle_gap COMMAND ${CMAKE_COMMAND} -E sleep 5)
   set_tests_properties(sim_settle_gap PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 50)
 
   # The world generator runs on the host, but is linted with the rest.

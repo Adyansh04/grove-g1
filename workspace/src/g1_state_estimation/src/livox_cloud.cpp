@@ -26,7 +26,7 @@ void toPointCloud2(
     cloud.header = custom.header;
     cloud.height = 1;
     cloud.width  = static_cast<std::uint32_t>(kept);
-    // The driver's points carry no NaN, but nothing here checks, so is_dense stays false.
+    // A NaN point fails the range test and is dropped, but an infinite one is kept: not dense.
     cloud.is_dense     = false;
     cloud.is_bigendian = false;
 

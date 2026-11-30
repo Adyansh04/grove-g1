@@ -21,7 +21,8 @@ namespace g1_state_estimation
  *
  * @param custom       The driver's message.
  * @param[out] cloud   Overwritten; its earlier contents are discarded.
- * @param min_range_m  Smallest kept distance from the sensor, metres. 0 keeps every point.
+ * @param min_range_m  Smallest kept distance from the sensor, metres. 0 keeps every point
+ *                     but a NaN one.
  */
 void toPointCloud2(
     const livox_ros_driver2::msg::CustomMsg& custom, sensor_msgs::msg::PointCloud2& cloud,

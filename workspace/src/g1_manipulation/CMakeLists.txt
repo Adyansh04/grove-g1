@@ -145,7 +145,7 @@ if(BUILD_TESTING)
     TIMEOUT 600)
   set_tests_properties(test_generated_grasp_pick PROPERTIES
     LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" RESOURCE_LOCK mujoco_sim COST 95)
 
   # Longer than the generated-grasp suite: it adds a place, and a deliberate miss that runs a
@@ -153,7 +153,7 @@ if(BUILD_TESTING)
   add_launch_test(test/test_pick_place.launch.py TARGET test_pick_place TIMEOUT 900)
   set_tests_properties(test_pick_place PROPERTIES
     LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" RESOURCE_LOCK mujoco_sim COST 99)
 
   g1_add_lint_tests()

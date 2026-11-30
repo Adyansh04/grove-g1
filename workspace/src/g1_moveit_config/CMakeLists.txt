@@ -93,7 +93,7 @@ if(BUILD_TESTING)
   add_launch_test(test/test_moveit_lowcmd.launch.py TARGET test_moveit_lowcmd TIMEOUT 500)
   set_tests_properties(test_moveit_lowcmd PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 95)
 
   # The octomap has to fill from the LiDAR before anything is asserted, and the tests wait for
@@ -102,7 +102,7 @@ if(BUILD_TESTING)
     TARGET test_octomap_blocks_a_plan TIMEOUT 500)
   set_tests_properties(test_octomap_blocks_a_plan PROPERTIES
     RESOURCE_LOCK mujoco_sim LABELS simulator
-    # Tuned on the Dex3; the Inspire hands have their own grasp evaluation.
+    # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" COST 95)
 
   g1_add_lint_tests()
