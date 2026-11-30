@@ -51,7 +51,8 @@ It also adds frames to Unitree's URDF:
 
 | Frame | Parent | Purpose |
 |---|---|---|
-| `camera_depth_optical_frame`, `camera_color_optical_frame` | `d435_link` | REP 103 optical frames of the head camera. |
+| `d435_camera` | `d435_link` | Where the head D435i really points, and the parent of its optical frames: `d435_link` itself in simulation, pitched -0.2705 rad (15.5 degrees less far down, 32.1 instead of 47.6) about y with `hardware:=true`, measured on the robot as the pitch of the floor plane in its depth against TF's. |
+| `camera_depth_optical_frame`, `camera_color_optical_frame` | `d435_camera` | REP 103 optical frames of the head camera. |
 | `chest_camera_link` and its two optical frames | `torso_link` | The chest camera, placed by `cameras.yaml`. |
 | `mid360_lidar` | `mid360_link` | Where the Mid360 really points, and the frame its driver stamps: `mid360_link` itself in simulation, pitched 0.2878 rad (16.5 degrees) about y with `hardware:=true`, measured on the robot as the angle between the Livox IMU's gravity and the pelvis IMU's. |
 | `mid360_imu` | `mid360_lidar` | The Mid360's built-in IMU, FAST-LIO's body frame. |
@@ -71,7 +72,7 @@ Three xacro arguments pick the target. `g1_bringup`'s `control.launch.py` passes
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `hardware` | `false` | `true` takes the `hardware:` sections of the YAML files: the robot's own DDS domain, the onboard controller released, and the Inspire hands' serial ports on the robot. It also turns on the real Mid360 mount (`mid360_lidar`). `false` is the simulator. |
+| `hardware` | `false` | `true` takes the `hardware:` sections of the YAML files: the robot's own DDS domain, the onboard controller released, and the Inspire hands' serial ports on the robot. It also turns on the real Mid360 and head camera mounts (`mid360_lidar`, `d435_camera`). `false` is the simulator. |
 | `hands` | `true` | `false` leaves out both hand components, for a robot without hands. |
 | `hand_model` | `inspire` | `inspire` is Inspire Robots' five-finger RH56DFQ, with Unitree's model of it, which the robot wears; `dex3` is Unitree's three-finger Dex3-1. Either way the stack sees the same palm and grasp frame names. |
 

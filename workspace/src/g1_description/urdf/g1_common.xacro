@@ -39,18 +39,29 @@
     <xacro:g1_inspire_palm_frame side="right" mirror="1"/>
   </xacro:if>
 
+  <!-- The head camera's body frame as it points: Unitree's d435_link in the simulator. On the real
+       G1 the D435i looks 15.5 deg less far down than that mount (32.1 deg, not 47.6), the pitch of
+       the floor plane in its depth against TF's; its height matches. -->
+  <xacro:property name="d435_hardware_pitch_rad" value="-0.2705"/>
+  <link name="d435_camera"/>
+  <joint name="d435_camera_joint" type="fixed">
+    <parent link="d435_link"/>
+    <child link="d435_camera"/>
+    <origin xyz="0 0 0" rpy="0 ${d435_hardware_pitch_rad if on_hardware else 0.0} 0"/>
+  </joint>
+
   <!-- REP 103 optical frames (z forward, x right, y down), which ROS depth consumers assume.
-       d435_link is a body frame, and a depth image stamped in it projects rotated 90 degrees. -->
+       d435_camera is a body frame, and a depth image stamped in it projects rotated 90 degrees. -->
   <link name="camera_depth_optical_frame"/>
   <joint name="camera_depth_optical_joint" type="fixed">
-    <parent link="d435_link"/>
+    <parent link="d435_camera"/>
     <child link="camera_depth_optical_frame"/>
     <origin xyz="0 0 0" rpy="-1.5707963267948966 0 -1.5707963267948966"/>
   </joint>
 
   <link name="camera_color_optical_frame"/>
   <joint name="camera_color_optical_joint" type="fixed">
-    <parent link="d435_link"/>
+    <parent link="d435_camera"/>
     <child link="camera_color_optical_frame"/>
     <origin xyz="0 0 0" rpy="-1.5707963267948966 0 -1.5707963267948966"/>
   </joint>
@@ -69,7 +80,7 @@
     </visual>
   </link>
   <joint name="d435_visual_joint" type="fixed">
-    <parent link="d435_link"/>
+    <parent link="d435_camera"/>
     <child link="d435_visual"/>
   </joint>
 

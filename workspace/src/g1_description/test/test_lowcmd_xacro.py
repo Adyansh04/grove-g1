@@ -238,3 +238,20 @@ def test_the_hand_models_share_no_hand_links():
     inspire = {link.get("name") for link in _robot("hand_model:=inspire").findall("link")}
     assert not any(name.startswith(("L_", "R_")) for name in dex3)
     assert not any("_hand_thumb_" in name or "_hand_index_" in name for name in inspire)
+
+
+def _joint_rpy(joint, *args):
+    """Return a fixed joint's rpy in the expanded description."""
+    path = _expand(os.environ["G1_LOWCMD_XACRO"], *args)
+    try:
+        root = ET.parse(path).getroot()
+    finally:
+        os.remove(path)
+    origin = root.find(f"joint[@name='{joint}']/origin")
+    return [float(v) for v in origin.get("rpy").split()]
+
+
+def test_the_head_camera_points_as_measured_only_on_the_robot():
+    # The simulator renders Unitree's mount; the real D435i looks 15.5 degrees less far down.
+    assert _joint_rpy("d435_camera_joint") == [0.0, 0.0, 0.0]
+    assert _joint_rpy("d435_camera_joint", "hardware:=true") == pytest.approx([0.0, -0.2705, 0.0])
