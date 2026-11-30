@@ -25,16 +25,20 @@ def _config(share, name):
     return os.path.join(share, "config", name)
 
 
-def _moveit_config():
+def _moveit_config(hand_model):
     """Robot model for the server, which loads it from its own parameters for the groups and
-    hand links. joint_limits is this package's own: a policy chunk may move faster than a
-    planned motion is timed at."""
+    hand links, for the hands the robot wears. joint_limits is this package's own: a policy
+    chunk may move faster than a planned motion is timed at."""
+    mappings = {"hand_model": hand_model}
     return (
         MoveItConfigsBuilder("g1", package_name="g1_moveit_config")
         .robot_description(
-            file_path=os.path.join(DESCRIPTION_SHARE, "urdf", "g1_lowcmd.urdf.xacro")
+            file_path=os.path.join(DESCRIPTION_SHARE, "urdf", "g1_lowcmd.urdf.xacro"),
+            mappings=mappings,
         )
-        .robot_description_semantic(file_path=_config(MOVEIT_SHARE, "g1.srdf.xacro"))
+        .robot_description_semantic(
+            file_path=_config(MOVEIT_SHARE, "g1.srdf.xacro"), mappings=mappings
+        )
         .joint_limits(file_path=_config(SHARE, "joint_limits.yaml"))
         # Named, or the builder assembles every pipeline it knows and pilz fails the launch.
         .planning_pipelines(pipelines=["ompl"], default_planning_pipeline="ompl")
@@ -49,7 +53,8 @@ def _server():
         name="g1_vla_server",
         output="screen",
         parameters=[
-            _moveit_config().to_dict(),
+            # The policy drives the Dex3 alone; _refuse_other_hands stops any other hand.
+            _moveit_config("dex3").to_dict(),
             _config(SHARE, "g1_vla_server.yaml"),
             {
                 "engine_service": ENGINE_SERVICE,
