@@ -1,9 +1,9 @@
 # The runtime for the G1's Orin (arm64): ros2_control with the balance policy, the lidar and
 # camera drivers, and the Zenoh router the operator's machine links to. It holds dependencies
 # only; the robot-side packages are synced onto the Orin and built there, in this image, by
-# scripts/robot.sh. Built on the PC under QEMU, since the Orin has no internet:
+# scripts/robot/robot.sh. Built on the PC under QEMU, since the Orin has no internet:
 #
-#   ./scripts/robot.sh image
+#   ./scripts/robot/robot.sh image
 FROM ros:jazzy-ros-base
 
 ARG ROS_DISTRO=jazzy

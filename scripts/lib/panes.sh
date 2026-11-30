@@ -153,6 +153,9 @@ pane_script() {
     helpers=$(declare -f wait_for wait_for_nav2 wait_for_service wait_for_controller wait_for_port \
         wait_for_arm send_on_enter)
     printf '#!/usr/bin/env bash\nprintf %q %q\n' '\e]0;%s\a' "${PANE_TITLES[i]}"
+    # The terminal starts panes from its own environment: carry the robot's settings, such as
+    # G1_ROBOT for the WiFi link, over from the launcher's.
+    declare -px | grep -E '^declare -x G1_[A-Z_]*=' || true
     case "${PANE_WHERE[i]}" in
         host)
             printf 'cd %q\ntrap : INT\n%s\n%s\n%s\nexec "${SHELL:-bash}"\n' "$ROOT" "$helpers" "$banner" \
@@ -165,7 +168,7 @@ pane_script() {
         robot)
             # robot.sh operator runs its argument as shell code, on the robot's domain and router.
             body=$(printf 'trap : INT\n%s\n%s\n%s\nexec bash\n' "$helpers" "$banner" "${PANE_COMMANDS[i]}")
-            printf 'exec %q operator %q\n' "$ROOT/scripts/robot.sh" "$body"
+            printf 'exec %q operator %q\n' "$ROOT/scripts/robot/robot.sh" "$body"
             ;;
     esac
 }
@@ -223,7 +226,7 @@ print_panes() {
         case "${PANE_WHERE[i]}" in
             host) where="on the host, from the repository root" ;;
             container) where="in the container: ./scripts/manage.sh exec" ;;
-            robot) where="on the robot's domain: ./scripts/robot.sh operator" ;;
+            robot) where="on the robot's domain: ./scripts/robot/robot.sh operator" ;;
         esac
         printf '# %s, %s\n%s\n\n' "${PANE_TITLES[i]}" "$where" "${PANE_SHOWN[i]}"
     done

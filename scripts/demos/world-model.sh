@@ -10,7 +10,8 @@
 #
 # Both explorations read the head and chest cameras, as the acceptance test does.
 # name:=value arguments go to both launches, such as rviz:=false; world_dir:= saves nothing.
-# --print lists the commands instead of opening them. Fetch the apartment's assets once first:
+# --print lists the commands instead of opening them. The real G1's exploration:
+# scripts/robot/demo.sh explore. Fetch the apartment's assets once first:
 # ./scripts/setup-world-assets.sh
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
