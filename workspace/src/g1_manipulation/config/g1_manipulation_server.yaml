@@ -1,7 +1,8 @@
 # Pick and place skills, loaded by g1_manipulation/launch/manipulation.launch.py.
 #
-# `object_timeout_ms`, `grasp_source` and `min_grip_height_m` are launch arguments, and so may be
-# `graspgen_to_grasp_frame_xyz_rpy`; they, because their right values depend on what the stack is launched with.
+# `object_timeout_ms`, `grasp_source` and `min_grip_height_m` are launch arguments, since their
+# right values depend on what the stack is launched with; the `grasp_offset` argument may override
+# `graspgen_to_grasp_frame_xyz_rpy`.
 # Everything else except velocity_scaling, grasp_rpy, grasp_service, publish_markers and
 # world_frame can be set live between goals.
 g1_manipulation_server:

@@ -463,6 +463,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     int                    backward   = 0;
     int                    off_centre = 0;
     int                    blocked    = 0;
+    int                    unchecked  = 0;
     int                    reachable  = 0;
     int                    clear      = 0;
     std::vector<GraspPlan> plans;
@@ -588,6 +589,8 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
             const std::optional<std::string> pairs = touching(attempt, arm.arm_group);
             if (!pairs || pairs->empty())
             {
+                // Kept when move_group could not be asked, and counted so the log says so.
+                unchecked += pairs ? 0 : 1;
                 pregrasp_touches.clear();
                 break;
             }
@@ -637,7 +640,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     const std::string breakdown = std::format(
         "{} of {} offered considered: {} approach past level, {} back at the robot, {} grip off "
         "centre, {} reachable at the grasp, {} of those clear of the table and the neighbours, {} "
-        "of those blocked at the pregrasp",
+        "of those blocked at the pregrasp, {} kept with the pregrasp unchecked",
         considered,
         response->grasps.size(),
         tilted,
@@ -645,7 +648,8 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
         off_centre,
         reachable,
         clear,
-        blocked);
+        blocked,
+        unchecked);
     RCLCPP_INFO(
         get_logger(),
         "grasps for '%s': %s; %zu kept",

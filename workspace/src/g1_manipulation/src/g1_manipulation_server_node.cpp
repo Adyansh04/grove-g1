@@ -208,7 +208,7 @@ void G1ManipulationServer::declareParameters()
     declare_parameter<bool>("publish_markers", false, fixed);
     const std::vector<double> offset = declare_parameter<std::vector<double>>(
         "graspgen_to_grasp_frame_xyz_rpy",
-        std::vector<double>(graspgen_offset_.size(), 0.0),
+        std::vector<double>(graspgen_offset_.begin(), graspgen_offset_.end()),
         fixed);
     // Refused rather than padded: a short list read as identity rpy is a silently wrong grasp.
     if (offset.size() != graspgen_offset_.size())
@@ -466,9 +466,12 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         // A hand by the table's edge stands in voxels it casts itself, which fail the line at its
         // start: exempt for this move alone, as a lift away from the table.
         setHandContact(arm, { "<octomap>" }, true);
-        const double raised = moveStraight(*arm_group, hand, arm.grasp_frame, "clear", 0.0);
+        // An arm hanging straight down is singular, so the line cannot start there: a planned
+        // move takes the hand up instead, round the table.
+        const bool raised = moveStraight(*arm_group, hand, arm.grasp_frame, "clear", 0.0) > 0.0 ||
+                            moveTo(*arm_group, hand, arm.grasp_frame, "clear");
         setHandContact(arm, { "<octomap>" }, false);
-        if (raised <= 0.0)
+        if (!raised)
         {
             fail(Pick::Feedback::PHASE_LOCATING, "could not raise the hand clear of the table");
             return;

@@ -33,6 +33,7 @@
 #include <moveit_msgs/srv/get_planning_scene.hpp>
 #include <moveit_msgs/srv/get_state_validity.hpp>
 #include <mutex>
+#include <numbers>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
@@ -767,7 +768,9 @@ private:
     /// m. The steps out to its own side a pointing hand tries; see pointingHands().
     std::vector<double> move_hand_point_side_steps_m_{ 0.06, 0.12, 0.18 };
     /// Generator gripper frame to `right_hand_grasp_frame`; see grasp_filter.hpp.
-    std::array<double, 6> graspgen_offset_{};
+    std::array<double, 6> graspgen_offset_{ 0.0,  0.0,
+                                            0.07, std::numbers::pi / 2.0,
+                                            0.0,  std::numbers::pi };
     /// The left hand's, for the grasps the adapter mirrors; see mirroredGripperOffset().
     std::array<double, 6> graspgen_offset_mirrored_{};
 
