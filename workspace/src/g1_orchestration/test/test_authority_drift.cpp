@@ -17,10 +17,10 @@
 namespace
 {
 
-std::string readScript()
+std::string readScript(const char* path = G1_ACTIVATE_ARM_SCRIPT)
 {
-    std::ifstream file(G1_ACTIVATE_ARM_SCRIPT);
-    EXPECT_TRUE(file.is_open()) << "cannot read " << G1_ACTIVATE_ARM_SCRIPT;
+    std::ifstream file(path);
+    EXPECT_TRUE(file.is_open()) << "cannot read " << path;
     std::stringstream buffer;
     buffer << file.rdbuf();
     return buffer.str();
@@ -36,9 +36,11 @@ TEST(AuthorityDrift, EveryNameThisPackageUsesAppearsInTheScript)
     {
         EXPECT_THAT(script, ::testing::HasSubstr(name)) << name << " is not named in activate_arm";
     }
+    const std::string hand_parts = readScript(G1_HAND_PARTS_SCRIPT);
     for (const char* hand : g1_orchestration::kHandControllers)
     {
-        EXPECT_THAT(script, ::testing::HasSubstr(hand)) << hand << " is not named in activate_arm";
+        EXPECT_THAT(hand_parts, ::testing::HasSubstr(hand))
+            << hand << " is not named in hand_parts";
     }
 }
 

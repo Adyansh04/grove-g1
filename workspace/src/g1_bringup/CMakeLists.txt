@@ -16,6 +16,8 @@ install(
     scripts/run_summary.py
   DESTINATION lib/${PROJECT_NAME}
 )
+# Imported by activate_arm and deactivate_arm from beside them.
+install(FILES scripts/hand_parts.py DESTINATION lib/${PROJECT_NAME})
 
 # --- tests -----------------------------------------------------------------
 
@@ -28,6 +30,7 @@ if(BUILD_TESTING)
   # No simulator: the hardware interlocks of control.launch.py, read from the source tree.
   ament_add_pytest_test(test_control_launch_hardware test/test_control_launch_hardware.py
     ENV "G1_CONTROL_LAUNCH=${CMAKE_CURRENT_SOURCE_DIR}/launch/control.launch.py")
+  ament_add_pytest_test(test_hand_parts test/test_hand_parts.py)
 
   # MuJoCo syncs to CPU time and the policy runs on wall timers, so the simulator suites are load
   # sensitive: RESOURCE_LOCK serialises them within this ctest run and COST starts the heavy ones

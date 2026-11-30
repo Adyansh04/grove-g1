@@ -204,12 +204,14 @@ if(BUILD_TESTING)
     G1_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config"
     G1_TREES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/trees")
 
-  # controlledParts() and the acquire timeouts against g1_bringup's activate_arm script, the other
-  # implementation. Read by path: g1_bringup test-depends on this package, so it cannot be declared.
+  # controlledParts() and the acquire timeouts against g1_bringup's activate_arm script and its
+  # hand_parts module, the other implementation. Read by path: g1_bringup test-depends on this
+  # package, so it cannot be declared.
   ament_add_gmock(test_authority_drift test/test_authority_drift.cpp)
   target_link_libraries(test_authority_drift g1_bt_nodes)
   target_compile_definitions(test_authority_drift PRIVATE
-    G1_ACTIVATE_ARM_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/../g1_bringup/scripts/activate_arm")
+    G1_ACTIVATE_ARM_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/../g1_bringup/scripts/activate_arm"
+    G1_HAND_PARTS_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/../g1_bringup/scripts/hand_parts.py")
 
   # These stand up a ROS graph on one DDS domain, and two of them serve the same action names:
   # run in parallel, a goal from one could reach the other's server.

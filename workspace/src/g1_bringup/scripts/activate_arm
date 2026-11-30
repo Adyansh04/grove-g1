@@ -30,6 +30,7 @@ from controller_manager_msgs.srv import (
     SetHardwareComponentState,
     SwitchController,
 )
+from hand_parts import HAND_CONTROLLERS, hand_components
 from lifecycle_msgs.msg import State
 from rclpy.action import ActionClient
 from rclpy.duration import Duration
@@ -54,10 +55,8 @@ BODY_HOLDERS = (
 SETTLE_S = 3.0
 BODY_TIMEOUT_S = 60.0
 
-# Best-effort: a hand that is absent or not answering must not cost the arm, and either hand's
-# component refuses to activate without fresh feedback. Each hand's component is found from the
-# joints its controller drives, so the Dex3 and the Inspire hands are acquired alike.
-HAND_CONTROLLERS = ("left_hand_controller", "right_hand_controller")
+# Hands are best-effort: one absent or not answering must not cost the arm, and either hand's
+# component refuses to activate without fresh feedback (hand_parts finds the components).
 # Shorter than the arm's: an absent hand should be reported quickly, not waited out twice.
 HAND_ACTIVATE_TIMEOUT_S = 5.0
 
@@ -201,35 +200,6 @@ def move_arms(node, name, timeout_s=20.0):
         node.get_logger().warning(f"the arms did not reach the {name} posture")
         return False
     return True
-
-
-def hand_components(node, list_client, hardware_client, timeout_s):
-    """Each hand controller with the hardware component that owns its joints, whichever hand the
-    robot wears; empty when the controller manager does not answer."""
-    lists = []
-    for client, request in (
-        (list_client, ListControllers.Request()),
-        (hardware_client, ListHardwareComponents.Request()),
-    ):
-        if not client.wait_for_service(timeout_sec=timeout_s):
-            return []
-        future = client.call_async(request)
-        rclpy.spin_until_future_complete(node, future, timeout_sec=timeout_s)
-        if not future.done() or future.result() is None:
-            return []
-        lists.append(future.result())
-    controllers, hardware = lists
-    pairs = []
-    for controller in controllers.controller:
-        wanted = set(controller.required_command_interfaces)
-        if controller.name not in HAND_CONTROLLERS or not wanted:
-            continue
-        pairs += [
-            (component.name, controller.name)
-            for component in hardware.component
-            if wanted <= {interface.name for interface in component.command_interfaces}
-        ]
-    return pairs
 
 
 def main(argv=None):
