@@ -8,10 +8,9 @@ above, with the rest of the robot and the other objects faded so nothing hides t
 image is labelled with grasp_eval's score where its results.json is beside the snapshots, and a
 sheet of every grasp is written too.
 
-Host-side tooling with MuJoCo's Python bindings (the worldgen venv), after a grasp_eval run:
+Host-side tooling, after a grasp_eval run, in a Python with `mujoco`, `numpy` and `pillow`:
 
-    MUJOCO_GL=egl ~/ref/grove-worldgen/.venv/bin/python \\
-        workspace/src/g1_bringup/tools/render_grasp.py data/grasp-eval/run1
+    MUJOCO_GL=egl python3 workspace/src/g1_bringup/tools/render_grasp.py data/grasp-eval/run1
 
 Python because it is offline tooling around MuJoCo's own renderer; it runs nowhere in the stack.
 """

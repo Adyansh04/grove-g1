@@ -185,10 +185,15 @@ def _scene_files(world, sensors, pin_pelvis):
     return "g1_pinned_scene.xml", []
 
 
+def _free_bodies(scene):
+    return re.findall(r'\n    <body name="([^"]+)"[^>]*>\s*\n\s*<freejoint', scene)
+
+
 def _keep_props(scene, keep):
     """The scene without the free bodies @p keep does not name, nor their grasp welds."""
-    for name in re.findall(r'\n    <body name="([^"]+)"[^>]*>\s*\n\s*<freejoint', scene):
+    for name in _free_bodies(scene):
         if name not in keep:
+            name = re.escape(name)
             scene = re.sub(
                 rf'\n    <body name="{name}"[^>]*>.*?\n    </body>', "", scene, count=1, flags=re.S
             )
@@ -220,6 +225,17 @@ def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=()):
     """Copies the scene and its bases into the model directory; returns the paths for cleanup."""
     mjcf_dir = os.path.join(BRINGUP_SHARE, "mjcf")
     overlay, bases = _scene_files(world, sensors, pin_pelvis)
+    if keep:
+        found = set()
+        for source in [overlay, *(source for source, _ in bases)]:
+            with open(os.path.join(mjcf_dir, source), encoding="utf-8") as handle:
+                found.update(_free_bodies(handle.read()))
+        # A misspelt name would otherwise leave every object out.
+        if unknown := sorted(set(keep) - found):
+            raise RuntimeError(
+                f"props:= names {', '.join(unknown)}, which world:={world} has no free body "
+                f"for. Its free bodies: {', '.join(sorted(found))}."
+            )
 
     staged = os.path.join(G1_MODEL_DIR, STAGED_SCENE_NAME)
     _stage_file(os.path.join(mjcf_dir, overlay), staged, hand_model, keep)
