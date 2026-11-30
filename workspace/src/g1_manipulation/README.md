@@ -64,7 +64,7 @@ The source's other parameters:
 
 The steps follow the feedback phases.
 
-1. `locating`: read the object, refuse it when it is wider than `max_grasp_width_m` across its narrower side, and add its box to the planning scene. A hand lower than `arm_clear_height_m` above the object's base lifts straight up first. A slab (`pick_support_*`) stands for the table under the object, its top `pick_support_margin_m` above the object's base until the descent, since the arm sags below its planned path. Then choose a grasp: for generated grasps up to `grasp_tries` of the best `max_grasp_candidates` that approach no steeper than `max_approach_tilt_deg`, not back at the robot (`min_approach_forward`), grip within `max_grip_offset_m` of the object's centre, and solve at the grasp. Those seated as generated come first, then those backed off along their approach (up to `grasp_max_backoff_m`) to clear the table, and last those that do not solve at the pregrasp.
+1. `locating`: read the object, refuse it when it is wider than `max_grasp_width_m` across its narrower side, and add its box to the planning scene. A hand lower than `arm_clear_height_m` above the object's base lifts straight up first. A slab (`pick_support_*`) stands for the table under the object, its top `pick_support_margin_m` above the object's base until the descent, since the arm sags below its planned path. Then choose a grasp: for generated grasps up to `grasp_tries` of the best `max_grasp_candidates` that approach no steeper than `max_approach_tilt_deg`, not back at the robot (`min_approach_forward`), grip within `max_grip_offset_m` of the object's centre, and solve at the grasp with the wrist and the open hand `grasp_surface_clearance_m` above the object's base, the closing fingers `grasp_closing_clearance_m` above it, and the hand clear of the other objects. Those seated as generated come first, then those backed off along their approach (up to `grasp_max_backoff_m`) to clear the table, and last those that do not solve at the pregrasp.
 2. `pregrasp`: move the hand to `pinch_ready` and the arm to `approach_height_m` above the grasp (the next generated grasp's pregrasp when MoveIt finds no way to one), then settle out the arm's gravity droop in clear air.
 3. `approach`:
    - Re-read the object and follow a shift under `grasp_refresh_max_shift_m`.
@@ -77,7 +77,7 @@ The steps follow the feedback phases.
 ## How a place runs
 
 1. `preplace`: the target is the named surface from `/objects` (or a recent sighting) plus half its height and half the held object's, or the given `pose`. The hand keeps the hold the pick made, a generated side grasp or top-down: it moves by what brings the attached object's box to the target. Clear the octomap, exempt the hand and the held object, plan above the target and settle. Then re-aim, since reaching with a load moves the base: at a container's fresh pose, or at the spot on a table where it was chosen, which stays put in the `/objects` frame while the table's box, only the part in view, moves.
-2. `lower`: descend onto the target; a lowering that ends more than `max_place_offset_m` off fails with the object still held.
+2. `lower`: descend onto the target, stopping where every finger stays `place_finger_clearance_m` above the surface (the object drops the rest); a lowering that ends more than `max_place_offset_m` off fails with the object still held.
 3. `release`: open to `pinch_ready` and detach.
 4. `retreat`: back straight out. A released object seen again on `/objects` within `place_confirm_timeout_s` has to be inside the surface's footprint (or within `place_tolerance_m` of a `pose`); one not seen again counts as placed, unconfirmed, since the lowering ended on target.
 
@@ -146,12 +146,12 @@ explained in comments. `config/g1_object_pose_source.yaml` holds the source's fr
 | `object_source` | `sim_ground_truth` | See above. |
 | `object_timeout_ms` | 1000.0 | How old a pose may be. Bringup passes 8000 with perception. |
 | `min_grip_height_m` | 0.080 | Lowest grip above the surface. Bringup passes 0.035 for the navigation world, whose ball sits where the thumb hangs past the desk edge. |
-| `hand_model` | `G1_HAND_MODEL`, else `dex3` | The hands: the model the skills plan against, and `config/g1_manipulation_server_<hand>.yaml` laid over the Dex3's parameters: the Inspire hand's spans, grip thresholds and grasp depth. |
+| `hand_model` | `G1_HAND_MODEL`, else `inspire` | The hands: the model the skills plan against, and `config/g1_manipulation_server_<hand>.yaml` laid over the Dex3's parameters: the Inspire hand's spans, grip thresholds and grasp depth. |
 | `grasp_source` | `fixed_top_down` | See above. |
 | `generated_grasp_arms` | `[right]` | The arms a `generated` source serves; GraspGenX describes the right Dex3 only, so the left still grasps from the object's box. |
 | `max_grasp_width_m` | 0.090 | The widest object a hand closes round; a wider one is refused before the arm moves. |
 | `scene_object_padding_m` | 0.02 | Added to each side of the object's planning-scene box (not its height): the measured box runs short and the arm lags its plan. |
-| `grasp_offset` | `[0, 0, 0.07, π/2, 0, π]` | Sets `graspgen_to_grasp_frame_xyz_rpy`: generator gripper frame to grasp frame, xyz then rpy, measured for GraspGenX's Dex3 (see [the open-vocabulary guide](../../../docs/guides/open-vocabulary-grasping.md)). |
+| `grasp_offset` | empty: the hand's server YAML sets it | Sets `graspgen_to_grasp_frame_xyz_rpy`: generator gripper frame to grasp frame, xyz then rpy, measured for GraspGenX's Dex3 (see [the open-vocabulary guide](../../../docs/guides/open-vocabulary-grasping.md)). |
 | `visualization` | false | Markers and `~/grasp_plan`. |
 
 Tunables can be changed with `ros2 param set` between goals. A set during a goal is refused.

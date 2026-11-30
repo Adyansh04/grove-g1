@@ -45,18 +45,20 @@ The robot picks the block up, sets it down beside where it started, and tucks th
 
 ## How the hand holds an object
 
-The Dex3's palm and fingers have collision geometry, and in the `manipulation` and `tabletop`
-worlds the object is held by contact alone. After the close, the finger joints have to show the
+The robot wears the Inspire RH56DFQ hands unless it is launched with `hand_model:=dex3`. Either
+hand's palm and fingers have collision geometry, and in the `manipulation` and `tabletop` worlds
+the object is held by contact alone. After the close, the finger joints have to show the
 thumb and the index or middle finger pressing on something, or the pick fails. A failed pick leaves
 the hand open and nothing attached, so the tree's retry starts clean.
 
 What that means for your own props:
 
-- The hand takes objects 20 to 75 mm across.
-- The fingers close 26 mm below the object's top, or `min_grip_height_m` above the surface it
-  stands on if that is higher, because the thumb hangs 63 mm below that point. The default is
-  0.080 m, so an object has to stand taller than 80 mm for the fingers to close on it. The blocks
-  in the `manipulation` and `tabletop` worlds are 90 mm tall.
+- The Inspire hand takes objects up to 110 mm across, the Dex3 20 to 75 mm.
+- The fingers close 35 mm below the object's top with the Inspire hand (26 mm with the Dex3), or
+  `min_grip_height_m` above the surface it stands on if that is higher, because the thumb hangs
+  below that point. That is 0.060 m with the Inspire hand and 0.080 m with the Dex3, so an object
+  has to stand taller than that for the fingers to close on it. The blocks in the `manipulation`
+  and `tabletop` worlds are 90 mm tall.
 - The arm is position-controlled with no gravity compensation, so it sags. The pick measures the
   hand in TF and corrects it above the object, in clear air. A descent that ends more than
   `settle_tolerance_m` off backs straight up and tries again, up to `settle_attempts` more times;
@@ -67,9 +69,9 @@ What that means for your own props:
 
 The `navigation` world adds one simulator aid for the walk: a weld holds the ball to the palm while
 the thumb and one other digit touch it within 0.16 m of the palm, and lets go 0.3 s after that
-contact ends. The grasp that engages it is still a contact grasp. That world also lowers
-`min_grip_height_m` to 0.035 m, because its ball sits by the desk edge, where the thumb hangs past
-the desk.
+contact ends. The grasp that engages it is still a contact grasp. With the Dex3, that world also
+lowers `min_grip_height_m` to 0.035 m, because its ball sits by the desk edge, where the thumb
+hangs past the desk.
 
 The server's parameters, `min_grip_height_m` included, can be changed between goals with
 `ros2 param set /g1_manipulation_server <name> <value>`; a set while a goal runs is refused. Six are

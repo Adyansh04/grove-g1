@@ -126,10 +126,10 @@ objects close up, but it is fast enough to run on every frame.
 ## Grasps
 
 A second host server, [GraspGenX](https://github.com/NVlabs/GraspGenX), turns the same masks into
-six-degree-of-freedom grasps for the Dex3-1, with no CAD model of anything. Its model conditions on
-a gripper's sweep volume, the space the fingers fill open and half closed, so it works for a hand
-it never trained on. The adapter sends the Dex3-1's, from GraspGenX's own `unitree_g1`
-description.
+six-degree-of-freedom grasps for the robot's hand, with no CAD model of anything. Its model
+conditions on a gripper's sweep volume, the space the fingers fill open and half closed, so it
+works for a hand it never trained on. The adapter sends the hand's own, from GraspGenX's
+`inspire_hand` description or, with `hand_model:=dex3`, its `unitree_g1` one.
 
 On the host, again with `uv`:
 
@@ -177,15 +177,18 @@ one reaching up through the table, so the filtering can be tested without a GPU.
 
 GraspGenX returns poses of its own gripper frame, where +z is the approach and the fingers close
 along x. That frame is not a link of this robot, so `grasp_offset` maps it onto
-`right_hand_grasp_frame`. The default, `[0, 0, 0.07, π/2, 0, π]`, puts the generator's fingertip
-point, 7 cm along its approach, on the grasp frame, with the palm's axes from GraspGenX's own Dex3
-description: the tabletop block is picked with three fingers pressing. GraspGenX describes an
+`right_hand_grasp_frame`. The Inspire hand's comes from the two descriptions' URDFs
+(`g1_manipulation`'s `config/g1_manipulation_server_inspire.yaml`). The Dex3's,
+`[0, 0, 0.07, π/2, 0, π]`, puts the generator's fingertip point, 7 cm along its approach, on the
+grasp frame, with the palm's axes from GraspGenX's own Dex3 description: the tabletop block is
+picked with three fingers pressing. GraspGenX describes an
 older Dex3 than this robot's (its palm origin and finger spacing differ), so the fingertip point
 is the part to match rather than the palm. To check it again, run a pick against a known object:
 `grasp_plan` draws the candidates in the generator's frame and the goal's axes after the offset.
 
-Left-hand requests are refused rather than mirrored: a mirrored sweep volume is a different
-gripper.
+The left Inspire hand is the right one's mirror image, so it takes the right hand's grasps found
+in the mirrored scene. With the Dex3, left-hand requests are refused rather than mirrored: a
+mirrored sweep volume is a different gripper.
 
 ## Instructions
 
