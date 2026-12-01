@@ -35,7 +35,8 @@ RUN apt-get update && apt-get install -y clang-${LLVM_VERSION} mold && \
 # PROJECT-SPECIFIC CUSTOMIZATION
 # ============================================================================
 
-# ros2_control plus unitree_sdk2/mujoco build deps. Mesa GL is for headless Xvfb.
+# ros2_control, the Zenoh RMW, and the unitree_sdk2/mujoco build deps. Mesa GL is for headless
+# Xvfb.
 RUN apt-get update && apt-get install -y \
         libboost-all-dev \
         libeigen3-dev \
@@ -48,6 +49,7 @@ RUN apt-get update && apt-get install -y \
         ros-${ROS_DISTRO}-launch-testing \
         ros-${ROS_DISTRO}-launch-testing-ament-cmake \
         ros-${ROS_DISTRO}-realtime-tools \
+        ros-${ROS_DISTRO}-rmw-zenoh-cpp \
         ros-${ROS_DISTRO}-ros2-control \
         ros-${ROS_DISTRO}-ros2-controllers \
         ros-${ROS_DISTRO}-ros2launch \
@@ -102,27 +104,10 @@ RUN mkdir -p /etc/cyclonedds && \
 </CycloneDDS>
 EOF
 
-RUN cat > /etc/cyclonedds/cyclonedds.hardware.xml <<'EOF'
-<?xml version="1.0" encoding="UTF-8" ?>
-<CycloneDDS xmlns="https://cdds.io/config"
-            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-            xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
-  <Domain id="any">
-    <General>
-      <Interfaces>
-        <NetworkInterface name="${GROVE_G1_ROBOT_NIC:-eth0}" priority="default" multicast="default" />
-      </Interfaces>
-    </General>
-    <Discovery>
-      <MaxAutoParticipantIndex>60</MaxAutoParticipantIndex>
-    </Discovery>
-  </Domain>
-</CycloneDDS>
-EOF
-
-# ROS runs fastrtps and never loads a CycloneDDS RMW: unitree_sdk2 links its own CycloneDDS
-# inside the hardware component, and two libddsc.so.0 of different ABIs corrupt the heap.
-ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+# ROS runs on Zenoh and never loads a CycloneDDS RMW: unitree_sdk2 links its own CycloneDDS
+# inside the hardware component, and two libddsc.so.0 of different ABIs corrupt the heap. Nodes
+# find each other through the container's Zenoh router (docker-compose.yml).
+ENV RMW_IMPLEMENTATION=rmw_zenoh_cpp
 ENV CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
 ENV ROS_DOMAIN_ID=1
 
@@ -146,6 +131,25 @@ RUN mkdir -p /opt/onnxruntime && \
       | tar -xz --strip-components=1 -C /opt/onnxruntime && \
     echo /opt/onnxruntime/lib > /etc/ld.so.conf.d/onnxruntime.conf && \
     ldconfig
+
+# --- SAM 3.1 segmentation deps ---------------------------------
+
+# CUDA 13 and TensorRT 11 from NVIDIA's Ubuntu 24.04 repository: sam3_inference runs SAM 3.1 as
+# TensorRT engines from C++. The host driver must be 580 or newer for CUDA 13. The base image
+# already lists that repository; a second entry from cuda-keyring makes apt refuse both.
+ARG CUDA_VERSION=13-4
+ARG TENSORRT_VERSION=11.4.0.106-1+cuda13.4
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      cuda-nvcc-${CUDA_VERSION} \
+      cuda-cudart-dev-${CUDA_VERSION} \
+      libnvinfer11=${TENSORRT_VERSION} \
+      libnvinfer-headers-dev=${TENSORRT_VERSION} \
+      libnvinfer-dev=${TENSORRT_VERSION} \
+      libnvonnxparsers11=${TENSORRT_VERSION} \
+      libnvonnxparsers-dev=${TENSORRT_VERSION} \
+      libnvinfer-bin=${TENSORRT_VERSION} && \
+    rm -rf /var/lib/apt/lists/*
+ENV PATH=/usr/local/cuda/bin:${PATH}
 
 # teleop_twist_keyboard for manual velocity testing via ~/cmd_vel.
 RUN apt-get update && apt-get install -y ros-${ROS_DISTRO}-teleop-twist-keyboard \

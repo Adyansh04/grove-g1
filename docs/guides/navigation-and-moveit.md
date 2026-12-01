@@ -122,7 +122,7 @@ Now plan and execute from RViz's MotionPlanning panel, or send `FollowJointTraje
 ros2 launch g1_bringup deactivate_arm.launch.py
 ```
 
-There are planning groups for each arm, both arms together, and each Dex3-1 hand. The SRDF names
+There are planning groups for each arm, both arms together, and each hand. The SRDF names
 arm poses such as `ready`, `tucked` and `carry`, and hand postures `open`, `pinch_ready` and
 `closed`. Execute named arm poses one arm at a time: `both_arms` fails to execute them on this
 stack.
@@ -141,6 +141,12 @@ before the arms move.
 
 With both MoveIt and Nav2 up, `rviz:=true` opens two windows: MoveIt's for the arm, and one on the
 navigation config for the map and costmaps.
+
+## On the real robot
+
+The same mapping, navigation and arm planning run on the physical G1 with
+`./scripts/robot/demo.sh mapping` and `./scripts/robot/demo.sh navigate`; the
+[real-robot guide](real-robot.md) covers the robot's side, the link and a whole session.
 
 ## Checking the graph
 

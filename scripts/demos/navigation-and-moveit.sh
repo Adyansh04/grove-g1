@@ -10,8 +10,8 @@
 #   both       Nav2 and MoveIt at once, and a goal to send
 #   stop       end whichever demo is running
 #
-# name:=value arguments go to the bringup launch, such as odometry:=ground_truth. --print lists
-# the commands instead of opening them.
+# name:=value arguments go to the bringup launch, such as odometry:=ground_truth. --print lists the
+# commands instead of opening them. The real G1's mapping and navigation: scripts/robot/demo.sh.
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
 

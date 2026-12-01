@@ -108,6 +108,10 @@ freeze has loaded, is logged and sent again each second while the hold lasts.
 The arm value matches the position-only gains of the shoulders and elbows, so the MoveIt handover
 keeps their stiffness. `on_configure` rejects an empty joint list and non-positive gains.
 
+Optional `target_positions` (radians, one per joint) with a positive `ramp_duration_s` (seconds)
+move the joints linearly from the activation pose to the targets, then hold them there. On hardware
+the waist ramps straight over 3 s, since the robot hangs twisted in the stand.
+
 ## Running
 
 ```bash
@@ -120,6 +124,15 @@ simulation only, welds it and runs `locomotion_freeze_controller` in the policy'
 `control.launch.py` activates the policy and its safety controller in one switch
 (`--activate-as-group`). A chainable controller's reference interfaces only become claimable inside
 the switch that activates it.
+
+With `hand_model:=inspire`, `control.launch.py` layers `config/lowcmd_controllers_inspire.yaml`
+over the controller config: the hand controllers drive the Inspire hand's six actuated joints, in
+its register order, and the two Inspire components start inactive like the Dex3's.
+
+On the robot, `control.launch.py hardware:=true` layers `config/lowcmd_controllers_hardware.yaml`
+over the controller config and leaves the policy inactive. That file starts the safety controller
+at `blend_ratio` 0 with a blend speed of 0.25 per second, so the policy takes over from the held
+pose only as the ratio is raised by hand, and holds the arms at 40/1 instead of MoveIt's 300/4.
 
 ## What simulation does not validate
 
@@ -138,6 +151,7 @@ the switch that activates it.
 | `test_agile_policy` | The ONNX contract and both joint tables, against the installed policy. |
 | `test_safety_blend` | The blend-and-slew arithmetic, including that the rate clamp survives a blend-ratio step. |
 | `test_freeze_pluginlib` | All three controllers resolve through pluginlib, the path `controller_manager` uses. |
+| `test_freeze_ramp` | The ramp to `target_positions`: from the activation pose, halfway at half time, holding the target after it, and no motion without a target. |
 | `test_joint_ownership` | Reads this package's controller config against `g1_description`'s joint list. Every body motor has exactly one owner whether the arm is frozen or acquired. The arm pair claims identical joints. The emergency freeze claims the safety controller's joints, and its switch deactivates every controller chained into the safety controller. |
 
 Behaviour is covered by two `g1_bringup` tests. Both need the simulator: see

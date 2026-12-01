@@ -25,7 +25,7 @@ The mock engine serves the same service as the real one, so the gate cannot tell
 GPU, no downloads. In a container shell, opened with `./scripts/manage.sh exec`:
 
 ```bash
-ros2 launch g1_bringup bringup.launch.py \
+ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 \
   moveit:=true manipulation:=true vla:=true vla_engine:=mock \
   world:=manipulation pin_pelvis:=true odometry:=ground_truth \
   activate_arm:=true activate_arm_delay_s:=40.0
@@ -43,8 +43,10 @@ validated chunks move the arm.
 
 `vla:=true` requires `manipulation:=true`, which requires `moveit:=true`: the gate validates
 against move_group's planning scene and measures the lift on `/objects`, which comes with
-manipulation. `pin_pelvis:=true` and `odometry:=ground_truth` are needed for the same reasons as
-in the [pick and place guide](pick-and-place.md).
+manipulation. The policy speaks the Dex3-1's finger joints, so the robot wears the Dex3 hands here
+(`hand_model:=dex3`); `vla:=true` refuses any other hand. `pin_pelvis:=true` and
+`odometry:=ground_truth` are needed for the same reasons as in the
+[pick and place guide](pick-and-place.md).
 
 ## With the real model
 
@@ -85,7 +87,7 @@ a CUDA fault.
 Then bring the stack up against it, in the container:
 
 ```bash
-ros2 launch g1_bringup bringup.launch.py \
+ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 \
   moveit:=true manipulation:=true vla:=true vla_engine:=groot \
   world:=manipulation pin_pelvis:=true odometry:=ground_truth \
   activate_arm:=true activate_arm_delay_s:=40.0
@@ -121,7 +123,7 @@ instead of sending it as a trajectory, which adds proximity slowdown while the a
 stay on trajectories. It starts a `servo_node` beside move_group.
 
 ```bash
-ros2 launch g1_bringup bringup.launch.py \
+ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 \
   moveit:=true manipulation:=true vla:=true vla_engine:=mock vla_execution_mode:=servo \
   world:=manipulation pin_pelvis:=true odometry:=ground_truth \
   activate_arm:=true activate_arm_delay_s:=40.0
@@ -138,6 +140,7 @@ monitor halting it on proximity. Prefer trajectory mode unless that reaction is 
 | `vla` | `false` | Needs `manipulation:=true`. |
 | `vla_engine` | `mock` | `mock` needs no model; `groot` needs the host server. |
 | `vla_execution_mode` | `trajectory` | `servo` streams through MoveIt Servo. |
+| `hand_model` | `G1_HAND_MODEL`, else `inspire` | `vla:=true` needs `dex3`. |
 
 Gate tuning lives in `g1_vla/config/g1_vla_server.yaml`. Every key but `servo_topic` is re-read at
 the start of each goal, so `ros2 param set` takes effect on the next grasp. The adapter's key and

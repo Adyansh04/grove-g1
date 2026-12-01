@@ -23,7 +23,7 @@ The `manipulation` world puts one block on a bench at arm's length, so nothing h
 the quickest way to see a grasp.
 
 ```bash
-ros2 launch g1_bringup bringup.launch.py \
+ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 \
   moveit:=true manipulation:=true world:=manipulation pin_pelvis:=true \
   odometry:=ground_truth activate_arm:=true activate_arm_delay_s:=40.0
 ```
@@ -45,10 +45,11 @@ The robot picks the block up, sets it down beside where it started, and tucks th
 
 ## How the hand holds an object
 
-The Dex3's palm and fingers have collision geometry, and in the `manipulation` and `tabletop`
-worlds the object is held by contact alone. After the close, the finger joints have to show the
-thumb and the index or middle finger pressing on something, or the pick fails. A failed pick leaves
-the hand open and nothing attached, so the tree's retry starts clean.
+The demos use the Dex3-1 hands (`hand_model:=dex3`). The Dex3's palm and fingers have collision
+geometry, and in the `manipulation` and `tabletop` worlds the object is held by contact alone. After
+the close, the finger joints have to show the thumb and the index or middle finger pressing on
+something, or the pick fails. A failed pick leaves the hand open and nothing attached, so the tree's
+retry starts clean.
 
 What that means for your own props:
 
@@ -84,7 +85,7 @@ stretch against the measured ball, picks it up, carries it across the building a
 box on the storage bench.
 
 ```bash
-ros2 launch g1_bringup bringup.launch.py \
+ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 \
   mode:=localization nav:=true moveit:=true manipulation:=true perception:=true \
   world:=navigation rviz:=true activate_arm:=true activate_arm_delay_s:=40.0 headless:=false
 ```

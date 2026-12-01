@@ -27,10 +27,10 @@ adds the arms, lives on the
 - **Navigation.** SLAM Toolbox maps a building, AMCL localizes against the saved map, and Nav2
   drives to a goal. Odometry comes from FAST-LIO2 on the Mid360 LiDAR.
 - **Manipulation.** MoveIt plans for either arm or both, collision-checked against a live octomap
-  from the LiDAR, and each Dex3-1 hand is a planning group with named postures. Pick and place are
-  actions. A BehaviorTree.CPP tree strings them together with navigation: drive to a bench, close
-  the last half metre on the measured object, pick a ball, carry it across the building and drop it
-  into a box.
+  from the LiDAR, and each hand is a planning group with named postures: the Inspire RH56DFQ by
+  default, or the Dex3-1. Pick and place are actions. A BehaviorTree.CPP tree strings them together
+  with navigation: drive to a bench, close the last half metre on the measured object, pick a ball,
+  carry it across the building and drop it into a box.
 - **Perception.** Objects are named in plain text, segmented in the head camera and placed in 3D
   with the aligned depth image. Without `perception:=true`, their poses come from the simulator.
 - **World model.** [canopy](https://github.com/Adyansh04/canopy) explores a building until its
@@ -48,6 +48,22 @@ adds the arms, lives on the
   but the pretrained policy does not grasp yet: that needs demonstrations recorded on this robot.
 
 ## Demos
+
+### On the real G1
+
+https://github.com/user-attachments/assets/ebe96eb2-2a23-461e-9b45-3257a3db3dda
+
+*slam_toolbox maps the lab on FAST-LIO odometry, Nav2 walks the real G1 to goals on that map, and
+MoveIt moves both arms. A phone films the robot beside the RViz views.*
+
+https://github.com/user-attachments/assets/edcfee73-0cc6-4302-b754-59355ed0ff46
+
+*canopy explores the lab on the real G1 by itself, at 6x: the robot walks from viewpoint to viewpoint
+while canopy builds the rooms and SAM 3.1 finds objects in the head camera's frames, shown beside
+RViz.*
+
+How it runs on the robot, from the robot image to a session:
+[the real-robot guide](docs/guides/real-robot.md).
 
 ### Navigation with Nav2
 
@@ -95,6 +111,7 @@ DDS rail stays the same. Two rules shape the design, and both hold in simulation
 | [`g1_description`](workspace/src/g1_description) | The G1 URDF and its `ros2_control` xacro wrapper. |
 | [`g1_hardware_interface`](workspace/src/g1_hardware_interface) | `ros2_control` plugin that owns all 29 body motors over `rt/lowcmd`. |
 | [`g1_hand_interface`](workspace/src/g1_hand_interface) | `ros2_control` plugin for one Dex3-1 hand, on the hand's own SDK channels. |
+| [`g1_inspire_hand`](workspace/src/g1_inspire_hand) | `ros2_control` plugin for one Inspire RH56DFQ hand, over RS485 on the robot or the simulator's pseudo-terminal. |
 | [`g1_controllers`](workspace/src/g1_controllers) | The locomotion policy, its chained safety controller and the freeze controllers. |
 | [`g1_state_estimation`](workspace/src/g1_state_estimation) | Odometry (`odom` to `base_footprint`) and the TF chain Nav2 needs. |
 | [`g1_sensor_relay`](workspace/src/g1_sensor_relay) | The LiDAR, cameras, IMU and object poses sampled inside the simulator. |
@@ -154,9 +171,10 @@ once.
 | [Open-vocabulary perception](docs/guides/open-vocabulary-grasping.md) | Objects named in text and measured in 3D, generated grasps, and instructions turned into phrases. | `open-vocabulary-grasping.sh` |
 | [Exploring and asking what is where](docs/guides/world-model.md) | canopy exploring an apartment: its rooms, its objects, and finding them by name. | `world-model.sh` |
 | [Talking to the robot with NervROS](docs/guides/nervros.md) | An agent you chat with: it looks, finds things, fixes the world model, runs missions you approve (pick and place included), keeps the robot out of zones you name, and watches the robot for you. | `nervros.sh` |
+| [Running on the real G1](docs/guides/real-robot.md) | The robot image on the Orin, the link over the cable or WiFi, a session from stand to release, the Inspire hands, recording and safety. | `robot/demo.sh` |
 | [Checking the map by hand](workspace/src/canopy/editor/doc/guide.md) | canopy's map editor: what to check in a saved world and how to fix it. | `world-model.sh editor` |
 
-The launchers live in `scripts/demos/`. Run one without arguments to list its variants, then name
+The launchers live in `scripts/demos/`, the real G1's in `scripts/robot/`. Run one without arguments to list its variants, then name
 one: `./scripts/demos/pick-and-place.sh in-place`. A launcher:
 
 - tears down any stack left running,
@@ -185,7 +203,7 @@ Development happens in the dev container: Docker Compose runs it, and
 | Setting | Value |
 |---|---|
 | ROS distro | Jazzy, pinned in `.env` |
-| Middleware | `rmw_fastrtps_cpp`, image-wide. The Unitree SDK carries its own CycloneDDS, pinned to loopback, and ROS must not load a second one. |
+| Middleware | `rmw_zenoh_cpp`, image-wide; the container's main process is its Zenoh router. The Unitree SDK carries its own CycloneDDS, pinned to loopback, and ROS must not load a second one. |
 | `ROS_DOMAIN_ID` | 1 |
 | C++ | C++20 on GCC 13.3 |
 | Paths | `/root/workspace` (this repo's `workspace/`), `/root/data` (shared data) |
@@ -194,17 +212,14 @@ The container runs privileged, on the host network, with `/dev` mounted: DDS dis
 simulator and the ROS graph runs over loopback, and device access has to work. Project
 dependencies go in `.devcontainer/Dockerfile`, followed by `./scripts/manage.sh recreate`.
 
-To point the container at a real G1, set three variables in `.env`; no rebuild is needed:
-
-| Variable | Sets |
-|---|---|
-| `GROVE_G1_CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.hardware.xml` | the hardware DDS profile |
-| `GROVE_G1_ROBOT_NIC` | the network interface that reaches the robot |
-| `GROVE_G1_ROS_DOMAIN_ID` | the robot's domain |
-
-They carry a prefix because the base image's `/etc/profile.d/10-ros-env.sh` overwrites the plain
-names. `sim.launch.py` refuses to start unless `CYCLONEDDS_URI` pins loopback, so the simulator
-cannot come up pointed at a robot.
+The real G1 is driven from its own Orin, not from this container. The Orin runs the control loop
+and the sensor drivers in `robot/Dockerfile`'s image, which `scripts/robot/robot.sh` builds here,
+loads onto the Orin over the robot's Ethernet and runs there; the
+[real-robot guide](docs/guides/real-robot.md) has the steps. Robot work runs on ROS domain 7
+through Zenoh routers of its own (`robot.sh operator` opens it here), apart from the simulator's domain 1 and router. Only the hardware component reaches the
+robot's own DDS domain, pinned to the address given as `robot_address`. `sim.launch.py` refuses
+to start unless `CYCLONEDDS_URI` pins loopback, so the simulator cannot come up pointed at a
+robot.
 
 ## Tests
 

@@ -13,7 +13,8 @@
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
 
-BRINGUP="ros2 launch g1_bringup bringup.launch.py moveit:=true manipulation:=true vla:=true world:=manipulation pin_pelvis:=true odometry:=ground_truth activate_arm:=true activate_arm_delay_s:=40.0"
+# The policy drives the Dex3 alone; g1_vla refuses any other hand.
+BRINGUP="ros2 launch g1_bringup bringup.launch.py hand_model:=dex3 moveit:=true manipulation:=true vla:=true world:=manipulation pin_pelvis:=true odometry:=ground_truth activate_arm:=true activate_arm_delay_s:=40.0"
 TREE="ros2 launch g1_orchestration mission.launch.py tree:=vla_grasp_in_place.xml"
 
 case "$VARIANT" in

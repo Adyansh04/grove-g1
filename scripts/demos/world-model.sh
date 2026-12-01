@@ -10,7 +10,8 @@
 #
 # Both explorations read the head and chest cameras, as the acceptance test does.
 # name:=value arguments go to both launches, such as rviz:=false; world_dir:= saves nothing.
-# --print lists the commands instead of opening them. Fetch the apartment's assets once first:
+# --print lists the commands instead of opening them. The real G1's exploration:
+# scripts/robot/demo.sh explore. Fetch the apartment's assets once first:
 # ./scripts/setup-world-assets.sh
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
@@ -31,7 +32,8 @@ case "$VARIANT" in
         ;;
     real)
         container bringup "$BRINGUP"
-        # SAM 3.1 leaves no room for the offline describer on a 12 GB GPU.
+        # SAM 3.1 (in TensorRT, started by the launch) leaves no room for the offline describer on a
+        # 12 GB GPU; the server only embeds and describes.
         host server "./scripts/serve.sh canopy --describer gemini"
         container canopy "wait_for_port 'the semantic server' 5561 && ros2 launch g1_bringup world_model.launch.py$WORLD rviz:=true detector:=true describe:=true $CAMERAS$LAUNCH_ARGS"
         container explore "$EXPLORE"

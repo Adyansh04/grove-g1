@@ -33,7 +33,8 @@ flowchart LR
 |---|---|
 | `bringup.launch.py` | What an operator runs. Stages exactly one simulator and composes the optional stacks beside it. None of them starts a simulator of its own. |
 | `sim.launch.py` | `unitree_mujoco` and `control.launch.py`, plus the sensor relay and odometry with `sensors:=true`. Checks the DDS environment first. Works standalone. |
-| `control.launch.py` | `robot_state_publisher`, `ros2_control_node` and the spawners. No simulator, so it carries to hardware unchanged. `joint_state_broadcaster` publishes all 29 body joints. |
+| `control.launch.py` | `robot_state_publisher`, `ros2_control_node` and the spawners. Included by `sim.launch.py`, and run directly on the robot with `hardware:=true`. `joint_state_broadcaster` publishes all 29 body joints. |
+| `robot_sensors.launch.py` | On the robot's Orin, beside `control.launch.py hardware:=true`: the head D435i (`config/robot_camera.yaml`) and the Mid360 odometry chain. `camera` and `lidar` (both `true`) turn each off. |
 | `rviz.launch.py` | RViz on a caller-supplied config. |
 | `activate_arm.launch.py`, `deactivate_arm.launch.py` | Run `scripts/activate_arm` and `scripts/deactivate_arm`. |
 | `world_model.launch.py` | canopy's world model on the G1's topics. Arguments below. |
@@ -56,6 +57,9 @@ flowchart LR
 | `cameras` | empty | Which cameras render: `head` (manipulation's), `chest` (mapping's) or `head,chest`. Empty keeps the world's sensor config: the head camera alone. Mounts are in `g1_description`'s `config/cameras.yaml`. |
 | `odometry` | `fast_lio` | What publishes `odom` to `base_footprint`: `fast_lio`, the LiDAR-inertial pipeline the robot runs, or `ground_truth`, the simulator's exact pose, for ruling the odometry out. |
 | `world` | `navigation` | The scene, staged only with sensors on (otherwise a bare floor). Values are in the next table. |
+| `props` | empty | The world's free bodies to keep, comma separated, such as `red_cube,red_cube_left`; the others are left out of the staged scene. Empty keeps them all. |
+| `contact_log` | empty | A file the simulator appends each hand contact (what it met, peak force) and each grasp (how centred) to, as JSON lines, for `g1_manipulation`'s `grasp_eval`. Contacts over 5 N with the table or the robot are printed either way. |
+| `hand_model` | `G1_HAND_MODEL`, else `inspire` | The hands: `inspire`, Inspire's RH56DFQ, which the robot wears, or `dex3`, Unitree's Dex3-1. The simulator suites run with `dex3`, which they were tuned on. Picks the description, the simulator's robot model and the hand controllers' joints. With `inspire` the scenes are staged with the Inspire model, their grasp welds hang from its palm, and the simulator answers each hand's RS485 line on the pseudo-terminal `g1_description`'s `inspire_params.yaml` names. |
 | `headless` | `true` | `false` shows the MuJoCo viewer. See the viewer note under Operating notes. |
 | `pin_pelvis` | `false` | Weld the robot in place and freeze the legs instead of running the policy, to exercise the arms alone. `mode:=none` only. |
 | `sim_start_delay_s` | empty | Seconds to delay the simulator. Empty means 2.0, or 4.0 when navigation or MoveIt starts alongside it. |
@@ -68,6 +72,8 @@ Values of `world`:
 | `perception` | An 8 by 8 m room of known geometry. |
 | `manipulation` | One object on a pedestal at arm's length. |
 | `tabletop` | Several objects on a pedestal. |
+| `grasp_eval` | Eight shapes on a table, four in reach of each hand: a cube, a can, a ball, a turned tall box, a tuna can, a bottle, a small cube and an L-shaped block. For measuring grasps with `contact_log` and `g1_manipulation`'s `grasp_eval`. |
+| `grasp_single` | `grasp_eval`'s eight shapes and the apartment's six props (a mug, a serum box, toys and figures), each in front of either hand (`<name>` on the right, `<name>_left` on the left), to stage one at a time with `props`. |
 | `lio` | A walled room for scoring odometry. |
 | `apartment` | Five furnished rooms off a hallway, see [worlds/README.md](worlds/README.md). |
 
@@ -88,7 +94,7 @@ Localization has a committed map for `navigation` and `apartment` only.
 | `mock_margin_m` | `0.005` | How far past an object's box the mock's mask may spill. |
 | `grasp_source` | `fixed_top_down` | `fixed_top_down`, or `generated`, which needs a `grasp_engine` that answers. |
 | `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (the GraspGenX server on the host). |
-| `grasp_offset` | `[0.0, 0.0, 0.07, 1.5707963, 0.0, 3.1415927]` | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
+| `grasp_offset` | empty: the hand's server YAML sets it | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
 | `only_from_below` | `false` | Test aid: the mock generator offers only grasps from under the table, which the filter must refuse. |
 | `vla` | `false` | The learned-grasp skill and its policy engine. Needs `manipulation:=true`. |
 | `vla_engine` | `mock` | `mock` needs no model. `groot` talks to a policy server outside the container. |
@@ -96,9 +102,10 @@ Localization has a committed map for `navigation` and `apartment` only.
 
 The other launch files:
 
-- `sim.launch.py` takes `headless`, `world`, `sensors`, `cameras`, `odometry`, `pin_pelvis` and `sim_start_delay_s` (default `2.0`) with the meanings above. It also takes `rviz`, to open `g1_sensors.rviz` with sensors on.
+- `sim.launch.py` takes `headless`, `world`, `hand_model`, `sensors`, `cameras`, `odometry`, `pin_pelvis` and `sim_start_delay_s` (default `2.0`) with the meanings above. It also takes `rviz`, to open `g1_sensors.rviz` with sensors on.
 - `rviz.launch.py` takes `rviz_config` (required) and `node_name` (`rviz2`).
 - `control.launch.py` takes `pin_pelvis`, which `sim.launch.py` sets, and `controllers_overrides` (empty): a params file layered over `g1_controllers`' controller config. `sim.launch.py` passes it on for tests such as `test_emergency_freeze`.
+- `control.launch.py` also takes `hardware` (`false`), `robot_address` (empty), `hands` (`true`) and `hand_model` (`inspire`), described in [Running on the robot](#running-on-the-robot). `hand_model:=inspire` layers `g1_controllers`' `lowcmd_controllers_inspire.yaml` on.
 
 `world_model.launch.py` starts canopy with the G1's odometry and LiDAR topics and its own
 `config/world_model.yaml`. Its arguments:
@@ -110,6 +117,7 @@ The other launch files:
 | `detector` | `false` | `detector:=true` starts canopy's detector per camera against the host semantic server. `detector:=mock` starts canopy_perception's mock per camera instead, with `config/mock_detector.yaml`, looking for every label in `worlds/<world>.truth.yaml` (`world`, default `apartment`). |
 | `describe` | `false` | `describe:=true` names objects and types rooms through canopy_perception's describer. |
 | `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It runs against canopy's semantic server started with SAM 3.1 (`./scripts/serve.sh canopy --detector sam3.1`), with `config/segmenter.yaml`. |
+| `camera_transport` | `raw` | `compressed` has canopy read each camera's JPEG color and lossless PNG depth and decode them on this machine under `/decoded`, for a link too slow for raw images, such as WiFi to the robot. |
 | `rviz` | `false` | `rviz:=true` opens `config/world_model.rviz`, canopy's view with the chest camera added. |
 
 [docs/guides/world-model.md](../../../docs/guides/world-model.md) runs it with an exploration tree.
@@ -127,9 +135,70 @@ ros2 launch g1_bringup bringup.launch.py --show-args                          # 
 
 The [guides](../../../docs/guides/) cover each combination in full.
 
+## Running on the robot
+
+`control.launch.py hardware:=true` drives the physical G1. Run it on the robot's Orin, where
+`scripts/robot/robot.sh` builds and runs the robot-side packages in their own image, detached from
+the operator's session:
+
+```bash
+./scripts/robot/robot.sh start control           # control.launch.py hardware:=true, logs on the Orin
+./scripts/robot/robot.sh start sensors           # robot_sensors.launch.py
+./scripts/robot/robot.sh stop control            # Ctrl-C's release, then exits
+./scripts/robot/robot.sh operator ros2 control list_controllers
+```
+
+Robot work runs on ROS domain 7 and has a Zenoh router on each machine. The Orin's container runs
+one as its main process (`robot.sh up` starts it, port 7447). `robot.sh operator` starts the
+operator's in the dev container, on loopback port 7448, and links it to the Orin's; the
+operator's nodes connect to it alone. The simulator's router on the operator's machine stays off
+that link, so its graph (domain 1) never meets the robot's. A new robot image needs
+`robot.sh down` and `robot.sh up` to recreate the container.
+
+The operator's machine reaches the Orin over the Ethernet cable or over the Orin's WiFi hotspot;
+over WiFi, `world_model.launch.py camera_transport:=compressed` reads the head camera as JPEG color
+and lossless PNG depth (`config/robot_camera.yaml`). The
+[real-robot guide](../../../docs/guides/real-robot.md) covers the link, a whole session and the
+Inspire hands.
+
+- `hardware:=true` points the SDK at the robot's own DDS domain, releases Unitree's onboard
+  controller (a robot reboot gives it back), layers `g1_controllers`'
+  `lowcmd_controllers_hardware.yaml` on, and starts with every joint frozen where it hangs, waist yaw
+  apart (below). The policy is loaded but inactive.
+- `robot_address` is this machine's IPv4 address on the robot's network (`192.168.123.0/24`).
+  The SDK's DDS is pinned to it, since a network interface that carries a second address would
+  otherwise be bound by the wrong one.
+- `hands:=false` leaves out the hand components and their controllers, for a robot without hands.
+  `hand_model:=inspire` drives Inspire hands, one RS485 line each, instead of the Dex3.
+- It refuses to start if `ROS_DOMAIN_ID` is the robot's own domain (on a DDS RMW, a ROS topic
+  named `/lowcmd` would reach the motors), if the RMW is `rmw_cyclonedds_cpp` (a second
+  CycloneDDS beside the SDK's corrupts the heap), or if `robot_address` is not an address of this
+  machine.
+- Stopping it (`robot.sh stop control`, or Ctrl-C) ramps the stiffness to zero over 0.5 s and
+  disables the motors. The log line `motors released` confirms it. A standing robot then falls
+  into its stand.
+
+Start the robot hanging in its stand, feet on the ground. `robot.sh stand` trades the leg freeze
+for the policy in one switch and blends the policy in from the held pose over 4 s. It first loads
+the policy's controllers by hand, inactive, if a spawner hung on the Zenoh link at start and left
+them out of `list_controllers`.
+
+```bash
+./scripts/robot/robot.sh stand
+./scripts/robot/robot.sh arm acquire     # the arms to MoveIt's trajectory controller; `release` returns them
+./scripts/robot/robot.sh release         # in its stand: arms and legs back to freeze, then stop everything
+```
+
+`release` asks first, since a robot that stands when control stops falls. `scripts/robot/demo.sh`
+runs these from split panes ([the real-robot guide](../../../docs/guides/real-robot.md)).
+
+`waist_yaw` is not the policy's. On the robot `waist_freeze_controller` turns it to 0 over 3 s as
+control starts, from wherever the torso hangs, so the robot stands up straight; the waist moves by
+itself then (`lowcmd_controllers_hardware.yaml`). In simulation it holds where it starts.
+
 ## Operating notes
 
-- `sim.launch.py` refuses to start unless `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`, `ROS_DOMAIN_ID=1` and `CYCLONEDDS_URI` names a config pinned to the `lo` interface. The container sets all three. The [root README](../../../README.md) says why.
+- `sim.launch.py` refuses to start on `rmw_cyclonedds_cpp`, or unless `ROS_DOMAIN_ID=1` and `CYCLONEDDS_URI` names a config pinned to the `lo` interface. The container sets both. The [root README](../../../README.md) says why.
 - With the viewer open (`headless:=false`), restart the simulator rather than resetting or reloading it.
   - Reset (Backspace) re-applies the startup welds, and nothing releases them again.
   - Reload with sensors on stops the sensors for good and can crash the simulator.
@@ -147,10 +216,10 @@ ros2 launch g1_bringup deactivate_arm.launch.py
 `activate_arm`:
 
 1. Swaps `arm_freeze_controller` for `arm_trajectory_controller` in one switch, because a joint `G1LowCmdSystem` sees unclaimed is left unpowered ([g1_controllers](../g1_controllers/README.md) has the ownership table).
-2. Activates each Dex3, component before controller, best-effort. A missing hand logs a warning and leaves the arm usable.
+2. Activates each hand, component before controller, best-effort. The component is the one owning the joints its controller drives, so either hand model works. A missing hand logs a warning and leaves the arm usable.
 3. Ramps both arms out to the sides over four seconds without planning, so MoveIt starts from a state out of collision with the octomap. If that move fails the script exits non-zero.
 
-`--posture sides` hangs the arms beside the thighs instead. `--no-hands` leaves the Dex3 alone.
+`--posture sides` hangs the arms beside the thighs instead. `--no-hands` leaves the hands alone.
 `arms_at_sides` passes both.
 
 `deactivate_arm` releases the hands, then swaps the freeze back in, again in one switch.
@@ -183,6 +252,7 @@ and `g1_vla` by path lookup. `package.xml` declares none of them. Each already d
 | `config/sim_sensors.yaml` | LiDAR, IMU and camera parameters read by the patched simulator (the cameras by name and MJCF camera, mounted from `g1_description`'s `config/cameras.yaml`). The bodies that publish ground-truth poses. The grasp weld for scenes that declare one. |
 | `config/sim_sensors_apartment.yaml` | The apartment's `sim_sensors.yaml`, tracking every prop. Generated. `sim.launch.py` takes `sim_sensors_<world>.yaml` when one exists. |
 | `config/world_model.yaml` | The G1's values for canopy: the planner's radius, clearances, speeds and dwell time, and the approach standoff and margin. |
+| `config/detector_sam3.yaml` | SAM 3.1 over canopy's `detector.yaml` for `world_model.launch.py detector:=true`: the segmentation service and the G1's 47 phrases (canopy's 34 plus what its lab holds). |
 | `config/mock_detector.yaml` | The mock detector's rate (`mock_rate_hz: 2.0`) for `world_model.launch.py detector:=mock`. |
 | `config/segmenter.yaml` | The segmenter's model server (canopy's, 5561), thresholds and timeouts for `world_model.launch.py segmenter:=true`. |
 | `config/g1_sensors.rviz` | RViz without navigation. Fixed frame `odom`. |

@@ -588,14 +588,14 @@ Visualization Manager:
       Max Value: 1
       Median window: 5
       Min Value: 0
-      Name: Chest camera
+      Name: SAM 3.1 masks
       Normalize Range: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Best Effort
-        Value: /chest_camera/color/image_raw
+        Value: /detector_head/overlay
       Value: true
   Enabled: true
   Global Options:
@@ -637,7 +637,7 @@ Visualization Manager:
       Y: 0
     Saved: ~
 Window Geometry:
-  Chest camera:
+  SAM 3.1 masks:
     collapsed: false
   Displays:
     collapsed: false

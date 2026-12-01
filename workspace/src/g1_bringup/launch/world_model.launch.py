@@ -9,7 +9,9 @@ cameras takes bringup's names: head is the RealSense driver's /camera, any other
 /<name>_camera, as the relay publishes them. detector:=true asks canopy's semantic server on the
 host; detector:=mock cuts the masks from the simulator's ground truth instead, for every label in
 worlds/<world>.truth.yaml. segmenter:=true adds canopy's segmenter, a service that segments one
-camera's newest frame by a text prompt against the same server.
+camera's newest frame by a text prompt against the same server. camera_transport:=compressed
+has canopy read each camera's JPEG color and lossless PNG depth instead of the raw images and
+decode them here, for a link too slow for raw images, such as WiFi to the robot.
 """
 
 import os
@@ -74,6 +76,9 @@ def canopy(context):
     rviz = LaunchConfiguration("rviz").perform(context).lower() in ("true", "1")
     detector = LaunchConfiguration("detector").perform(context)
     mock = detector.lower() == "mock"
+    transport = LaunchConfiguration("camera_transport").perform(context)
+    # canopy decodes compressed images under /decoded<namespace>; this file's nodes read them there.
+    images = "/decoded" if transport == "compressed" else ""
     actions = [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -96,12 +101,29 @@ def canopy(context):
                 # canopy's own view has no panel for the chest camera; this package opens one
                 # that does.
                 "rviz": "false",
+                "camera_transport": transport,
             }.items(),
         )
     ]
     if mock:
         actions += mock_detectors(cameras, LaunchConfiguration("world").perform(context))
-    if LaunchConfiguration("segmenter").perform(context).lower() in ("true", "1"):
+    segmenter = LaunchConfiguration("segmenter").perform(context).lower() in ("true", "1")
+    # One SAM 3.1 node serves the detectors and the segmenter; sam3:=false leaves it to another
+    # launch, such as bringup's perception with detector:=vision.
+    sam3 = LaunchConfiguration("sam3").perform(context).lower() in ("true", "1")
+    if sam3 and (detector.lower() in ("true", "1") or segmenter):
+        actions.append(
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(
+                        get_package_share_directory("sam3_inference"),
+                        "launch",
+                        "sam3_segmentation.launch.py",
+                    )
+                )
+            )
+        )
+    if segmenter:
         actions.append(
             Node(
                 package="canopy_perception",
@@ -112,7 +134,8 @@ def canopy(context):
                     os.path.join(SHARE, "config", "segmenter.yaml"),
                     {
                         "cameras": [
-                            f"{name}={namespace_of(name)}/color/image_raw" for name in cameras
+                            f"{name}={images}{namespace_of(name)}/color/image_raw"
+                            for name in cameras
                         ]
                     },
                 ],
@@ -125,6 +148,9 @@ def canopy(context):
                 executable="rviz2",
                 name="world_model_rviz",
                 arguments=["-d", os.path.join(SHARE, "config", "world_model.rviz")],
+                remappings=[("/camera/color/image_raw", f"{images}/camera/color/image_raw")]
+                if images
+                else [],
             )
         )
     return actions
@@ -142,8 +168,9 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "detector",
                 default_value="false",
-                description="true: canopy's detector against the host semantic server; mock: "
-                "masks from the simulator's ground truth.",
+                description="true: canopy's detector, segmenting with SAM 3.1 in TensorRT and "
+                "embedding through the host semantic server; mock: masks from the simulator's "
+                "ground truth.",
             ),
             DeclareLaunchArgument(
                 "world",
@@ -152,15 +179,31 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "detector_params",
-                default_value="",
-                description="A YAML over canopy's detector.yaml for the real detector, such as "
-                "config/detector_yoloe.yaml.",
+                default_value=os.path.join(SHARE, "config", "detector_sam3.yaml"),
+                description="A YAML over canopy's detector.yaml for the real detector. The "
+                "default segments with SAM 3.1 in TensorRT; canopy's config/detector_yoloe.yaml "
+                "asks the semantic server's YOLOE-26 instead.",
             ),
             DeclareLaunchArgument("describe", default_value="false"),
             DeclareLaunchArgument(
                 "segmenter",
                 default_value="false",
                 description="true: canopy's segmenter, text-prompted masks on request.",
+            ),
+            DeclareLaunchArgument(
+                "sam3",
+                default_value="true",
+                choices=["true", "false"],
+                description="Start sam3_inference's node for detector:=true or segmenter:=true; "
+                "false when another launch already runs it.",
+            ),
+            DeclareLaunchArgument(
+                "camera_transport",
+                default_value="raw",
+                choices=["raw", "compressed"],
+                description="How the cameras' images reach this machine. compressed: JPEG color "
+                "and lossless PNG depth, decoded here under /decoded, for a link too slow for raw "
+                "images, such as WiFi to the robot.",
             ),
             DeclareLaunchArgument("rviz", default_value="false"),
             OpaqueFunction(function=canopy),

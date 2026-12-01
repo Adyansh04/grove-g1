@@ -8,9 +8,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
-from launch.substitutions import EqualsSubstitution, LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 from moveit_configs_utils import MoveItConfigsBuilder
 
@@ -25,16 +25,20 @@ def _config(share, name):
     return os.path.join(share, "config", name)
 
 
-def _moveit_config():
+def _moveit_config(hand_model):
     """Robot model for the server, which loads it from its own parameters for the groups and
-    hand links. joint_limits is this package's own: a policy chunk may move faster than a
-    planned motion is timed at."""
+    hand links, for the hands the robot wears. joint_limits is this package's own: a policy
+    chunk may move faster than a planned motion is timed at."""
+    mappings = {"hand_model": hand_model}
     return (
         MoveItConfigsBuilder("g1", package_name="g1_moveit_config")
         .robot_description(
-            file_path=os.path.join(DESCRIPTION_SHARE, "urdf", "g1_lowcmd.urdf.xacro")
+            file_path=os.path.join(DESCRIPTION_SHARE, "urdf", "g1_lowcmd.urdf.xacro"),
+            mappings=mappings,
         )
-        .robot_description_semantic(file_path=_config(MOVEIT_SHARE, "g1.srdf"))
+        .robot_description_semantic(
+            file_path=_config(MOVEIT_SHARE, "g1.srdf.xacro"), mappings=mappings
+        )
         .joint_limits(file_path=_config(SHARE, "joint_limits.yaml"))
         # Named, or the builder assembles every pipeline it knows and pilz fails the launch.
         .planning_pipelines(pipelines=["ompl"], default_planning_pipeline="ompl")
@@ -49,7 +53,8 @@ def _server():
         name="g1_vla_server",
         output="screen",
         parameters=[
-            _moveit_config().to_dict(),
+            # The policy drives the Dex3 alone; _refuse_other_hands stops any other hand.
+            _moveit_config("dex3").to_dict(),
             _config(SHARE, "g1_vla_server.yaml"),
             {
                 "engine_service": ENGINE_SERVICE,
@@ -83,9 +88,28 @@ def _groot_engine():
     )
 
 
+def _refuse_other_hands(context, *args, **kwargs):
+    """The policy and its adapter speak the Dex3's seven finger joints, and nothing else."""
+    hand_model = LaunchConfiguration("hand_model").perform(context)
+    if hand_model != "dex3":
+        raise RuntimeError(
+            f"g1_vla drives the Dex3 hands: GR00T's G1 embodiment and g1_vla's adapter map their "
+            f"seven finger joints. hand_model:={hand_model} has no policy here."
+        )
+    return []
+
+
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "hand_model",
+                default_value=EnvironmentVariable("G1_HAND_MODEL", default_value="inspire"),
+                choices=["dex3", "inspire"],
+                description="The hands the robot wears. Only 'dex3' has a policy; any other is "
+                "refused. Defaults to G1_HAND_MODEL, else inspire.",
+            ),
+            OpaqueFunction(function=_refuse_other_hands),
             DeclareLaunchArgument(
                 "execution_mode",
                 default_value="trajectory",

@@ -12,21 +12,17 @@ import sys
 import rclpy
 from controller_manager_msgs.srv import (
     ListControllers,
+    ListHardwareComponents,
     SetHardwareComponentState,
     SwitchController,
 )
+from hand_parts import hand_components
 from lifecycle_msgs.msg import State
 from rclpy.node import Node
 
 CONTROLLER_NAME = "arm_trajectory_controller"
 ARM_FREEZE_CONTROLLER = "arm_freeze_controller"
 SERVICE_CALL_TIMEOUT_S = 5.0
-
-# Released first and best-effort: a hand that never came up must not block the arm's release.
-HANDS = (
-    ("G1Dex3SystemLeft", "left_hand_controller"),
-    ("G1Dex3SystemRight", "right_hand_controller"),
-)
 
 
 def switch_controller(node, client, activate, deactivate, timeout_s):
@@ -84,6 +80,9 @@ def main(argv=None):
             SetHardwareComponentState, "/controller_manager/set_hardware_component_state"
         )
         list_client = node.create_client(ListControllers, "/controller_manager/list_controllers")
+        hardware_client = node.create_client(
+            ListHardwareComponents, "/controller_manager/list_hardware_components"
+        )
 
         # Released already: switching again only failed, and read as an error.
         active = active_controllers(node, list_client, SERVICE_CALL_TIMEOUT_S)
@@ -93,7 +92,10 @@ def main(argv=None):
             )
             return 0
 
-        for component, controller in HANDS:
+        # Hands first and best-effort: one that never came up must not block the arm's release.
+        for component, controller in hand_components(
+            node, list_client, hardware_client, SERVICE_CALL_TIMEOUT_S
+        ):
             node.get_logger().info(f"releasing hand {component}...")
             switch_controller(node, controller_client, [], [controller], SERVICE_CALL_TIMEOUT_S)
             set_component_state(

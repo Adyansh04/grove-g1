@@ -64,12 +64,18 @@ sim:       g1_sensor_relay --> /livox/lidar --> g1_livox_bridge --> /livox/custo
 FAST-LIO needs the CustomMsg for its per-point timestamps. The costmaps, MoveIt's octomap and
 `pointcloud_to_laserscan` read the PointCloud2. The driver emits one format per run, so on hardware
 it runs in CustomMsg mode and `g1_livox_pointcloud` republishes. That is a separate node so a
-FAST-LIO failure cannot take `/livox/lidar` with it. It takes `custom_msg_topic` and `cloud_topic`.
+FAST-LIO failure cannot take `/livox/lidar` with it. It takes `custom_msg_topic`, `cloud_topic` and
+`min_range_m` (0.1 m): it drops the driver's no-echo returns, which sit at the sensor itself and
+make up about a third of every sweep.
 
 FAST-LIO fuses the Mid360's own IMU on both tracks. It is rigid with the laser, so both configs
 carry Livox's published lidar-in-IMU offset and `lidar_body_frame_id` is `mid360_imu`. The pelvis IMU
 cannot stand in. Three moving waist joints separate it from the sensor, and FAST-LIO takes one
 constant extrinsic.
+
+The driver stamps the Mid360's data in `mid360_lidar` (`livox_driver.yaml`), the frame
+`g1_description` puts at the real sensor: Unitree's `mid360_link` in simulation, pitched 16.5 degrees
+on the robot. `mid360_imu` hangs off it.
 
 ## Frames
 
@@ -91,6 +97,9 @@ disconnected root off `/tf`.
 | `pelvis_frame_id` | `""` | Empty publishes one edge. Naming a link splits it in two. Both shipped configs set `pelvis`. |
 | `lidar_body_frame_id` | `""` | `fast_lio` only: the frame FAST-LIO reports the pose of. Empty means the pose is already that of the published body. The fast_lio config sets `mid360_imu`. |
 | `start_height_m` | `0.0` | `fast_lio` only: body height above the floor at the origin latch. The fast_lio config sets `0.729`. |
+| `foot_frame_ids` | `[]` | Feet whose lower one gives the pelvis height above the floor, through TF, so the published height ignores the LiDAR odometry's z drift on a walking robot. Needs `pelvis_frame_id`. Empty takes the height from the odometry. The fast_lio config sets both `*_ankle_roll_link`. |
+| `sole_below_foot_m` | `0.0` | How far the sole sits below each foot frame's origin, metres. The fast_lio config sets `0.035`. |
+| `max_foot_age_s` | `0.5` | Feet older than this in TF, seconds, give no height: the odometry's z is used, with a warning, so a stopped `/joint_states` cannot hold the height at its last value. |
 | `max_tilt_deg` | `80.0` | Past this tilt the last well-conditioned heading is held. The attitude is still published, since a fallen robot really is tilted. The origin latch waits until the pelvis is within this tilt of upright. Must be in (0, 180). |
 | `publish_rate_hz` | `50.0` | Must be positive. |
 | `publish_odom_msg` | `true` | Publish `~/odom` as well as TF. |

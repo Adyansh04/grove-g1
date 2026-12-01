@@ -8,6 +8,7 @@
 
 #include <gmock/gmock.h>
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <chrono>
@@ -27,6 +28,7 @@
 #include "rosgraph_msgs/msg/clock.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
+#include "tf2_ros/transform_broadcaster.h"
 
 using g1_state_estimation::G1OdometryPublisher;
 using namespace std::chrono_literals;
@@ -491,6 +493,94 @@ TEST(OdometryPublisherFastLio, StopsPublishingWhenTheSourceGoesSilent)
     EXPECT_EQ(harness.transforms.size(), after_timeout)
         << "kept publishing " << (harness.transforms.size() - after_timeout)
         << " transforms from a source that had gone silent";
+}
+
+// --- fast_lio with the height from the feet -----------------------------------------------
+
+namespace
+{
+
+/// The split chain with both feet in TF, as g1_odometry_publisher_fastlio.yaml sets it.
+rclcpp::NodeOptions optionsWithFeet()
+{
+    rclcpp::NodeOptions options;
+    options.parameter_overrides({
+        rclcpp::Parameter("odometry_source", "fast_lio"),
+        rclcpp::Parameter("publish_rate_hz", 100.0),
+        rclcpp::Parameter("source_timeout_ms", 200.0),
+        rclcpp::Parameter("wall_timeout_ms", 300.0),
+        rclcpp::Parameter("start_height_m", 0.793),
+        rclcpp::Parameter("base_frame_id", "base_footprint"),
+        rclcpp::Parameter("pelvis_frame_id", "pelvis"),
+        rclcpp::Parameter("foot_frame_ids", std::vector<std::string>{ "left_foot", "right_foot" }),
+        rclcpp::Parameter("max_foot_age_s", 0.5),
+        rclcpp::Parameter("use_sim_time", false),
+    });
+    return options;
+}
+
+/// The latest base_footprint -> pelvis height the harness saw, or NaN.
+double bodyHeight(const std::vector<geometry_msgs::msg::TransformStamped>& transforms)
+{
+    const auto body = std::find_if(transforms.rbegin(), transforms.rend(), [](const auto& tf) {
+        return tf.header.frame_id == "base_footprint" && tf.child_frame_id == "pelvis";
+    });
+    return body == transforms.rend() ? std::nan("") : body->transform.translation.z;
+}
+
+/// Both feet under the pelvis, the lower one 0.70 m down, stamped @p stamp.
+void sendFeet(tf2_ros::TransformBroadcaster& broadcaster, const rclcpp::Time& stamp)
+{
+    std::vector<geometry_msgs::msg::TransformStamped> feet(2);
+    for (std::size_t i = 0; i < feet.size(); ++i)
+    {
+        feet[i].header.stamp            = stamp;
+        feet[i].header.frame_id         = "pelvis";
+        feet[i].child_frame_id          = i == 0 ? "left_foot" : "right_foot";
+        feet[i].transform.translation.y = i == 0 ? 0.1 : -0.1;
+        feet[i].transform.translation.z = i == 0 ? -0.70 : -0.65;
+        feet[i].transform.rotation.w    = 1.0;
+    }
+    broadcaster.sendTransform(feet);
+}
+
+}  // namespace
+
+TEST(OdometryPublisherFeet, FreshFeetSetThePelvisHeight)
+{
+    auto node = std::make_shared<G1OdometryPublisher>(optionsWithFeet());
+    ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+    ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
+    auto                          legs = std::make_shared<rclcpp::Node>("feet_fresh_legs");
+    tf2_ros::TransformBroadcaster broadcaster(legs);
+
+    FastLioHarness harness(node, "feet_fresh_helper");
+    for (int i = 0; i < 10; ++i)
+    {
+        sendFeet(broadcaster, legs->now());
+        harness.feed(0.0, 0.0, 0.0, 0.0);
+    }
+    EXPECT_NEAR(bodyHeight(harness.transforms), 0.70, 1e-3)  // 1 mm
+        << "the lower foot, not the odometry's 0.793 m, gives the height";
+}
+
+TEST(OdometryPublisherFeet, StaleFeetLeaveTheHeightToTheOdometry)
+{
+    auto node = std::make_shared<G1OdometryPublisher>(optionsWithFeet());
+    ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+    ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
+    auto                          legs = std::make_shared<rclcpp::Node>("feet_stale_legs");
+    tf2_ros::TransformBroadcaster broadcaster(legs);
+
+    FastLioHarness harness(node, "feet_stale_helper");
+    // Two seconds old: /joint_states stopped, so robot_state_publisher sent no newer feet.
+    sendFeet(broadcaster, legs->now() - rclcpp::Duration::from_seconds(2.0));
+    for (int i = 0; i < 10; ++i)
+    {
+        harness.feed(0.0, 0.0, 0.0, 0.0);
+    }
+    EXPECT_NEAR(bodyHeight(harness.transforms), 0.793, 1e-3)  // 1 mm
+        << "feet older than max_foot_age_s must not set the height";
 }
 
 TEST(OdometryPublisherSimTime, StopsPublishingWhenSimTimeItselfFreezes)
