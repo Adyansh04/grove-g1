@@ -13,7 +13,8 @@
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
 
-BRINGUP="ros2 launch g1_bringup bringup.launch.py"
+# The demos pick with the Dex3 hands.
+BRINGUP="ros2 launch g1_bringup bringup.launch.py hand_model:=dex3"
 AT_ARMS_LENGTH="moveit:=true manipulation:=true pin_pelvis:=true odometry:=ground_truth activate_arm:=true activate_arm_delay_s:=40.0"
 TREE="ros2 launch g1_orchestration mission.launch.py tree:="
 
