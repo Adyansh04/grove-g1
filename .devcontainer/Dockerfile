@@ -222,6 +222,14 @@ RUN apt-get update && apt-get install -y \
     (python3 -m pip install --no-cache-dir --no-deps --break-system-packages msgpack-numpy==0.4.8 || \
      python3 -m pip install --no-cache-dir --no-deps msgpack-numpy==0.4.8)
 
+# --- voice input -------------------------------------------------
+# NervROS's speech node and its push-to-talk: a microphone's audio in, what was said out.
+
+RUN apt-get update && apt-get install -y \
+        ros-${ROS_DISTRO}-audio-common-msgs \
+        ros-${ROS_DISTRO}-hri-msgs \
+    && rm -rf /var/lib/apt/lists/*
+
 # --- unitree_mujoco (the `simulate` app) ------------------------------------
 # The submodule workspace/vendor/unitree_mujoco: upstream plus grove-g1's changes, on the grove
 # branch of Adyansh04/unitree_mujoco (its GROVE.md lists them).

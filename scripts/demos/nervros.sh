@@ -21,8 +21,10 @@
 # NervROS runs on the host (workspace/src/nervros) and answers with a local model, which
 # local-llm.sh starts in its own container. The first run builds the app, which takes about
 # twenty minutes. name:=value arguments go to the bringup launch, but saved:= (app, chat, fetch
-# and explore: the saved world under data/worlds to run on, nervros-apartment by default) and
-# name:= (map).
+# and explore: the saved world under data/worlds to run on, nervros-apartment by default),
+# name:= (map) and voice:=true (all but chat: the default microphone and the speech node on the
+# host, for the app's Talk button; needs ros-jazzy-audio-capture, ros-jazzy-audio-common-msgs and
+# ros-jazzy-hri-msgs on the host and workspace/src/nervros/scripts/speech-models.sh run once).
 # --print lists the commands instead of opening them.
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
@@ -47,6 +49,8 @@ take_arg world apartment
 SIM_WORLD=$TAKEN
 take_arg name "mapped-$SIM_WORLD"
 MAP_NAME=$TAKEN
+take_arg voice false
+VOICE=$TAKEN
 [[ "$SAVED_NAME$MAP_NAME" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "world names are letters, digits, - and _" >&2; exit 1; }
 
 # canopy writes into its world_dir, so it gets a copy of the committed semantic map, never the
@@ -82,7 +86,17 @@ PROFILE="$ROOT/workspace/src/g1_bringup/config/nervros/nervros.toml"
 # host network. The build goes outside the colcon workspace, which would otherwise crawl its tens
 # of gigabytes. The viewer finds the G1's meshes in the colcon build: install/ only links to
 # container paths.
-AGENT_ENV="cd workspace/src/nervros && ./scripts/build-overlay.sh ../g1_msgs ../canopy/canopy_msgs && export RMW_IMPLEMENTATION=\$($ROOT/scripts/manage.sh exec printenv RMW_IMPLEMENTATION) NERVROS_EXTRA_IDL_PACKAGES='g1_msgs;canopy_msgs' ROS_DOMAIN_ID=1 ROS_PACKAGE_PATH=$ROOT/workspace/build CARGO_TARGET_DIR=\$HOME/.cache/nervros/target && source scripts/ros-env.sh"
+AGENT_VARS="export RMW_IMPLEMENTATION=\$($ROOT/scripts/manage.sh exec printenv RMW_IMPLEMENTATION) NERVROS_EXTRA_IDL_PACKAGES='g1_msgs;canopy_msgs' ROS_DOMAIN_ID=1 ROS_PACKAGE_PATH=$ROOT/workspace/build CARGO_TARGET_DIR=\$HOME/.cache/nervros/target && source scripts/ros-env.sh"
+AGENT_ENV="cd workspace/src/nervros && ./scripts/build-overlay.sh ../g1_msgs ../canopy/canopy_msgs && $AGENT_VARS"
+# Push-to-talk: the host's default microphone and the speech node. Not the overlay build, which
+# the app's pane runs: two colcon builds of one overlay at once would clash; cargo waits its turn.
+MIC="cd workspace/src/nervros && $AGENT_VARS && ros2 run audio_capture audio_capture_node --ros-args -p format:=wave -r audio_stamped:=/audio/raw -r audio_info:=/audio/info"
+SPEECH="cd workspace/src/nervros && $AGENT_VARS && cargo run -p nervros-speech"
+voice_panes() {
+    [[ "$VOICE" == true ]] || return 0
+    host mic "$MIC"
+    host speech "$SPEECH"
+}
 
 # The copy is made once and then kept, with whatever the robot adds to it; delete
 # data/worlds/nervros-apartment to start again from the committed map. The explore world starts
@@ -130,6 +144,7 @@ case "$VARIANT" in
             host nervros "$AGENT_ENV && cargo run -p nervros-cli -- --profile $PROFILE chat"
         else
             host nervros "$AGENT_ENV && cargo run -p nervros-gui -- --profile $PROFILE"
+            voice_panes
         fi
         ;;
     fetch)
@@ -142,6 +157,7 @@ case "$VARIANT" in
         host grasps "./scripts/serve.sh graspgen"
         host editor "python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/$SAVED_NAME"
         host nervros "$AGENT_ENV && cargo run -p nervros-gui -- --profile $PROFILE"
+        voice_panes
         ;;
     map)
         prepare_worlds
@@ -152,6 +168,7 @@ case "$VARIANT" in
         # canopy saves a minute in; the editor serves the world from then on.
         host editor "until [ -f data/worlds/$MAP_NAME/map.yaml ]; do sleep 5; done; python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/$MAP_NAME"
         host nervros "$AGENT_ENV && cargo run -p nervros-gui -- --profile $PROFILE"
+        voice_panes
         ;;
     *) usage ;;
 esac
