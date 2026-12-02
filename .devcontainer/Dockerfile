@@ -140,7 +140,9 @@ RUN mkdir -p /opt/onnxruntime/lib && \
 
 # CUDA 13 and TensorRT 11 from NVIDIA's Ubuntu 24.04 repository: sam3_inference runs SAM 3.1 as
 # TensorRT engines from C++. The host driver must be 580 or newer for CUDA 13. The base image
-# already lists that repository; a second entry from cuda-keyring makes apt refuse both.
+# already lists that repository; a second entry from cuda-keyring makes apt refuse both. Every
+# TensorRT package is pinned, the dependencies too: they require one exact version, and apt takes
+# the newest for any left out.
 ARG CUDA_VERSION=13-4
 ARG TENSORRT_VERSION=11.4.0.106-1+cuda13.4
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -151,7 +153,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libnvinfer-dev=${TENSORRT_VERSION} \
       libnvonnxparsers11=${TENSORRT_VERSION} \
       libnvonnxparsers-dev=${TENSORRT_VERSION} \
-      libnvinfer-bin=${TENSORRT_VERSION} && \
+      libnvinfer-bin=${TENSORRT_VERSION} \
+      libnvinfer-lean11=${TENSORRT_VERSION} \
+      libnvinfer-plugin11=${TENSORRT_VERSION} \
+      libnvinfer-vc-plugin11=${TENSORRT_VERSION} \
+      libnvinfer-dispatch11=${TENSORRT_VERSION} \
+      libnvinfer-safe-headers-dev=${TENSORRT_VERSION} && \
     rm -rf /var/lib/apt/lists/*
 ENV PATH=/usr/local/cuda/bin:${PATH}
 
