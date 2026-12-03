@@ -65,30 +65,27 @@ std::string canonicalPalette(const std::string& xml)
 
 TEST(NodeModel, PaletteComparisonIgnoresPortOrderAndTheWritersVersion)
 {
-    const std::string old_writer =
-        "<root BTCPP_format=\"4\">\n"
-        "    <Action ID=\"Turn\">\n"
-        "        <input_port name=\"yaw\"/>\n"
-        "        <input_port name=\"frame\"/>\n"
-        "    </Action>\n"
-        "</root>\n";
-    const std::string new_writer =
-        "<root BTCPP_format=\"4\" BTCPP_version=\"4.11\">\n"
-        "    <Action ID=\"Turn\">\n"
-        "        <input_port name=\"frame\"/>\n"
-        "        <input_port name=\"yaw\"/>\n"
-        "    </Action>\n"
-        "</root>\n";
+    const std::string old_writer = "<root BTCPP_format=\"4\">\n"
+                                   "    <Action ID=\"Turn\">\n"
+                                   "        <input_port name=\"yaw\"/>\n"
+                                   "        <input_port name=\"frame\"/>\n"
+                                   "    </Action>\n"
+                                   "</root>\n";
+    const std::string new_writer = "<root BTCPP_format=\"4\" BTCPP_version=\"4.11\">\n"
+                                   "    <Action ID=\"Turn\">\n"
+                                   "        <input_port name=\"frame\"/>\n"
+                                   "        <input_port name=\"yaw\"/>\n"
+                                   "    </Action>\n"
+                                   "</root>\n";
     EXPECT_EQ(canonicalPalette(old_writer), canonicalPalette(new_writer));
 
     // A port that moves to another node is a change.
-    const std::string moved =
-        "<root BTCPP_format=\"4\">\n"
-        "    <Action ID=\"Turn\">\n"
-        "        <input_port name=\"yaw\"/>\n"
-        "    </Action>\n"
-        "    <input_port name=\"frame\"/>\n"
-        "</root>\n";
+    const std::string moved = "<root BTCPP_format=\"4\">\n"
+                              "    <Action ID=\"Turn\">\n"
+                              "        <input_port name=\"yaw\"/>\n"
+                              "    </Action>\n"
+                              "    <input_port name=\"frame\"/>\n"
+                              "</root>\n";
     EXPECT_NE(canonicalPalette(old_writer), canonicalPalette(moved));
 }
 
