@@ -124,11 +124,15 @@ RUN apt-get update && apt-get install -y nlohmann-json3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # --- walking-policy deps ---------------------------------------
+# Microsoft's NuGet package: the GitHub releases are gone, and its library is the same build.
 
 ARG ONNXRUNTIME_VERSION=1.20.1
-RUN mkdir -p /opt/onnxruntime && \
-    curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz" \
-      | tar -xz --strip-components=1 -C /opt/onnxruntime && \
+RUN mkdir -p /opt/onnxruntime/lib && \
+    curl -fsSL -o /tmp/onnxruntime.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg" && \
+    python3 -m zipfile -e /tmp/onnxruntime.nupkg /tmp/onnxruntime && \
+    cp -r /tmp/onnxruntime/build/native/include /opt/onnxruntime/include && \
+    cp /tmp/onnxruntime/runtimes/linux-x64/native/*.so /opt/onnxruntime/lib/ && \
+    rm -rf /tmp/onnxruntime /tmp/onnxruntime.nupkg && \
     echo /opt/onnxruntime/lib > /etc/ld.so.conf.d/onnxruntime.conf && \
     ldconfig
 
@@ -136,7 +140,9 @@ RUN mkdir -p /opt/onnxruntime && \
 
 # CUDA 13 and TensorRT 11 from NVIDIA's Ubuntu 24.04 repository: sam3_inference runs SAM 3.1 as
 # TensorRT engines from C++. The host driver must be 580 or newer for CUDA 13. The base image
-# already lists that repository; a second entry from cuda-keyring makes apt refuse both.
+# already lists that repository; a second entry from cuda-keyring makes apt refuse both. Every
+# TensorRT package is pinned, the dependencies too: they require one exact version, and apt takes
+# the newest for any left out.
 ARG CUDA_VERSION=13-4
 ARG TENSORRT_VERSION=11.4.0.106-1+cuda13.4
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -147,7 +153,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libnvinfer-dev=${TENSORRT_VERSION} \
       libnvonnxparsers11=${TENSORRT_VERSION} \
       libnvonnxparsers-dev=${TENSORRT_VERSION} \
-      libnvinfer-bin=${TENSORRT_VERSION} && \
+      libnvinfer-bin=${TENSORRT_VERSION} \
+      libnvinfer-lean11=${TENSORRT_VERSION} \
+      libnvinfer-plugin11=${TENSORRT_VERSION} \
+      libnvinfer-vc-plugin11=${TENSORRT_VERSION} \
+      libnvinfer-dispatch11=${TENSORRT_VERSION} \
+      libnvinfer-safe-headers-dev=${TENSORRT_VERSION} && \
     rm -rf /var/lib/apt/lists/*
 ENV PATH=/usr/local/cuda/bin:${PATH}
 
@@ -221,6 +232,14 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/* && \
     (python3 -m pip install --no-cache-dir --no-deps --break-system-packages msgpack-numpy==0.4.8 || \
      python3 -m pip install --no-cache-dir --no-deps msgpack-numpy==0.4.8)
+
+# --- voice input -------------------------------------------------
+# NervROS's speech node and its push-to-talk: a microphone's audio in, what was said out.
+
+RUN apt-get update && apt-get install -y \
+        ros-${ROS_DISTRO}-audio-common-msgs \
+        ros-${ROS_DISTRO}-hri-msgs \
+    && rm -rf /var/lib/apt/lists/*
 
 # --- unitree_mujoco (the `simulate` app) ------------------------------------
 # The submodule workspace/vendor/unitree_mujoco: upstream plus grove-g1's changes, on the grove

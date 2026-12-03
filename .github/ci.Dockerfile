@@ -126,11 +126,15 @@ RUN git init -q /tmp/Livox-SDK2 && \
     rm -rf /tmp/Livox-SDK2
 
 # --- ONNX Runtime -------------------------------------------------------------------------
-# g1_controllers links it to run the balance policy. CPU build only.
+# g1_controllers links it to run the balance policy. CPU build only, from Microsoft's NuGet
+# package: the GitHub releases are gone, and its library is the same build.
 ARG ONNXRUNTIME_VERSION=1.20.1
-RUN mkdir -p /opt/onnxruntime && \
-    curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz" \
-      | tar -xz --strip-components=1 -C /opt/onnxruntime && \
+RUN mkdir -p /opt/onnxruntime/lib && \
+    curl -fsSL -o /tmp/onnxruntime.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ONNXRUNTIME_VERSION}/microsoft.ml.onnxruntime.${ONNXRUNTIME_VERSION}.nupkg" && \
+    python3 -m zipfile -e /tmp/onnxruntime.nupkg /tmp/onnxruntime && \
+    cp -r /tmp/onnxruntime/build/native/include /opt/onnxruntime/include && \
+    cp /tmp/onnxruntime/runtimes/linux-x64/native/*.so /opt/onnxruntime/lib/ && \
+    rm -rf /tmp/onnxruntime /tmp/onnxruntime.nupkg && \
     echo /opt/onnxruntime/lib > /etc/ld.so.conf.d/onnxruntime.conf && \
     ldconfig
 

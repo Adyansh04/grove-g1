@@ -89,6 +89,12 @@ keep_h = 24.0
 max_mb = 2000
 edge_px = 640
 
+# Push-to-talk through nervros-speech, which nervros.sh starts with voice:=true beside the host's
+# default microphone.
+[voice]
+listen_service = "/speech/listen"
+transcript_topic = "/speech/transcript"
+
 # canopy's editor on the saved world (nervros.sh starts it): world edits by the agent and by hand,
 # which canopy reads again after a save.
 [editor]

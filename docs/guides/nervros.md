@@ -18,6 +18,8 @@ ends it, and `--print` lists the commands instead.
 - `saved:=<a world under data/worlds>` runs `app`, `chat`, `fetch` or `explore` on another saved
   world.
 - `map` takes `name:=` and `world:=`.
+- `voice:=true` adds push-to-talk to all but `chat`: see
+  [Talking instead of typing](#talking-instead-of-typing).
 - Any other `name:=value` goes to the bringup launch.
 
 ## Once
@@ -369,6 +371,30 @@ it is and in which room, what each hand holds, and its hottest motors from `/dia
 A and D turn, and Q and E step sideways, at a capped speed and through Nav2's collision monitor,
 which still stops the robot short of what it sees. The base stops as soon as the commands pause,
 and Slow halves the speed.
+
+## Talking instead of typing
+
+Hold **Talk** under the message box, or Ctrl+M, say what you would type and let go: the words are
+sent as your message. NervROS's speech node turns them into text on the CPU, in any of 25 European
+languages, about a tenth of a second for a sentence. `voice:=true` starts it on the host beside the
+app, with the host's default microphone through `audio_capture`. Once, on the host:
+
+```bash
+sudo apt install ros-jazzy-audio-capture ros-jazzy-audio-common-msgs ros-jazzy-hri-msgs
+./workspace/src/nervros/scripts/speech-models.sh
+```
+
+Then:
+
+```bash
+./scripts/demos/nervros.sh app voice:=true
+```
+
+The G1's profile names the speech node in its `[voice]` section, so the button is always there;
+without `voice:=true`, a press says that `/speech/listen` is not available. Another microphone, such as the
+robot's own, needs a node that publishes it on `/audio/raw` as the
+[speech node's README](https://github.com/Adyansh04/nervros/blob/main/apps/nervros-speech/README.md)
+describes.
 
 ## Fixing the world model
 
