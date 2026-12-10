@@ -283,7 +283,6 @@ def test_no_config_here_claims_simulated_time():
     assert not offenders, f"use_sim_time enabled in {offenders}"
 
 
-# --- sensors_3d.yaml -------------------------------------------------------------------
 #
 # The octomap updater fails quietly: a missing key skips the sensor with only an error log, and
 # the stack comes up healthy without ever building a map.

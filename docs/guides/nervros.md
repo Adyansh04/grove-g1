@@ -31,7 +31,7 @@ It needs about 7 GB of GPU memory. Fetch it once on the host:
 hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf mmproj-F16.gguf
 ```
 
-The app builds on the host with Rust, clang, mold and ROS 2 Jazzy; NervROS's README lists what to
+The app builds on the host with Rust, clang, mold and ROS 2 Lyrical; NervROS's README lists what to
 install. The first build compiles the Rerun viewer and takes about twenty minutes. The apartment's
 meshes are fetched once too, on the host, about 330 MB: `./scripts/setup-world-assets.sh`.
 
@@ -84,7 +84,7 @@ cargo run -p nervros-gui -- --profile ../g1_bringup/config/nervros/nervros.toml
 
 - `RMW_IMPLEMENTATION=rmw_zenoh_cpp` is the container's middleware: the agent finds the stack
   through the container's Zenoh router, over the host network. The host needs it once:
-  `sudo apt install ros-jazzy-rmw-zenoh-cpp`.
+  `sudo apt install ros-lyrical-rmw-zenoh-cpp`.
 - `ROS_PACKAGE_PATH` points at the colcon build, where the viewer finds the G1's meshes. `install/`
   only links to the container's paths.
 - The profile, `g1_bringup/config/nervros/nervros.toml`, names the G1's cameras, detectors, world
@@ -380,7 +380,7 @@ languages, about a tenth of a second for a sentence. `voice:=true` starts it on 
 app, with the host's default microphone through `audio_capture`. Once, on the host:
 
 ```bash
-sudo apt install ros-jazzy-audio-capture ros-jazzy-audio-common-msgs ros-jazzy-hri-msgs
+sudo apt install ros-lyrical-audio-capture ros-lyrical-audio-common-msgs ros-lyrical-hri-msgs
 ./workspace/src/nervros/scripts/speech-models.sh
 ```
 

@@ -71,9 +71,6 @@ def bringup():
     return _load(BRINGUP_LAUNCH_DIR, "bringup.launch.py")
 
 
-# --- bringup's moveit branch ----------------------------------------------------------
-
-
 def test_the_moveit_branch_stages_a_simulator_and_move_group(bringup):
     names = [name for name, _ in _includes(_run_setup(bringup, mode="none", moveit="true"))]
     assert names == ["sim.launch.py", "move_group.launch.py"]

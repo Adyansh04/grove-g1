@@ -147,9 +147,6 @@ TEXTURES = {
 }
 
 
-# --- downloads ------------------------------------------------------------------------------
-
-
 def fetch(url, dest):
     """Downloads url to dest once; a finished file is never fetched again."""
     if dest.exists():
@@ -174,9 +171,6 @@ def fetch(url, dest):
 
 def fetch_json(url, dest):
     return json.loads(fetch(url, dest).read_text())
-
-
-# --- mesh parts -----------------------------------------------------------------------------
 
 
 class Part:
@@ -270,9 +264,6 @@ def decimate(vertices, faces, uv, target):
         remap[new_faces],
         None if new_uv is None else new_uv[used],
     )
-
-
-# --- sources --------------------------------------------------------------------------------
 
 
 def polyhaven_parts(ph_id, cache):
@@ -398,9 +389,6 @@ def nvidia_credit(ref):
         "url": f"https://huggingface.co/datasets/{NVIDIA_REPO}/blob/main/fixtures_lightwheel/"
         f"{category}.zip",
     }
-
-
-# --- output ---------------------------------------------------------------------------------
 
 
 def write_obj(path, vertices, faces, uv):

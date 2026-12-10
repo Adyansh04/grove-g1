@@ -85,9 +85,6 @@ def rotate(xy, yaw_deg):
     return (c * x - s * y, s * x + c * y)
 
 
-# --- layout ---------------------------------------------------------------------------------
-
-
 class Prop:
     """One body: a single asset, or boxes and positioned asset meshes (the counter). Static,
     unless `free` makes it something the hands pick up: a free joint and one collision box."""
@@ -215,9 +212,6 @@ def wall_faces(segment, thickness, z_lo, z_hi):
         f'size="{fmt(half_w, half_h, FACE_GRID_M)}"'
         for x, y, nx, ny, half_w in faces
     ]
-
-
-# --- scene ----------------------------------------------------------------------------------
 
 
 def asset_path(asset_id, file, root):
@@ -470,9 +464,6 @@ def standalone(xml):
     return xml.replace('<include file="g1_29dof.xml"/>', "").replace(PLACEHOLDER, str(ASSETS))
 
 
-# --- placement ------------------------------------------------------------------------------
-
-
 def footprint_samples(prop):
     """Centre, corners and edge midpoints of the footprint, 10% inside, in world x-y."""
     hx, hy = 0.45 * prop.size[0], 0.45 * prop.size[1]
@@ -530,9 +521,6 @@ def rest_on_supports(props, plan, manifest):
         prop.z_base = max(heights) + 0.001
 
 
-# --- occupancy map --------------------------------------------------------------------------
-
-
 def occupancy(model, data, plan):
     """What the 2D scan can see: the footprint of every group 2 box reaching into the scan band.
 
@@ -585,9 +573,6 @@ def write_map(occupied, free, origin, name):
         # 205 is occupancy 0.196; a free threshold above that would serve unknown as free.
         "occupied_thresh: 0.65\nfree_thresh: 0.196\n"
     )
-
-
-# --- ground truth ---------------------------------------------------------------------------
 
 
 def camera_rig():
@@ -701,9 +686,6 @@ def sensor_yaml(props, name):
     ]
     listing = ["object_bodies:"] + [f"  - {p.body}" for p in props]
     return "\n".join(header + base[:start] + listing + base[end:]) + "\n"
-
-
-# --- main -----------------------------------------------------------------------------------
 
 
 def main():

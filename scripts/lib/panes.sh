@@ -95,8 +95,6 @@ staged() { staged_in container "$@"; }
 robot_staged() { staged_in robot "$@"; }
 host_staged() { staged_in host "$@"; }
 
-# --- Run inside the container panes -------------------------------------------------------------
-
 # Polls a shell condition every two seconds, saying what it waits for.
 wait_for() {
     local what=$1
@@ -142,8 +140,6 @@ send_on_enter() {
     done
     echo
 }
-
-# --- Opening the terminal ------------------------------------------------------------------------
 
 # What a pane runs. Ctrl-C ends the command, not the pane: `trap :` is reset for the command
 # itself, which still gets the signal.

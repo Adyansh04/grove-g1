@@ -66,9 +66,6 @@ def _include(path, **launch_args):
     )
 
 
-# --- validation -----------------------------------------------------------------------------
-
-
 def _validate(
     mode, want_nav, want_moveit, want_manipulation, want_perception, want_vla, pin_pelvis
 ):
@@ -105,9 +102,6 @@ def _validate(
             "pin_pelvis:=true welds the pelvis and freezes the legs, so the robot cannot "
             "drive anywhere. It is a bare-sim debugging aid; use it with mode:=none."
         )
-
-
-# --- the pieces -----------------------------------------------------------------------------
 
 
 def _simulator(sim_args):
@@ -268,9 +262,6 @@ def _rviz(navigating, want_nav, want_moveit):
         windows.append(_include(os.path.join(BRINGUP_SHARE, "launch", "rviz.launch.py"), **args))
 
     return windows
-
-
-# --- assembly -------------------------------------------------------------------------------
 
 
 def _flag(context, name):

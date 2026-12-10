@@ -93,9 +93,6 @@ ODOMETRY_SOURCES = ("ground_truth", "fast_lio")
 EXPECTED_DOMAIN_ID = "1"
 
 
-# --- environment ----------------------------------------------------------------------------
-
-
 def _read_text(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -166,9 +163,6 @@ def _check_environment(context, *args, **kwargs):
             "'manage.sh recreate' is the usual fix."
         )
     return []
-
-
-# --- scene staging --------------------------------------------------------------------------
 
 
 def _scene_files(world, sensors, pin_pelvis):
@@ -263,9 +257,6 @@ def _cleanup_on_shutdown(staged_paths, links=()):
     return RegisterEventHandler(OnShutdown(on_shutdown=[OpaqueFunction(function=_remove)]))
 
 
-# --- sensors and odometry -------------------------------------------------------------------
-
-
 def _sensor_nodes(sim_env, want_rviz, world, cameras, keep=()):
     """Start order does not matter: the relay listens once up, and the simulator retries its
     connection every cycle."""
@@ -351,9 +342,6 @@ def _odometry_actions(odometry, sim_start_delay_s):
     return [node]
 
 
-# --- simulator ------------------------------------------------------------------------------
-
-
 def _simulator(sim_env, headless, sim_start_delay_s):
     actions = []
     if headless:
@@ -383,9 +371,6 @@ def _simulator(sim_env, headless, sim_start_delay_s):
         )
     )
     return actions
-
-
-# --- assembly -------------------------------------------------------------------------------
 
 
 def _flag(context, name):
