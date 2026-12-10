@@ -13,7 +13,7 @@
 # lines contain the same patterns, and the Zenoh routers.
 set -u
 
-CONTAINER=${CONTAINER:-ros_dev_jazzy}
+CONTAINER=${CONTAINER:-ros_dev_lyrical}
 
 # From the host, re-run inside the container. A host sweep would ask the host's own ROS for a
 # node list and report clean while the container is still full.
@@ -80,7 +80,7 @@ rm -f /tmp/.X133-lock /tmp/.X11-unix/X133 /tmp/g1_sensors.sock
 
 # ROS's setup scripts reference unbound variables, which would silently abort under `set -u`.
 set +u
-source /opt/ros/${ROS_DISTRO:-jazzy}/setup.bash 2>/dev/null || true
+source /opt/ros/${ROS_DISTRO:-lyrical}/setup.bash 2>/dev/null || true
 [ -f /root/workspace/install/setup.bash ] && source /root/workspace/install/setup.bash
 set -u
 # The daemon keeps reporting nodes that are gone; restart it so the check below is real.

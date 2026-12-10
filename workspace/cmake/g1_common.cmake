@@ -63,11 +63,22 @@ function(_g1_add_clang_tidy_test)
     return()
   endif()
 
+  # clang alone picks the newest GCC directory, which may lack its C++ library or be newer than
+  # clang can parse: give it the headers of the GCC that compiles the code.
+  set(_gcc_args)
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    string(REGEX MATCH "^[0-9]+" _gcc_major "${CMAKE_CXX_COMPILER_VERSION}")
+    set(_gcc_dir "/usr/lib/gcc/${CMAKE_LIBRARY_ARCHITECTURE}/${_gcc_major}")
+    if(IS_DIRECTORY "${_gcc_dir}")
+      set(_gcc_args "-extra-arg=--gcc-install-dir=${_gcc_dir}")
+    endif()
+  endif()
+
   # Labelled so `--ctest-args -LE clang_tidy` skips it for a fast local loop. CI runs it. Only the
   # package's own files: the compile database also lists gtest's and gmock's sources.
   add_test(
     NAME clang_tidy_check_${PROJECT_NAME}
-    COMMAND ${RUN_CLANG_TIDY_EXECUTABLE} -p ${CMAKE_BINARY_DIR} -quiet -j 4
+    COMMAND ${RUN_CLANG_TIDY_EXECUTABLE} -p ${CMAKE_BINARY_DIR} -quiet -j 4 ${_gcc_args}
             "^${CMAKE_CURRENT_SOURCE_DIR}/"
   )
   # g1_orchestration takes about 9 min on a workstation and over 15 on a CI runner.

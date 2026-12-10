@@ -14,7 +14,7 @@ diagnostics = "/diagnostics"
 [ros]
 domain_id = 1
 interfaces = [
-    "/opt/ros/jazzy",
+    "/opt/ros/lyrical",
     "../../../g1_msgs",
     "../../../canopy/canopy_msgs",
     "../../../nervros/ros/nervros_interfaces",

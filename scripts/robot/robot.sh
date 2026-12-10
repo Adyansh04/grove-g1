@@ -57,7 +57,7 @@ readonly ROBOT_LAN_ADDRESS="${G1_ROBOT_LAN:-192.168.123.164}"
 readonly KEY="${G1_ROBOT_KEY:-$HOME/.ssh/id_ed25519_robot}"
 readonly IMAGE="grove-g1-robot:local"
 readonly CONTAINER="g1-robot"
-readonly DEV_CONTAINER="ros_dev_jazzy"
+readonly DEV_CONTAINER="ros_dev_lyrical"
 # The ROS domain of robot work. The simulator and dev work use 1, so neither can reach the robot.
 readonly ROBOT_ROS_DOMAIN=7
 # The hands this G1 wears. Every launch on the robot and in the operator's shells takes its
@@ -100,7 +100,7 @@ stack_launch() {
 
 # The stack's launch process, as a pgrep/pkill pattern quoted for the Orin's shell.
 stack_pattern() {
-    printf '%q' "^/usr/bin/python3 /opt/ros/jazzy/bin/$(stack_launch "$1")"
+    printf '%q' "^/usr/bin/python3 /opt/ros/lyrical/bin/$(stack_launch "$1")"
 }
 
 build_image() {
@@ -137,7 +137,7 @@ build_packages() {
     # Four compilers per package and two packages at once fit the Orin's 16 GB.
     on_robot docker run --rm --network host -e MAKEFLAGS=-j4 \
         -v "\$HOME/$REMOTE_WS:/root/workspace" "$IMAGE" \
-        bash -c "'source /opt/ros/jazzy/setup.bash && colcon build --parallel-workers 2 \
+        bash -c "'source /opt/ros/lyrical/setup.bash && colcon build --parallel-workers 2 \
             $select --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF'"
 }
 
@@ -169,7 +169,7 @@ stack_start() {
         echo "$1 is already running." >&2
         exit 1
     fi
-    command="source /opt/ros/jazzy/setup.bash && source /root/workspace/install/setup.bash && \
+    command="source /opt/ros/lyrical/setup.bash && source /root/workspace/install/setup.bash && \
 exec $launch > /root/workspace/log/$1.log 2>&1"
     on_robot "mkdir -p $REMOTE_WS/log && docker exec -d -e G1_HAND_MODEL=$HAND_MODEL $CONTAINER \
         bash -c $(printf '%q' "$command")"
@@ -207,7 +207,7 @@ operator_shell() {
         local listen="listen/endpoints=[\"$operator_router\"]"
         local connect="connect/endpoints=[\"$ROBOT_ROUTER\"]"
         docker exec -d -e ZENOH_CONFIG_OVERRIDE="$listen;$connect" "$DEV_CONTAINER" \
-            bash -c 'source /opt/ros/jazzy/setup.bash && exec ros2 run rmw_zenoh_cpp rmw_zenohd'
+            bash -c 'source /opt/ros/lyrical/setup.bash && exec ros2 run rmw_zenoh_cpp rmw_zenohd'
         local waited=0
         until router_listening; do
             (( waited++ < 50 )) || { echo "The operator's router did not start." >&2; exit 1; }

@@ -1,11 +1,11 @@
 CompileFlags:
-  Add: [-std=c++17]
+  # The dev image's clang would pick GCC 16's headers, which it cannot parse; the build uses GCC 15.
+  Add: [-std=c++20, --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15]
 
 Diagnostics:
   UnusedIncludes: Strict
-  MissingIncludes: None # or Strict
+  MissingIncludes: None
   ClangTidy:
-    # FastCheckFilter: None
     Add:
       - performance-*
       - llvm-namespace-comment
@@ -22,29 +22,16 @@ Diagnostics:
       - readability-redundant-smartptr-get
       - readability-redundant-string-cstr
       - readability-simplify-boolean-expr
-      # - readability-container-size-empty
       - readability-identifier-naming
       - readability-static-definition-in-anonymous-namespace
     Remove:
       - performance-enum-size
+    # Naming comes from .clang-tidy, which CI enforces.
     CheckOptions:
       llvm-namespace-comment.ShortNamespaceLines: 10
       llvm-namespace-comment.SpacesBeforeComments: 2
       misc-unused-parameters.StrictMode: 1
       readability-braces-around-statements.ShortStatementLines: 2
-      readability-identifier-naming.ClassCase: CamelCase
-      readability-identifier-naming.EnumCase: CamelCase
-      readability-identifier-naming.UnionCase: CamelCase
-      readability-identifier-naming.FunctionCase: camelBack
-      readability-identifier-naming.MethodCase: camelBack
-      readability-identifier-naming.VariableCase: lower_case
-      readability-identifier-naming.ProtectedMemberSuffix: _
-      readability-identifier-naming.PrivateMemberSuffix: _
-      readability-identifier-naming.EnumConstantCase: UPPER_CASE
-      readability-identifier-naming.StaticVariableCasePrefix: s_
-      readability-identifier-naming.StaticConstantCase: UPPER_CASE
-      readability-identifier-naming.GlobalConstantCase: UPPER_CASE
-      readability-identifier-naming.ClassConstantCase: UPPER_CASE
 
 InlayHints:
   Enabled: false
@@ -64,5 +51,3 @@ Completion:
 
 Documentation:
   CommentFormat: Doxygen
-
-

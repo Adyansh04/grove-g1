@@ -20,10 +20,10 @@ services:
     command:
       - bash
       - -c
-      - source /opt/ros/${ROS_DISTRO:-jazzy}/setup.bash && exec ros2 run rmw_zenoh_cpp rmw_zenohd
+      - source /opt/ros/${ROS_DISTRO:-lyrical}/setup.bash && exec ros2 run rmw_zenoh_cpp rmw_zenohd
 
     # Container name includes the ROS distro for clarity
-    container_name: ${CONTAINER_PREFIX:-ros_dev}_${ROS_DISTRO:-jazzy}
+    container_name: ${CONTAINER_PREFIX:-ros_dev}_${ROS_DISTRO:-lyrical}
 
     # Persistent host mounts using long (object) syntax
     volumes:
@@ -62,7 +62,6 @@ services:
     privileged: true
     network_mode: "host"
     ipc: host
-    # pid: host
 
     # GPU support with Compose (requires Docker Compose v2.3+ and NVIDIA Container Toolkit on host)
     deploy:
@@ -82,7 +81,7 @@ services:
       - CYCLONEDDS_URI=${GROVE_G1_CYCLONEDDS_URI:-file:///etc/cyclonedds/cyclonedds.xml}
       - DISPLAY=${DISPLAY}
       - QT_X11_NO_MITSHM=1
-      - ROS_DISTRO=${ROS_DISTRO:-jazzy}
+      - ROS_DISTRO=${ROS_DISTRO:-lyrical}
       - NVIDIA_DRIVER_CAPABILITIES=all
       - __GLX_VENDOR_LIBRARY_NAME=nvidia
       - __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json

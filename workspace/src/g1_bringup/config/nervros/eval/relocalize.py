@@ -1,6 +1,6 @@
 """Makes AMCL lost, or mends it: the fault suite's fault for a robot on the map and its undo.
 
-    docker exec ros_dev_jazzy bash -c 'source /opt/ros/jazzy/setup.bash && \
+    docker exec ros_dev_lyrical bash -c 'source /opt/ros/lyrical/setup.bash && \
         python3 /root/workspace/src/g1_bringup/config/nervros/eval/relocalize.py [yaw_offset_deg]'
 
 With a yaw offset, in degrees, it keeps AMCL's pose and sets it to where the simulator has the
