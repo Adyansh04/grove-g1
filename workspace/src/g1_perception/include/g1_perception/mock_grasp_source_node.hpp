@@ -33,7 +33,7 @@ private:
     rclcpp::Service<g1_msgs::srv::GenerateGrasps>::SharedPtr            service_;
 
     vision_msgs::msg::Detection3DArray::ConstSharedPtr objects_;
-    double                                             approach_height_m_{ 0.10 };
+    double                                             grasp_frame_above_centre_m_{ 0.07 };
 };
 
 }  // namespace g1_perception

@@ -43,7 +43,8 @@ G1MockGraspSource::G1MockGraspSource(const rclcpp::NodeOptions& options)
 {
     declare_parameter<std::string>("hand", "right");
     declare_parameter<bool>("only_from_below", false);
-    approach_height_m_ = declare_parameter<double>("approach_height_m", 0.10);
+    grasp_frame_above_centre_m_ =
+        declare_parameter<double>("grasp_frame_above_centre_m", grasp_frame_above_centre_m_);
 
     objects_sub_ = create_subscription<vision_msgs::msg::Detection3DArray>(
         "objects",
@@ -109,7 +110,7 @@ void G1MockGraspSource::onRequest(
     }
 
     const geometry_msgs::msg::Point& centre = match->bbox.center.position;
-    const double                     top    = 0.5 * match->bbox.size.z;
+    const double                     above  = grasp_frame_above_centre_m_;
 
     response->ok      = true;
     response->message = "stand-in grasps for '" + request->object_id + "'";
@@ -117,12 +118,12 @@ void G1MockGraspSource::onRequest(
     response->grasps.clear();
     if (!only_from_below)
     {
-        response->grasps = { approachFromAbove(centre, top + approach_height_m_, 0.0),
-                             approachFromAbove(centre, top + approach_height_m_, M_PI_4),
-                             approachFromAbove(centre, top + approach_height_m_, M_PI_2) };
+        response->grasps = { approachFromAbove(centre, above, 0.0),
+                             approachFromAbove(centre, above, M_PI_4),
+                             approachFromAbove(centre, above, M_PI_2) };
     }
     // Last and worst: from underneath, through the table, for the filter to refuse.
-    geometry_msgs::msg::Pose from_below = approachFromAbove(centre, -top - approach_height_m_, 0.0);
+    geometry_msgs::msg::Pose from_below = approachFromAbove(centre, -above, 0.0);
     from_below.orientation              = geometry_msgs::msg::Quaternion();
     from_below.orientation.w            = 1.0;
     response->grasps.push_back(from_below);

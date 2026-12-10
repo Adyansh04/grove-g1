@@ -153,4 +153,4 @@ For a real policy:
 | `test_chunk_utils` | No | Chunk shape, the start-jump, segment-step and velocity checks, the controller split and the servo tracking velocity. |
 | `test_groot_adapter` | No | The adapter against a stub policy server: wire protocol, key mapping, and action integration. Needs no GPU. |
 | `test_vla_grasp_mock` | Yes | Valid chunks reach the controllers and move the arm. A chunk aimed at a colliding pose is refused with the arm still where it started. |
-| `test_vla_grasp_servo` | Yes | Validated chunks are streamed as jog commands, a blocked chunk never is, and servo halts for a collision while the arm is already moving. |
+| `test_vla_grasp_servo` | Yes | Validated chunks are streamed as jog commands, a blocked chunk never is, and servo stops the arm short of a collision while it is already moving. |
