@@ -8,9 +8,6 @@
  * Downstream sees metres and frames only, never which model drew the masks.
  */
 
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-
 #include <canopy_msgs/msg/instance_mask_array.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <memory>
@@ -20,6 +17,8 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <string>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
 #include <vector>
 #include <vision_msgs/msg/detection3_d_array.hpp>
 

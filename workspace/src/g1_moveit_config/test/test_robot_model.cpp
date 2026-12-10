@@ -4,9 +4,6 @@
  */
 
 #include <gmock/gmock.h>
-#include <moveit/planning_scene/planning_scene.h>
-#include <moveit/robot_model/robot_model.h>
-#include <moveit/robot_state/robot_state.h>
 #include <srdfdom/model.h>
 #include <urdf_parser/urdf_parser.h>
 
@@ -14,6 +11,9 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <moveit/planning_scene/planning_scene.hpp>
+#include <moveit/robot_model/robot_model.hpp>
+#include <moveit/robot_state/robot_state.hpp>
 #include <set>
 #include <string>
 #include <string_view>

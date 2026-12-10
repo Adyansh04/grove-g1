@@ -181,27 +181,25 @@ G1OdometryPublisher::on_configure(const rclcpp_lifecycle::State&)
     {
         odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("~/odom", rclcpp::QoS(10));
     }
-    // rclcpp has no const-ref dispatch for a mutable pointee, so these take SharedPtr by value.
-    // NOLINTBEGIN(performance-unnecessary-value-param)
     if (source_ == OdometrySource::kGroundTruth)
     {
         ground_truth_sub_ = create_subscription<nav_msgs::msg::Odometry>(
             "~/base_state",
             baseStateQos(),
-            [this](nav_msgs::msg::Odometry::SharedPtr msg) { onGroundTruth(msg); });
+            [this](const nav_msgs::msg::Odometry::ConstSharedPtr& msg) { onGroundTruth(msg); });
     }
     else
     {
         lidar_odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
             "~/lidar_odometry",
             baseStateQos(),
-            [this](nav_msgs::msg::Odometry::SharedPtr msg) { onLidarOdometry(msg); });
+            [this](const nav_msgs::msg::Odometry::ConstSharedPtr& msg) { onLidarOdometry(msg); });
         // The pelvis IMU, since the pelvis attitude is what gets levelled: at the latch, then
         // continuously against FAST-LIO's tilt drift.
         imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
             "~/imu",
             baseStateQos(),
-            [this](sensor_msgs::msg::Imu::SharedPtr msg) { onImu(msg); });
+            [this](const sensor_msgs::msg::Imu::ConstSharedPtr& msg) { onImu(msg); });
 
         // The lidar's body frame and the feet both resolve through TF.
         if (!lidar_body_frame_id_.empty() || !foot_frame_ids_.empty())
@@ -210,7 +208,6 @@ G1OdometryPublisher::on_configure(const rclcpp_lifecycle::State&)
             tf_listener_.emplace(*tf_buffer_, this, false);
         }
     }
-    // NOLINTEND(performance-unnecessary-value-param)
 
     source_topic_ =
         ground_truth_sub_ ? ground_truth_sub_->get_topic_name() : lidar_odom_sub_->get_topic_name();
@@ -426,7 +423,7 @@ bool G1OdometryPublisher::latchLidarOrigin(const Pose3d& lio_from_base)
     return true;
 }
 
-void G1OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr& msg)
+void G1OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::ConstSharedPtr& msg)
 {
     if (!lookUpLidarBodyOffset())
     {
@@ -530,7 +527,7 @@ void G1OdometryPublisher::applyOrientation(const Quaternion& q)
     have_orientation_ = true;
 }
 
-void G1OdometryPublisher::onGroundTruth(const nav_msgs::msg::Odometry::SharedPtr& msg)
+void G1OdometryPublisher::onGroundTruth(const nav_msgs::msg::Odometry::ConstSharedPtr& msg)
 {
     // Exact pelvis state from MuJoCo, relayed over g1_sensor_relay's socket.
     const auto& p = msg->pose.pose.position;
@@ -571,7 +568,7 @@ void G1OdometryPublisher::onGroundTruth(const nav_msgs::msg::Odometry::SharedPtr
     noteSample(rclcpp::Time(msg->header.stamp, get_clock()->get_clock_type()));
 }
 
-void G1OdometryPublisher::onImu(const sensor_msgs::msg::Imu::SharedPtr& msg)
+void G1OdometryPublisher::onImu(const sensor_msgs::msg::Imu::ConstSharedPtr& msg)
 {
     // The pelvis IMU via ros2_control's broadcaster, one topic on both tracks. Gravity reference
     // only; heading comes from the scan match.

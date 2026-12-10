@@ -5,13 +5,12 @@
 
 #include "g1_locomotion/g1_base_approach_node.hpp"
 
-#include <tf2/utils.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <tf2/utils.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <thread>
 

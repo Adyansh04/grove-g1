@@ -17,9 +17,9 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "sensor_msgs/msg/imu.hpp"
-#include "tf2_ros/buffer.h"
-#include "tf2_ros/transform_broadcaster.h"
-#include "tf2_ros/transform_listener.h"
+#include "tf2_ros/buffer.hpp"
+#include "tf2_ros/transform_broadcaster.hpp"
+#include "tf2_ros/transform_listener.hpp"
 
 namespace g1_state_estimation
 {
@@ -55,17 +55,17 @@ private:
     /**
      * @brief Takes the exact pelvis state from the simulator, over the relay.
      */
-    void onGroundTruth(const nav_msgs::msg::Odometry::SharedPtr& msg);
+    void onGroundTruth(const nav_msgs::msg::Odometry::ConstSharedPtr& msg);
 
     /**
      * @brief Takes the pelvis attitude, the fast_lio source's gravity reference.
      */
-    void onImu(const sensor_msgs::msg::Imu::SharedPtr& msg);
+    void onImu(const sensor_msgs::msg::Imu::ConstSharedPtr& msg);
 
     /**
      * @brief Takes a FAST-LIO pose, levels it, and differences it for the twist.
      */
-    void onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr& msg);
+    void onLidarOdometry(const nav_msgs::msg::Odometry::ConstSharedPtr& msg);
 
     /**
      * @brief Latches odom_from_lio_ so the first LiDAR sample lands at a canonical start pose.

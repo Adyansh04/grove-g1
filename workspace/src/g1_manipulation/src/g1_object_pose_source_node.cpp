@@ -138,7 +138,7 @@ G1ObjectPoseSource::CallbackReturn G1ObjectPoseSource::on_configure(const rclcpp
     source_sub_ = create_subscription<vision_msgs::msg::Detection3DArray>(
         "~/object_poses",
         sourceQos(),
-        [this](vision_msgs::msg::Detection3DArray::SharedPtr msg) {
+        [this](vision_msgs::msg::Detection3DArray::UniquePtr msg) {
             onObjectPoses(std::move(msg));
         });
 
@@ -212,7 +212,7 @@ void G1ObjectPoseSource::publishMarkers(const vision_msgs::msg::Detection3DArray
 
 // By value: the message is mutated in place, and rclcpp has no const-ref dispatch for that.
 // NOLINTNEXTLINE(performance-unnecessary-value-param)
-void G1ObjectPoseSource::onObjectPoses(vision_msgs::msg::Detection3DArray::SharedPtr msg)
+void G1ObjectPoseSource::onObjectPoses(vision_msgs::msg::Detection3DArray::UniquePtr msg)
 {
     if (!objects_pub_->is_activated())
     {
@@ -254,8 +254,7 @@ void G1ObjectPoseSource::onObjectPoses(vision_msgs::msg::Detection3DArray::Share
         return;
     }
 
-    // Mutated and moved out: inter-process, so the callback owns the only reference. Composed
-    // with intra-process comms, this must become a copy.
+    // The callback owns the message, so it is mutated and moved out rather than copied.
     vision_msgs::msg::Detection3DArray& out = *msg;
     out.header.frame_id                     = output_frame_id_;
     for (vision_msgs::msg::Detection3D& detection : out.detections)

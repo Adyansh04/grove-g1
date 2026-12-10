@@ -10,11 +10,6 @@
  * acquired, and releasing them is the caller's job.
  */
 
-#include <moveit/move_group_interface/move_group_interface.h>
-#include <moveit/planning_scene_interface/planning_scene_interface.h>
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -27,6 +22,8 @@
 #include <geometry_msgs/msg/pose.hpp>
 #include <map>
 #include <memory>
+#include <moveit/move_group_interface/move_group_interface.hpp>
+#include <moveit/planning_scene_interface/planning_scene_interface.hpp>
 #include <moveit_msgs/msg/attached_collision_object.hpp>
 #include <moveit_msgs/msg/collision_object.hpp>
 #include <moveit_msgs/srv/apply_planning_scene.hpp>
@@ -40,6 +37,8 @@
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <std_srvs/srv/empty.hpp>
 #include <string>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
 #include <vector>
 #include <vision_msgs/msg/detection3_d_array.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
