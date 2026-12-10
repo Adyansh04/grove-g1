@@ -51,10 +51,13 @@ struct Learnable
     /// Per leaf, the only values an input takes, as MoveHand's arm: a literal must be one, and a
     /// skill argument fed to it takes only these.
     std::map<std::string, std::map<std::string, std::vector<std::string>, std::less<>>, std::less<>>
-           values;
-    int    max_nodes      = 40;
-    int    max_depth      = 8;
-    double max_duration_s = 300.0;
+        values;
+    /// Per leaf, the longest it runs, s, which the catalog reports so an agent gives a taught
+    /// skill time enough for its leaves. A leaf without one leaves the agent its own estimate.
+    std::map<std::string, double, std::less<>> time_s;
+    int                                        max_nodes      = 40;
+    int                                        max_depth      = 8;
+    double                                     max_duration_s = 300.0;
 
     /**
      * @brief The learnable leaves from `Leaf:holds:port,port` entries: the authority it needs
@@ -69,6 +72,15 @@ struct Learnable
      *         port it does not have.
      */
     static Learnable parse(const std::vector<std::string>& entries, std::string_view palette_xml);
+
+    /**
+     * @brief Sets each listed leaf's longest run from `Leaf:seconds` entries.
+     *
+     * @param entries One entry per leaf, for leaves already learnable.
+     * @throws std::runtime_error For an entry of another shape, a leaf that is not learnable, a
+     *         leaf listed twice, or a time that is not a finite number of seconds above zero.
+     */
+    void parseTimes(const std::vector<std::string>& entries);
 };
 
 /**

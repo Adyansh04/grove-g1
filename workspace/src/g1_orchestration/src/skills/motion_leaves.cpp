@@ -20,8 +20,6 @@ constexpr double kNothingLeftDeg = 3.0;
 
 }  // namespace
 
-// --- DriveStraight ------------------------------------------------------------------------
-
 DriveStraight::DriveStraight(
     const std::string& name, const BT::NodeConfig& config, RosContext context)
   : RosActionNode(name, config, std::move(context), "/drive_on_heading")
@@ -141,8 +139,6 @@ BT::NodeStatus DriveStraight::judgeResult(const WrappedResult& result)
     RCLCPP_WARN(node_->get_logger(), "[%s] %s", name().c_str(), failureText().c_str());
     return BT::NodeStatus::FAILURE;
 }
-
-// --- TurnBy -------------------------------------------------------------------------------
 
 TurnBy::TurnBy(const std::string& name, const BT::NodeConfig& config, RosContext context)
   : RosActionNode(name, config, std::move(context), "/spin")

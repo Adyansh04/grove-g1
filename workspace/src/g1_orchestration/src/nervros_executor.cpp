@@ -12,7 +12,7 @@
 #include <behaviortree_cpp/loggers/groot2_publisher.h>
 
 #include <algorithm>
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 #include <array>
 #include <behaviortree_cpp/contrib/json.hpp>
 #include <cmath>
@@ -86,9 +86,7 @@ std::string outputsJson(const BT::Blackboard& blackboard, const std::set<std::st
 std::filesystem::path resolve(const std::string& configured)
 {
     const std::filesystem::path path(configured);
-    return path.is_absolute() ?
-               path :
-               std::filesystem::path(ament_index_cpp::get_package_share_directory(kPackage)) / path;
+    return path.is_absolute() ? path : ament_index_cpp::get_package_share_path(kPackage) / path;
 }
 
 double positive(double value, const char* name)
@@ -317,6 +315,9 @@ MissionExecutor::MissionExecutor(
     Learnable learnable = Learnable::parse(
         declare_parameter<std::vector<std::string>>("learnable_leaves", std::vector<std::string>{}),
         leaf_palette);
+    learnable.parseTimes(declare_parameter<std::vector<std::string>>(
+        "learnable_leaf_times_s",
+        std::vector<std::string>{}));
     learnable.max_duration_s = positive(
         declare_parameter<double>("max_learned_duration_s", learnable.max_duration_s),
         "max_learned_duration_s");
@@ -633,8 +634,6 @@ void MissionExecutor::shutdown()
             "with deactivate_arm once it is put down.");
     }
 }
-
-// --- ROS surface -------------------------------------------------------------------------------
 
 rclcpp_action::GoalResponse MissionExecutor::handleGoal(
     const rclcpp_action::GoalUUID& /*uuid*/,
@@ -1598,8 +1597,6 @@ std::string MissionExecutor::describeStop(
     return text;
 }
 
-// --- one mission -------------------------------------------------------------------------------
-
 void MissionExecutor::run(const std::shared_ptr<GoalHandle>& handle)
 {
     const auto                                        begin = Clock::now();
@@ -2451,8 +2448,6 @@ void MissionExecutor::finish(bool execute_mode)
     }
     pushState();
 }
-
-// --- what the robot holds ----------------------------------------------------------------------
 
 void MissionExecutor::noteLeafSuccess(const BT::TreeNode& node)
 {

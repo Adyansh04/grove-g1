@@ -118,6 +118,10 @@ void Repertoire::rebuildLocked()
         {
             leaves[leaf]["values"] = values->second;
         }
+        if (const auto time = learnable.time_s.find(leaf); time != learnable.time_s.end())
+        {
+            leaves[leaf]["time_s"] = time->second;
+        }
     }
     json["learnable"] = { { "leaves", leaves },
                           { "max_duration_s", learnable.max_duration_s },

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "g1_orchestration/catalog.hpp"
@@ -121,6 +122,29 @@ TEST(LearnedSkill, ALeafOpensOnlyTheInputsItsEntryLists)
     EXPECT_EQ(problems.front().code, "UNKNOWN_ATTRIBUTE");
     EXPECT_THROW(Learnable::parse({ "MoveHand:arms:find_service" }, kPalette), std::runtime_error);
     EXPECT_TRUE(Learnable::parse({ "Wait::" }, kPalette).ports.at("Wait").empty());
+}
+
+TEST(LearnedSkill, LeafTimesAreReadForLearnableLeavesOnly)
+{
+    Learnable rules = learnable();
+    rules.parseTimes({ "MoveHand:45", "TurnBy:16.5" });
+    EXPECT_DOUBLE_EQ(rules.time_s.at("MoveHand"), 45.0);
+    EXPECT_DOUBLE_EQ(rules.time_s.at("TurnBy"), 16.5);
+    EXPECT_FALSE(rules.time_s.contains("Wait")) << "a leaf left out keeps the agent's estimate";
+    for (const std::string bad : { "NavigateToPose:30",
+                                   "MoveHand",
+                                   "MoveHand:",
+                                   "MoveHand:0",
+                                   "MoveHand:-3",
+                                   "MoveHand:nan",
+                                   "MoveHand:inf",
+                                   "MoveHand:4s" })
+    {
+        Learnable fresh = learnable();
+        EXPECT_THROW(fresh.parseTimes({ bad }), std::runtime_error) << bad;
+    }
+    Learnable twice = learnable();
+    EXPECT_THROW(twice.parseTimes({ "Wait:1", "Wait:2" }), std::runtime_error);
 }
 
 TEST(LearnedSkill, MoveHandTakesATargetOrAFrameAndAWorldIdOnlyAsItsTarget)
@@ -393,13 +417,15 @@ TEST(LearnedSkills, AFileNotNamedForItsSkillOrOverTheCapIsLeftOut)
 
 TEST(Repertoire, ALearnedSkillJoinsTheSetAndAMissionStartedBeforeKeepsItsOwn)
 {
+    Learnable timed = learnable();
+    timed.parseTimes({ "TurnBy:16.5" });
     Repertoire repertoire(
         Catalog::load(std::string(G1_CONFIG_DIR) + "/catalog.yaml"),
         MacroLibrary::load(std::string(G1_TREES_DIR) + "/library"),
         kPalette,
         NameSet{ "Pick", "Sequence" },
         Limits{},
-        LearnedSkills({}, learnable(), 4));
+        LearnedSkills({}, std::move(timed), 4));
     const auto      before = repertoire.current();
     SkillDefinition look   = pointAt();
     look.name              = "LookAround";
@@ -419,6 +445,8 @@ TEST(Repertoire, ALearnedSkillJoinsTheSetAndAMissionStartedBeforeKeepsItsOwn)
     EXPECT_THAT(after->catalog_json, HasSubstr(R"("taught_s":1700000000.5)"))
         << "NervROS counts a taught skill's runs from then";
     EXPECT_THAT(after->catalog_json, HasSubstr(R"("learnable")"));
+    EXPECT_THAT(after->catalog_json, HasSubstr(R"("time_s":16.5)"))
+        << "NervROS sizes taught skills by it";
     EXPECT_THAT(after->palette_xml, HasSubstr(R"(SubTree ID="LookAround")"));
 
     SkillDefinition taken = look;

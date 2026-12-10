@@ -6,8 +6,6 @@
 #include "g1_orchestration/skills/world_model_leaves.hpp"
 
 #include <behaviortree_cpp/decorators/loop_node.h>
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
 
 #include <algorithm>
 #include <canopy_msgs/srv/get_approach_pose.hpp>
@@ -19,6 +17,8 @@
 #include <memory>
 #include <mutex>
 #include <std_srvs/srv/trigger.hpp>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
 #include <thread>
 
 #include "g1_orchestration/ports.hpp"
@@ -57,8 +57,6 @@ std::shared_ptr<tf2_ros::Buffer> sharedTf(const rclcpp::Node::SharedPtr& node)
 }
 
 }  // namespace
-
-// --- NextViewpoint --------------------------------------------------------------------------
 
 NextViewpoint::NextViewpoint(
     const std::string& name, const BT::NodeConfig& config, RosContext context)
@@ -168,8 +166,6 @@ BT::NodeStatus NextViewpoint::call()
     }
 }
 
-// --- ReportViewpoint ------------------------------------------------------------------------
-
 ReportViewpoint::ReportViewpoint(
     const std::string& name, const BT::NodeConfig& config, RosContext context)
   : ServiceLeaf(name, config, std::move(context))
@@ -213,8 +209,6 @@ BT::NodeStatus ReportViewpoint::call()
     }
     return BT::NodeStatus::SUCCESS;
 }
-
-// --- ResolveTarget --------------------------------------------------------------------------
 
 ResolveTarget::ResolveTarget(
     const std::string& name, const BT::NodeConfig& config, RosContext context)
@@ -292,8 +286,6 @@ BT::NodeStatus ResolveTarget::call()
     return BT::NodeStatus::SUCCESS;
 }
 
-// --- SaveWorld ------------------------------------------------------------------------------
-
 SaveWorld::SaveWorld(const std::string& name, const BT::NodeConfig& config, RosContext context)
   : ServiceLeaf(name, config, std::move(context))
 {}
@@ -339,8 +331,6 @@ BT::NodeStatus SaveWorld::call()
     RCLCPP_INFO(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
     return BT::NodeStatus::SUCCESS;
 }
-
-// --- TurnTo ---------------------------------------------------------------------------------
 
 TurnTo::TurnTo(const std::string& name, const BT::NodeConfig& config, RosContext context)
   : RosActionNode(name, config, std::move(context), "/spin")

@@ -167,7 +167,6 @@ private:
         std::chrono::steady_clock::duration redone{};
     };
 
-    // --- ROS surface -------------------------------------------------------------------------
     static rclcpp_action::GoalResponse handleGoal(
         const rclcpp_action::GoalUUID&                     uuid,
         const std::shared_ptr<const ExecuteMission::Goal>& goal);
@@ -235,7 +234,6 @@ private:
     [[nodiscard]] std::optional<std::string>
     healthRefusal(const std::set<std::string>& resources) const;
 
-    // --- one mission -------------------------------------------------------------------------
     void    run(const std::shared_ptr<GoalHandle>& handle);
     Outcome execute(const ExecuteMission::Goal& goal, const std::shared_ptr<GoalHandle>& handle);
     static Outcome rejected(const std::vector<Diagnostic>& diagnostics);
@@ -286,7 +284,6 @@ private:
     void spinLeaves(std::chrono::duration<double> span);
     void finish(bool execute_mode);
 
-    // --- what the robot holds ----------------------------------------------------------------
     void noteLeafSuccess(const BT::TreeNode& node);
     /// A pick that was halted while it ran may have got as far as the grasp, and nothing will say.
     void noteLeafHalted(const BT::TreeNode& node);
@@ -305,7 +302,6 @@ private:
     [[nodiscard]] bool mayHoldSomethingLocked() const;
     static std::string entryOf(const Held& held);
 
-    // --- parameters and parts ----------------------------------------------------------------
     double                 tick_rate_hz_;
     double                 max_duration_cap_s_;
     int                    groot2_port_;
@@ -368,7 +364,7 @@ private:
     const std::string boot_id_ =
         std::format("{:x}", std::chrono::system_clock::now().time_since_epoch().count());
 
-    // --- shared between the mission thread, StopAll and the state publisher ------------------
+    /// Guards the live state below, read by the mission thread, StopAll and the state publisher.
     std::mutex  live_mutex_;
     std::string mission_id_;
     std::string mission_step_;

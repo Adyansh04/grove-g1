@@ -5,12 +5,11 @@
 
 #include "g1_orchestration/skills/navigate_to_pose.hpp"
 
-#include <tf2/LinearMath/Quaternion.h>
-
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav2_msgs/action/compute_path_to_pose.hpp>
 #include <nav2_msgs/action/follow_path.hpp>
 #include <string>
+#include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 namespace g1_orchestration
