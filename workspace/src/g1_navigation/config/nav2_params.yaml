@@ -34,6 +34,8 @@ bt_navigator_navigate_to_pose_rclcpp_node:
 
 controller_server:
   ros__parameters:
+    # Twist, not Nav2's TwistStamped default: collision_monitor and the gait read Twist.
+    enable_stamped_cmd_vel: false
     use_sim_time: false
     controller_frequency: 20.0
     min_x_velocity_threshold: 0.001
@@ -61,7 +63,6 @@ controller_server:
     # speed. Linear commands under 0.15 m/s do nothing, which defeats velocity sampling.
     FollowPath:
       plugin: "nav2_rotation_shim_controller::RotationShimController"
-      primary_controller: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
       angular_dist_threshold: 0.35        # ~20 deg. Untuned, and the first knob to try.
       forward_sampling_distance: 0.6
       rotate_to_heading_angular_vel: 1.57 # g1_controllers clamps yaw rate to 0.9 rad/s anyway
@@ -70,22 +71,28 @@ controller_server:
       max_angular_accel: 10.0
       simulate_ahead_time: 1.0
 
-      desired_linear_vel: 0.6             # g1_controllers' max_linear_speed
-      # Regulation off: every feature below slows the robot, and under 0.15 m/s it stops dead.
-      min_approach_linear_velocity: 0.6
-      approach_velocity_scaling_dist: 0.0
-      use_regulated_linear_velocity_scaling: false
-      use_cost_regulated_linear_velocity_scaling: false
-      use_rotate_to_heading: true
-      # RPP rejects this and use_rotate_to_heading both true; the gait does not reverse anyway.
-      allow_reversing: false
-      rotate_to_heading_min_angle: 0.6
-      rotate_to_heading_angular_accel: 10.0
-      # Yaw tracks near 1:1, so curvature steering reaches the robot and this matters. Untuned.
-      lookahead_dist: 0.9
-      use_velocity_scaled_lookahead_dist: false
-      # The controller's pose-transform tolerance, separate from the costmaps' 0.3.
-      transform_tolerance: 1.0
+      # The controller the shim hands over to once the robot faces the path. It reads only its
+      # own section, so the two rotation values above are repeated here.
+      primary_controller:
+        plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+        rotate_to_heading_angular_vel: 1.57
+        max_angular_accel: 10.0
+        desired_linear_vel: 0.6             # g1_controllers' max_linear_speed
+        # Regulation off: every feature below slows the robot, and under 0.15 m/s it stops dead.
+        min_approach_linear_velocity: 0.6
+        approach_velocity_scaling_dist: 0.0
+        use_regulated_linear_velocity_scaling: false
+        use_cost_regulated_linear_velocity_scaling: false
+        use_rotate_to_heading: true
+        # RPP rejects this and use_rotate_to_heading both true; the gait does not reverse anyway.
+        allow_reversing: false
+        rotate_to_heading_min_angle: 0.6
+        rotate_to_heading_angular_accel: 10.0
+        # Yaw tracks near 1:1, so curvature steering reaches the robot and this matters. Untuned.
+        lookahead_dist: 0.9
+        use_velocity_scaled_lookahead_dist: false
+        # The controller's pose-transform tolerance, separate from the costmaps' 0.3.
+        transform_tolerance: 1.0
 
 local_costmap:
   local_costmap:
@@ -106,10 +113,12 @@ local_costmap:
       # not hold heading precisely.
       robot_radius: 0.45
       plugins: ["voxel_layer", "inflation_layer"]
+      # Cost falls off over 0.4 m past robot_radius, which keeps paths to the middle of the
+      # apartment's 1.2 m doors. nav2_params_hardware.yaml narrows it for the real robot.
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.55
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.85
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: True
@@ -208,10 +217,12 @@ global_costmap:
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
+      # Cost falls off over 0.4 m past robot_radius, which keeps paths to the middle of the
+      # apartment's 1.2 m doors. nav2_params_hardware.yaml narrows it for the real robot.
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.55
+        cost_scaling_factor: 2.5
+        inflation_radius: 0.85
       # NervROS's zones: keep-out zones through costmap_filter_info_server, slow zones through
       # the filter info NervROS publishes itself (the G1 profile's [nav2.speed_zones]). Only this
       # costmap slows the robot, so one filter publishes /speed_limit.
@@ -241,7 +252,9 @@ planner_server:
 
 behavior_server:
   ros__parameters:
-    # Jazzy's names: Humble's costmap_topic and footprint_topic are ignored.
+    # Twist, not Nav2's TwistStamped default: collision_monitor and the gait read Twist.
+    enable_stamped_cmd_vel: false
+    # The older costmap_topic and footprint_topic names are ignored.
     local_costmap_topic: local_costmap/costmap_raw
     local_footprint_topic: local_costmap/published_footprint
     cycle_frequency: 10.0

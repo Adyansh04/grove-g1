@@ -46,6 +46,11 @@ to each side and up to 0.60 m high, and the costmaps' marking and the scan read
 transforms, so no cloud waits for odometry. Clearing and `collision_monitor` read the whole cloud.
 Off by default: the simulator has no tether.
 
+`hardware:=true` on `nav_stack.launch.py` or `nav2.launch.py` layers `nav2_params_hardware.yaml`
+over `nav2_params.yaml`: the real robot's inflation, 0.55 m at a cost scaling of 4.0. The
+simulator keeps 0.85 m at 2.5, which holds paths to the middle of the apartment's 1.2 m doors.
+`scripts/robot/demo.sh` sets it.
+
 `keepout:=true`, on any entry point, turns on the keepout filter in both costmaps and the speed
 filter in the global one. `scripts/demos/nervros.sh` sets it.
 
@@ -158,6 +163,7 @@ The mission tree runs `NavigateToPose` and `ApproachObject` in sequence, never t
 | Path | Contents |
 |---|---|
 | `config/nav2_params.yaml` | Planner, controller, costmaps, behaviors, BT navigator, collision monitor. |
+| `config/nav2_params_hardware.yaml` | The real robot's costmap inflation, layered on with `hardware:=true`. |
 | `config/localization.yaml` | `map_server` and AMCL. |
 | `config/scan.yaml` | The point cloud to laser scan flatten, including the height band. |
 | `config/tether_filter.yaml` | The box behind the robot that `tether_filter:=true` drops from the cloud. |
