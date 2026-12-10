@@ -28,7 +28,7 @@
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/state.hpp"
-#include "realtime_tools/realtime_buffer.hpp"
+#include "realtime_tools/realtime_thread_safe_box.hpp"
 
 namespace g1_hardware_interface
 {
@@ -37,16 +37,42 @@ namespace g1_hardware_interface
 inline constexpr std::string_view kHwIfKp{ "kp" };
 inline constexpr std::string_view kHwIfKd{ "kd" };
 
+/// The state interfaces of the pelvis IMU, in the order ImuData::handles holds them.
+inline constexpr std::array<std::string_view, 10> kImuStateNames = {
+    "orientation.x",         "orientation.y",         "orientation.z",      "orientation.w",
+    "angular_velocity.x",    "angular_velocity.y",    "angular_velocity.z", "linear_acceleration.x",
+    "linear_acceleration.y", "linear_acceleration.z",
+};
+
 /// Joint names in SDK motor index order. Position here IS the wire motor index, so the URDF
 /// needs no per-joint motor_index param. g1_description's test_motor_order pins the order.
 extern const std::array<std::string, kNumBodyMotors> kG1JointNames;
+
+/**
+ * @brief One joint's interfaces as ros2_control holds them.
+ *
+ * Controllers write the commands into these and read the state from them; the component copies
+ * between them and JointData once per tick.
+ */
+struct JointHandles
+{
+    hardware_interface::StateInterface::SharedPtr   position_state;
+    hardware_interface::StateInterface::SharedPtr   velocity_state;
+    hardware_interface::StateInterface::SharedPtr   effort_state;
+    hardware_interface::CommandInterface::SharedPtr position;
+    hardware_interface::CommandInterface::SharedPtr velocity;
+    hardware_interface::CommandInterface::SharedPtr effort;
+    hardware_interface::CommandInterface::SharedPtr kp;
+    hardware_interface::CommandInterface::SharedPtr kd;
+};
 
 /**
  * @brief Everything the component tracks for one joint.
  */
 struct JointData
 {
-    std::string name;
+    std::string  name;
+    JointHandles handles;
 
     double position_state = 0.0;
     double velocity_state = 0.0;
@@ -92,6 +118,9 @@ struct ImuData
     double linear_acceleration_x = 0.0;
     double linear_acceleration_y = 0.0;
     double linear_acceleration_z = 0.0;
+
+    /// The sensor's interfaces, in the order of kImuStateNames.
+    std::array<hardware_interface::StateInterface::SharedPtr, kImuStateNames.size()> handles;
 };
 
 /**
@@ -109,8 +138,10 @@ public:
     hardware_interface::CallbackReturn
     on_init(const hardware_interface::HardwareComponentInterfaceParams& params) override;
 
-    std::vector<hardware_interface::StateInterface>   export_state_interfaces() override;
-    std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
+    std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+    on_export_state_interfaces() override;
+    std::vector<hardware_interface::CommandInterface::SharedPtr>
+    on_export_command_interfaces() override;
 
     hardware_interface::CallbackReturn
     on_activate(const rclcpp_lifecycle::State& previous_state) override;
@@ -174,6 +205,26 @@ private:
     void buildJointSdkMapping();
 
     /**
+     * @brief Copies the joint and IMU state into the interfaces the controllers read.
+     *
+     * @param wait_until_set Wait for each interface; false skips a busy one, which keeps its
+     *        previous value, as the real-time loop must.
+     */
+    void publishStates(bool wait_until_set);
+
+    /**
+     * @brief Copies what the controllers commanded into joint_data_. Real-time safe: a busy
+     *        interface leaves the previous tick's command in place.
+     */
+    void pullCommands();
+
+    /**
+     * @brief Copies every joint's command into its interfaces, so a controller reads what the
+     *        component set. Waits for each interface, so not for the real-time loop.
+     */
+    void publishCommands();
+
+    /**
      * @brief SDK subscription callback; stamps the state with its arrival time.
      */
     void lowStateCallback(const void* message);
@@ -211,10 +262,13 @@ private:
     /// stack object would checksum whatever the stack held.
     unitree_hg::msg::dds_::LowCmd_ low_cmd_{};
 
-    realtime_tools::RealtimeBuffer<StampedLowState> lowstate_buffer_;
-    std::atomic<bool>                               sdk_initialized_{ false };
-    std::atomic<bool>                               first_state_received_{ false };
-    std::atomic<bool>                               active_{ false };
+    /// Set by the SDK's subscriber thread; read() takes it without blocking.
+    realtime_tools::RealtimeThreadSafeBox<StampedLowState> lowstate_box_;
+    /// The latest sample read() took; only read() touches it.
+    StampedLowState   lowstate_;
+    std::atomic<bool> sdk_initialized_{ false };
+    std::atomic<bool> first_state_received_{ false };
+    std::atomic<bool> active_{ false };
     /// Set for the body of write(), so the release ramp on the executor thread can wait out an
     /// in-flight write before it fills low_cmd_.
     std::atomic<bool> in_write_{ false };

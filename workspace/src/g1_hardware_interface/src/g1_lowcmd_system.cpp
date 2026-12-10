@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <functional>
+#include <optional>
 #include <pluginlib/class_list_macros.hpp>
 #include <string_view>
 #include <thread>
@@ -114,6 +115,65 @@ std::pair<std::string, std::string> splitInterface(const std::string& interface)
     }
     return { interface.substr(0, pos), interface.substr(pos + 1) };
 }
+/// The interfaces this component serves for every joint.
+constexpr std::array<std::string_view, 3> kJointStateNames = {
+    hardware_interface::HW_IF_POSITION,
+    hardware_interface::HW_IF_VELOCITY,
+    hardware_interface::HW_IF_EFFORT,
+};
+constexpr std::array<std::string_view, 5> kJointCommandNames = {
+    hardware_interface::HW_IF_POSITION,
+    hardware_interface::HW_IF_VELOCITY,
+    hardware_interface::HW_IF_EFFORT,
+    kHwIfKp,
+    kHwIfKd,
+};
+
+/// The first interface the component serves that @p info does not declare, or "" if none is
+/// missing. @p imu_name names the IMU sensor, "" when there is none.
+std::string
+firstUndeclaredInterface(const hardware_interface::HardwareInfo& info, const std::string& imu_name)
+{
+    const auto declares = [](const std::vector<hardware_interface::InterfaceInfo>& list,
+                             std::string_view                                      name) {
+        return std::any_of(list.begin(), list.end(), [&](const auto& iface) {
+            return iface.name == name;
+        });
+    };
+    for (const auto& joint : info.joints)
+    {
+        for (const std::string_view name : kJointStateNames)
+        {
+            if (!declares(joint.state_interfaces, name))
+            {
+                return joint.name + "/" + std::string(name) + " (state)";
+            }
+        }
+        for (const std::string_view name : kJointCommandNames)
+        {
+            if (!declares(joint.command_interfaces, name))
+            {
+                return joint.name + "/" + std::string(name) + " (command)";
+            }
+        }
+    }
+    for (const auto& sensor : info.sensors)
+    {
+        if (sensor.name != imu_name)
+        {
+            continue;
+        }
+        for (const std::string_view name : kImuStateNames)
+        {
+            if (!declares(sensor.state_interfaces, name))
+            {
+                return sensor.name + "/" + std::string(name) + " (state)";
+            }
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 G1LowCmdSystem::~G1LowCmdSystem() { shutdownSdk(); }
@@ -180,6 +240,15 @@ G1LowCmdSystem::on_init(const hardware_interface::HardwareComponentInterfacePara
                 jd.name.c_str());
             return hardware_interface::CallbackReturn::ERROR;
         }
+    }
+
+    // ros2_control creates only the interfaces the URDF declares, and this component serves each
+    // of them: a missing one fails here, not when a controller claims it.
+    if (const std::string missing = firstUndeclaredInterface(info, has_imu_ ? imu_data_.name : "");
+        !missing.empty())
+    {
+        RCLCPP_ERROR(logger_, "the URDF does not declare interface %s", missing.c_str());
+        return hardware_interface::CallbackReturn::ERROR;
     }
 
     // The checksum covers this struct's padding, so zero all 1004 bytes once here and only ever
@@ -249,59 +318,97 @@ void G1LowCmdSystem::buildJointSdkMapping()
     }
 }
 
-std::vector<hardware_interface::StateInterface> G1LowCmdSystem::export_state_interfaces()
+std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+G1LowCmdSystem::on_export_state_interfaces()
 {
-    std::vector<hardware_interface::StateInterface> interfaces;
-    interfaces.reserve(joint_data_.size() * 3 + (has_imu_ ? 10 : 0));
-
+    auto interfaces = SystemInterface::on_export_state_interfaces();
     for (auto& jd : joint_data_)
     {
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_POSITION, &jd.position_state);
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_VELOCITY, &jd.velocity_state);
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_EFFORT, &jd.effort_state);
+        const auto handle = [&](std::string_view type) {
+            return get_state_interface_handle(jd.name + "/" + std::string(type));
+        };
+        jd.handles.position_state = handle(hardware_interface::HW_IF_POSITION);
+        jd.handles.velocity_state = handle(hardware_interface::HW_IF_VELOCITY);
+        jd.handles.effort_state   = handle(hardware_interface::HW_IF_EFFORT);
     }
-
     if (has_imu_)
     {
-        interfaces.emplace_back(imu_data_.name, "orientation.x", &imu_data_.orientation_x);
-        interfaces.emplace_back(imu_data_.name, "orientation.y", &imu_data_.orientation_y);
-        interfaces.emplace_back(imu_data_.name, "orientation.z", &imu_data_.orientation_z);
-        interfaces.emplace_back(imu_data_.name, "orientation.w", &imu_data_.orientation_w);
-        interfaces.emplace_back(imu_data_.name, "angular_velocity.x", &imu_data_.angular_velocity_x);
-        interfaces.emplace_back(imu_data_.name, "angular_velocity.y", &imu_data_.angular_velocity_y);
-        interfaces.emplace_back(imu_data_.name, "angular_velocity.z", &imu_data_.angular_velocity_z);
-        interfaces.emplace_back(
-            imu_data_.name,
-            "linear_acceleration.x",
-            &imu_data_.linear_acceleration_x);
-        interfaces.emplace_back(
-            imu_data_.name,
-            "linear_acceleration.y",
-            &imu_data_.linear_acceleration_y);
-        interfaces.emplace_back(
-            imu_data_.name,
-            "linear_acceleration.z",
-            &imu_data_.linear_acceleration_z);
+        for (std::size_t i = 0; i < kImuStateNames.size(); ++i)
+        {
+            imu_data_.handles[i] =
+                get_state_interface_handle(imu_data_.name + "/" + std::string(kImuStateNames[i]));
+        }
     }
-
+    // The interfaces start at NaN; a broadcaster reading before the first read() gets these.
+    publishStates(true);
     return interfaces;
 }
 
-std::vector<hardware_interface::CommandInterface> G1LowCmdSystem::export_command_interfaces()
+std::vector<hardware_interface::CommandInterface::SharedPtr>
+G1LowCmdSystem::on_export_command_interfaces()
 {
-    std::vector<hardware_interface::CommandInterface> interfaces;
-    interfaces.reserve(joint_data_.size() * 5);
-
+    auto interfaces = SystemInterface::on_export_command_interfaces();
     for (auto& jd : joint_data_)
     {
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_POSITION, &jd.command.position);
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_VELOCITY, &jd.command.velocity);
-        interfaces.emplace_back(jd.name, hardware_interface::HW_IF_EFFORT, &jd.command.effort);
-        interfaces.emplace_back(jd.name, std::string(kHwIfKp), &jd.command.kp);
-        interfaces.emplace_back(jd.name, std::string(kHwIfKd), &jd.command.kd);
+        const auto handle = [&](std::string_view type) {
+            return get_command_interface_handle(jd.name + "/" + std::string(type));
+        };
+        jd.handles.position = handle(hardware_interface::HW_IF_POSITION);
+        jd.handles.velocity = handle(hardware_interface::HW_IF_VELOCITY);
+        jd.handles.effort   = handle(hardware_interface::HW_IF_EFFORT);
+        jd.handles.kp       = handle(kHwIfKp);
+        jd.handles.kd       = handle(kHwIfKd);
     }
-
+    publishCommands();
     return interfaces;
+}
+
+void G1LowCmdSystem::publishStates(bool wait_until_set)
+{
+    for (const auto& jd : joint_data_)
+    {
+        (void)set_state(jd.handles.position_state, jd.position_state, wait_until_set);
+        (void)set_state(jd.handles.velocity_state, jd.velocity_state, wait_until_set);
+        (void)set_state(jd.handles.effort_state, jd.effort_state, wait_until_set);
+    }
+    if (has_imu_)
+    {
+        const std::array<double, kImuStateNames.size()> values = {
+            imu_data_.orientation_x,         imu_data_.orientation_y,
+            imu_data_.orientation_z,         imu_data_.orientation_w,
+            imu_data_.angular_velocity_x,    imu_data_.angular_velocity_y,
+            imu_data_.angular_velocity_z,    imu_data_.linear_acceleration_x,
+            imu_data_.linear_acceleration_y, imu_data_.linear_acceleration_z,
+        };
+        for (std::size_t i = 0; i < values.size(); ++i)
+        {
+            (void)set_state(imu_data_.handles[i], values[i], wait_until_set);
+        }
+    }
+}
+
+void G1LowCmdSystem::pullCommands()
+{
+    for (auto& jd : joint_data_)
+    {
+        (void)get_command(jd.handles.position, jd.command.position, false);
+        (void)get_command(jd.handles.velocity, jd.command.velocity, false);
+        (void)get_command(jd.handles.effort, jd.command.effort, false);
+        (void)get_command(jd.handles.kp, jd.command.kp, false);
+        (void)get_command(jd.handles.kd, jd.command.kd, false);
+    }
+}
+
+void G1LowCmdSystem::publishCommands()
+{
+    for (const auto& jd : joint_data_)
+    {
+        (void)set_command(jd.handles.position, jd.command.position, true);
+        (void)set_command(jd.handles.velocity, jd.command.velocity, true);
+        (void)set_command(jd.handles.effort, jd.command.effort, true);
+        (void)set_command(jd.handles.kp, jd.command.kp, true);
+        (void)set_command(jd.handles.kd, jd.command.kd, true);
+    }
 }
 
 bool G1LowCmdSystem::releaseOnboardMotionMode()
@@ -406,7 +513,7 @@ void G1LowCmdSystem::lowStateCallback(const void* message)
     StampedLowState sample;
     sample.state   = *static_cast<const unitree_hg::msg::dds_::LowState_*>(message);
     sample.arrival = std::chrono::steady_clock::now();
-    lowstate_buffer_.writeFromNonRT(sample);
+    lowstate_box_.set(sample);
     first_state_received_ = true;
 }
 
@@ -418,14 +525,14 @@ G1LowCmdSystem::on_activate(const rclcpp_lifecycle::State& /*previous_state*/)
         return hardware_interface::CallbackReturn::ERROR;
     }
 
-    const StampedLowState* sample = lowstate_buffer_.readFromRT();
-    mode_machine_                 = sample->state.mode_machine();
+    const StampedLowState sample = lowstate_box_.get();
+    mode_machine_                = sample.state.mode_machine();
 
     // Seed at the measurement with zero gains: a controller that claims a joint must supply its
     // own stiffness before anything moves.
     for (auto& jd : joint_data_)
     {
-        const auto& motor = sample->state.motor_state()[static_cast<std::size_t>(jd.sdk_index)];
+        const auto& motor = sample.state.motor_state()[static_cast<std::size_t>(jd.sdk_index)];
         jd.position_state = motor.q();
         jd.velocity_state = motor.dq();
         jd.effort_state   = motor.tau_est();
@@ -433,6 +540,8 @@ G1LowCmdSystem::on_activate(const rclcpp_lifecycle::State& /*previous_state*/)
         jd.mode           = JointControlMode::kDisabled;
         jd.claims         = InterfaceClaims{};
     }
+    publishStates(true);
+    publishCommands();
 
     diagnostics_pub_ = node_->create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
         "/diagnostics",
@@ -526,8 +635,9 @@ hardware_interface::return_type G1LowCmdSystem::perform_command_mode_switch(
                 if (held)
                 {
                     // Take over from where the joint is, so claiming it does not step the setpoint.
-                    joint_data_[it->second].command.position =
-                        joint_data_[it->second].position_state;
+                    auto& jd            = joint_data_[it->second];
+                    jd.command.position = jd.position_state;
+                    (void)set_command(jd.handles.position, jd.command.position, false);
                 }
             }
             else if (type == hardware_interface::HW_IF_VELOCITY)
@@ -561,7 +671,12 @@ hardware_interface::return_type G1LowCmdSystem::perform_command_mode_switch(
 hardware_interface::return_type
 G1LowCmdSystem::read(const rclcpp::Time& /*time*/, const rclcpp::Duration& /*period*/)
 {
-    const StampedLowState* sample = lowstate_buffer_.readFromRT();
+    // A busy box keeps the previous sample; the age check below catches one that stops coming.
+    if (const std::optional<StampedLowState> latest = lowstate_box_.try_get())
+    {
+        lowstate_ = *latest;
+    }
+    const StampedLowState* sample = &lowstate_;
 
     for (auto& jd : joint_data_)
     {
@@ -590,6 +705,7 @@ G1LowCmdSystem::read(const rclcpp::Time& /*time*/, const rclcpp::Duration& /*per
         imu_data_.linear_acceleration_y = imu.accelerometer()[1];
         imu_data_.linear_acceleration_z = imu.accelerometer()[2];
     }
+    publishStates(false);
 
     mode_machine_ = sample->state.mode_machine();
 
@@ -622,6 +738,7 @@ G1LowCmdSystem::write(const rclcpp::Time& /*time*/, const rclcpp::Duration& /*pe
     {
         return hardware_interface::return_type::OK;
     }
+    pullCommands();
 
     for (const auto& jd : joint_data_)
     {

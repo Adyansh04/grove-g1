@@ -6,8 +6,9 @@
 #include "g1_controllers/g1_agile_controller.hpp"
 
 #include <algorithm>
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 #include <cmath>
+#include <optional>
 #include <pluginlib/class_list_macros.hpp>
 #include <stdexcept>
 
@@ -64,8 +65,9 @@ G1AgileController::on_configure(const rclcpp_lifecycle::State& /*previous_state*
 
     if (model_path_.empty())
     {
-        model_path_ = ament_index_cpp::get_package_share_directory("g1_controllers") +
-                      "/policy/unitree_g1_velocity_e2e.onnx";
+        model_path_ = (ament_index_cpp::get_package_share_path("g1_controllers") / "policy" /
+                       "unitree_g1_velocity_e2e.onnx")
+                          .string();
     }
     if (decimation_ < 1)
     {
@@ -98,7 +100,7 @@ G1AgileController::on_configure(const rclcpp_lifecycle::State& /*previous_state*
         return controller_interface::CallbackReturn::ERROR;
     }
 
-    cmd_vel_buffer_.writeFromNonRT(geometry_msgs::msg::Twist{});
+    cmd_vel_box_.set(geometry_msgs::msg::Twist{});
     // Newest command only, and never a latched one: a reactivated controller must not replay an
     // old velocity. Reliable, as Nav2 and g1_base_approach publish.
     cmd_vel_subscriber_ = get_node()->create_subscription<geometry_msgs::msg::Twist>(
@@ -106,7 +108,7 @@ G1AgileController::on_configure(const rclcpp_lifecycle::State& /*previous_state*
         rclcpp::QoS(rclcpp::KeepLast(1)).reliable().durability_volatile(),
         // ConstSharedPtr by reference: the const-ref signature rclcpp accepts, no refcount bump.
         [this](const geometry_msgs::msg::Twist::ConstSharedPtr& message) {
-            cmd_vel_buffer_.writeFromNonRT(*message);
+            cmd_vel_box_.set(*message);
             last_cmd_vel_seconds_.store(get_node()->now().seconds());
         });
 
@@ -247,7 +249,7 @@ G1AgileController::on_activate(const rclcpp_lifecycle::State& /*previous_state*/
     policy_->reset();
     decimation_count_ = 0;
     inferring_        = false;
-    cmd_vel_buffer_.writeFromNonRT(geometry_msgs::msg::Twist{});
+    cmd_vel_box_.set(geometry_msgs::msg::Twist{});
     last_cmd_vel_seconds_.store(0.0);
 
     std_msgs::msg::Bool message;
@@ -309,7 +311,12 @@ G1AgileController::update(const rclcpp::Time& time, const rclcpp::Duration& /*pe
     }
     decimation_count_ = 0;
 
-    const auto&  command = *cmd_vel_buffer_.readFromRT();
+    // A busy box keeps the previous command; the age check below still applies to it.
+    if (const std::optional<geometry_msgs::msg::Twist> latest = cmd_vel_box_.try_get())
+    {
+        cmd_vel_ = *latest;
+    }
+    const auto&  command = cmd_vel_;
     const double age     = time.seconds() - last_cmd_vel_seconds_.load();
     const bool   stale   = last_cmd_vel_seconds_.load() <= 0.0 ||
                        (cmd_vel_timeout_s_ > 0.0 && age > cmd_vel_timeout_s_);

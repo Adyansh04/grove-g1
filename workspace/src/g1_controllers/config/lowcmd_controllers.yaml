@@ -19,6 +19,10 @@ controller_manager:
     # balance policy fed stale observations diverges.
     thread_priority: 80
 
+    # Off: on, the manager would keep each position target within one tick at the URDF velocity
+    # limit of the measured position, which changes the walking policy's targets.
+    enforce_command_limits: false
+
     # Both hands wait for the arm bracket, so a Dex3 that is absent or unpowered fails at a
     # point we control rather than during startup.
     hardware_components_initial_state:

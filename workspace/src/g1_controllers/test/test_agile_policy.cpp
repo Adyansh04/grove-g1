@@ -5,7 +5,7 @@
 
 #include <gmock/gmock.h>
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 #include <filesystem>
 #include <set>
 
@@ -26,8 +26,9 @@ using g1_controllers::PolicyObservation;
 
 std::string policyPath()
 {
-    return ament_index_cpp::get_package_share_directory("g1_controllers") +
-           "/policy/unitree_g1_velocity_e2e.onnx";
+    return (ament_index_cpp::get_package_share_path("g1_controllers") / "policy" /
+            "unitree_g1_velocity_e2e.onnx")
+        .string();
 }
 
 /// Nominal standing pose, in the observation ordering.

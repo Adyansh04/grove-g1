@@ -87,10 +87,13 @@ def _controllers(legs_frozen, hands):
     ]
 
 
-def _spawners(legs_frozen, hands):
+def _spawners(legs_frozen, hands, params_files):
+    # Each controller's node takes its parameters from its spawner's files: it does not read the
+    # --params-file arguments of ros2_control_node. A later file wins, as there.
+    param_args = [arg for path in params_files for arg in ("--param-file", path)]
     return [
         ExecuteProcess(
-            cmd=["ros2", "run", "controller_manager", "spawner", *names, *extra],
+            cmd=["ros2", "run", "controller_manager", "spawner", *names, *extra, *param_args],
             name=f"{names[0]}_spawner",
             output="screen",
         )
@@ -212,7 +215,7 @@ def _launch_setup(context, *args, **kwargs):
     return [
         _robot_state_publisher(hardware, hands, hand_model),
         control_node,
-        *_spawners(legs_frozen, hands),
+        *_spawners(legs_frozen, hands, params_files),
         # Tear down the whole launch if controller_manager dies.
         RegisterEventHandler(
             OnProcessExit(

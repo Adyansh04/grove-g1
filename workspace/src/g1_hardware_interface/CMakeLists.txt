@@ -81,9 +81,11 @@ if(BUILD_TESTING)
 
   # Loading the plugin by its registered name through pluginlib's own ClassLoader is the proof
   # controller_manager will find it; a clean compile says nothing about the XML export.
+  # Not linked to g1_lowcmd_system: pluginlib must load it, and a linked copy registers its factory
+  # a second time, which is freed twice at exit.
   ament_add_gmock(test_pluginlib_loading test/test_pluginlib_loading.cpp)
   target_link_libraries(test_pluginlib_loading
-    g1_lowcmd_system pluginlib::pluginlib hardware_interface::hardware_interface)
+    pluginlib::pluginlib hardware_interface::hardware_interface)
 
   # The mode table rt/lowcmd resolves interface claims through, plus the release ramp's packing.
   ament_add_gmock(test_lowcmd_assembly test/test_lowcmd_assembly.cpp)

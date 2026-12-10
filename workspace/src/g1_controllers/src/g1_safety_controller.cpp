@@ -6,9 +6,12 @@
 #include "g1_controllers/g1_safety_controller.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <pluginlib/class_list_macros.hpp>
 
 #include "g1_controllers/interface_naming.hpp"
@@ -171,40 +174,31 @@ G1SafetyController::state_interface_configuration() const
     return config;
 }
 
-std::vector<hardware_interface::CommandInterface>
-G1SafetyController::on_export_reference_interfaces()
+std::vector<hardware_interface::CommandInterface::SharedPtr>
+G1SafetyController::on_export_reference_interfaces_list()
 {
-    // Sized here rather than in on_configure: the handles below hold pointers into this vector,
-    // so any later resize would leave them dangling.
-    reference_interfaces_.assign(
-        joint_names_.size() * kInterfacesPerJoint,
-        std::numeric_limits<double>::quiet_NaN());
-
     // Names follow the upstream `<controller>/<joint>/<type>_raw`, so a third-party controller
-    // chains onto this unchanged.
-    std::vector<hardware_interface::CommandInterface> refs;
-    refs.reserve(joint_names_.size() * kInterfacesPerJoint);
+    // chains onto this unchanged. Each starts at NaN, which update reads as unwritten.
+    constexpr std::array<const char*, kInterfacesPerJoint> kSlotNames = { "position_raw",
+                                                                          "velocity_raw",
+                                                                          "effort_raw",
+                                                                          "kp_raw",
+                                                                          "kd_raw" };
+    static_assert(kPosition == 0 && kVelocity == 1 && kEffort == 2 && kKp == 3 && kKd == 4);
 
     const std::string name = get_node()->get_name();
-    for (std::size_t i = 0; i < joint_names_.size(); ++i)
+    references_.clear();
+    references_.reserve(joint_names_.size() * kInterfacesPerJoint);
+    for (const auto& joint : joint_names_)
     {
-        const std::size_t base = i * kInterfacesPerJoint;
-        refs.emplace_back(
-            name,
-            joint_names_[i] + "/position_raw",
-            &reference_interfaces_[base + kPosition]);
-        refs.emplace_back(
-            name,
-            joint_names_[i] + "/velocity_raw",
-            &reference_interfaces_[base + kVelocity]);
-        refs.emplace_back(
-            name,
-            joint_names_[i] + "/effort_raw",
-            &reference_interfaces_[base + kEffort]);
-        refs.emplace_back(name, joint_names_[i] + "/kp_raw", &reference_interfaces_[base + kKp]);
-        refs.emplace_back(name, joint_names_[i] + "/kd_raw", &reference_interfaces_[base + kKd]);
+        for (const char* slot : kSlotNames)
+        {
+            references_.push_back(
+                std::make_shared<hardware_interface::CommandInterface>(name, joint + "/" + slot));
+        }
     }
-    return refs;
+    reference_values_.assign(references_.size(), std::numeric_limits<double>::quiet_NaN());
+    return references_;
 }
 
 controller_interface::CallbackReturn
@@ -263,9 +257,13 @@ G1SafetyController::on_activate(const rclcpp_lifecycle::State& /*previous_state*
         integrated_position_[i] = position.value();
     }
 
+    for (const auto& reference : references_)
+    {
+        (void)reference->set_value(std::numeric_limits<double>::quiet_NaN());
+    }
     std::fill(
-        reference_interfaces_.begin(),
-        reference_interfaces_.end(),
+        reference_values_.begin(),
+        reference_values_.end(),
         std::numeric_limits<double>::quiet_NaN());
     blend_ratio_         = 0.0;
     switch_pending_      = false;
@@ -407,6 +405,16 @@ controller_interface::return_type G1SafetyController::update_and_write_commands(
 {
     const double dt = period.seconds();
 
+    // A read that finds the interface busy keeps the previous tick's value: NaN would read as
+    // unwritten and send the joint back to its activation pose.
+    for (std::size_t i = 0; i < references_.size(); ++i)
+    {
+        if (const std::optional<double> value = references_[i]->get_optional<double>())
+        {
+            reference_values_[i] = *value;
+        }
+    }
+
     if (!emergency_latched_.load() && outOfDomain())
     {
         latchEmergency("joint velocity left the policy's trained range");
@@ -424,7 +432,7 @@ controller_interface::return_type G1SafetyController::update_and_write_commands(
     for (std::size_t i = 0; i < joint_names_.size(); ++i)
     {
         const std::size_t base        = i * kInterfacesPerJoint;
-        const double      commanded   = reference_interfaces_[base + kPosition];
+        const double      commanded   = reference_values_[base + kPosition];
         const double      position_in = unwritten(commanded) ? activation_position_[i] : commanded;
 
         // Once latched, nothing the policy writes is used, gains included: hold the last
@@ -448,10 +456,10 @@ controller_interface::return_type G1SafetyController::update_and_write_commands(
             max_velocity_[i],
             dt);
 
-        const double velocity_in = reference_interfaces_[base + kVelocity];
-        const double effort_in   = reference_interfaces_[base + kEffort];
-        const double kp_in       = reference_interfaces_[base + kKp];
-        const double kd_in       = reference_interfaces_[base + kKd];
+        const double velocity_in = reference_values_[base + kVelocity];
+        const double effort_in   = reference_values_[base + kEffort];
+        const double kp_in       = reference_values_[base + kKp];
+        const double kd_in       = reference_values_[base + kKd];
 
         // Velocity and effort scale with the blend; gains pass through, since the policy's own
         // stiffness is what its targets assume.

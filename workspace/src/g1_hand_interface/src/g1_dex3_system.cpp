@@ -9,6 +9,7 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <unitree/robot/channel/channel_factory.hpp>
 
@@ -143,6 +144,26 @@ G1Dex3System::on_init(const hardware_interface::HardwareComponentInterfaceParams
             RCLCPP_FATAL(logger_, "joint '%s' has min >= max", info.joints[i].name.c_str());
             return hardware_interface::CallbackReturn::ERROR;
         }
+        // ros2_control creates only the interfaces the URDF declares, and this component
+        // serves each of them.
+        const auto declares = [](const auto& list, std::string_view name) {
+            return std::any_of(list.begin(), list.end(), [&](const auto& iface) {
+                return iface.name == name;
+            });
+        };
+        const auto& joint = info.joints[i];
+        if (!declares(joint.state_interfaces, hardware_interface::HW_IF_POSITION) ||
+            !declares(joint.state_interfaces, hardware_interface::HW_IF_VELOCITY) ||
+            !declares(joint.state_interfaces, hardware_interface::HW_IF_EFFORT) ||
+            !declares(joint.command_interfaces, hardware_interface::HW_IF_POSITION))
+        {
+            RCLCPP_FATAL(
+                logger_,
+                "joint '%s' must declare position, velocity and effort states and a position "
+                "command",
+                joint.name.c_str());
+            return hardware_interface::CallbackReturn::ERROR;
+        }
     }
 
     kp_                   = paramOr(info, "kp", 1.5);
@@ -246,10 +267,18 @@ void G1Dex3System::shutdownSdk()
 
 void G1Dex3System::handStateCallback(const void* message)
 {
-    StampedHandState sample;
-    sample.state   = *static_cast<const unitree_hg::msg::dds_::HandState_*>(message);
+    const auto& state = *static_cast<const unitree_hg::msg::dds_::HandState_*>(message);
+    HandSample  sample;
+    sample.motors = state.motor_state().size();
+    for (std::size_t i = 0; i < std::min(sample.motors, kNumHandJoints); ++i)
+    {
+        const auto& motor  = state.motor_state()[i];
+        sample.position[i] = motor.q();
+        sample.velocity[i] = motor.dq();
+        sample.effort[i]   = motor.tau_est();
+    }
     sample.arrival = std::chrono::steady_clock::now();
-    state_buffer_.writeFromNonRT(sample);
+    state_box_.set(sample);
     first_state_received_ = true;
 }
 
@@ -260,13 +289,13 @@ hardware_interface::CallbackReturn G1Dex3System::on_activate(const rclcpp_lifecy
         return hardware_interface::CallbackReturn::ERROR;
     }
 
-    const StampedHandState* sample = state_buffer_.readFromRT();
-    if (sample->state.motor_state().size() < kNumHandJoints)
+    const HandSample sample = state_box_.get();
+    if (sample.motors < kNumHandJoints)
     {
         RCLCPP_ERROR(
             logger_,
             "HandState carried %zu motors, need %zu -- refusing to activate",
-            sample->state.motor_state().size(),
+            sample.motors,
             kNumHandJoints);
         shutdownSdk();
         return hardware_interface::CallbackReturn::ERROR;
@@ -274,10 +303,12 @@ hardware_interface::CallbackReturn G1Dex3System::on_activate(const rclcpp_lifecy
 
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
-        position_state_[i]   = sample->state.motor_state()[i].q();
+        position_state_[i]   = sample.position[i];
         position_command_[i] = position_state_[i];
         ramped_command_[i]   = position_state_[i];
     }
+    publishStates(true);
+    publishCommands();
     seeded_       = true;
     last_publish_ = std::chrono::steady_clock::now();
     return hardware_interface::CallbackReturn::SUCCESS;
@@ -314,40 +345,53 @@ void G1Dex3System::releaseAndShutdown()
     shutdownSdk();
 }
 
-std::vector<hardware_interface::StateInterface> G1Dex3System::export_state_interfaces()
+std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+G1Dex3System::on_export_state_interfaces()
 {
-    std::vector<hardware_interface::StateInterface> interfaces;
-    interfaces.reserve(kNumHandJoints * 3);
+    auto interfaces = SystemInterface::on_export_state_interfaces();
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
-        interfaces.emplace_back(
-            info_.joints[i].name,
-            hardware_interface::HW_IF_POSITION,
-            &position_state_[i]);
-        interfaces.emplace_back(
-            info_.joints[i].name,
-            hardware_interface::HW_IF_VELOCITY,
-            &velocity_state_[i]);
-        interfaces.emplace_back(
-            info_.joints[i].name,
-            hardware_interface::HW_IF_EFFORT,
-            &effort_state_[i]);
+        const std::string prefix = info_.joints[i].name + "/";
+        position_state_if_[i] =
+            get_state_interface_handle(prefix + hardware_interface::HW_IF_POSITION);
+        velocity_state_if_[i] =
+            get_state_interface_handle(prefix + hardware_interface::HW_IF_VELOCITY);
+        effort_state_if_[i] = get_state_interface_handle(prefix + hardware_interface::HW_IF_EFFORT);
     }
+    // The interfaces start at NaN; a broadcaster reading before the first read() gets these.
+    publishStates(true);
     return interfaces;
 }
 
-std::vector<hardware_interface::CommandInterface> G1Dex3System::export_command_interfaces()
+std::vector<hardware_interface::CommandInterface::SharedPtr>
+G1Dex3System::on_export_command_interfaces()
 {
-    std::vector<hardware_interface::CommandInterface> interfaces;
-    interfaces.reserve(kNumHandJoints);
+    auto interfaces = SystemInterface::on_export_command_interfaces();
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
-        interfaces.emplace_back(
-            info_.joints[i].name,
-            hardware_interface::HW_IF_POSITION,
-            &position_command_[i]);
+        position_command_if_[i] = get_command_interface_handle(
+            info_.joints[i].name + "/" + hardware_interface::HW_IF_POSITION);
     }
+    publishCommands();
     return interfaces;
+}
+
+void G1Dex3System::publishStates(bool wait_until_set)
+{
+    for (std::size_t i = 0; i < kNumHandJoints; ++i)
+    {
+        (void)set_state(position_state_if_[i], position_state_[i], wait_until_set);
+        (void)set_state(velocity_state_if_[i], velocity_state_[i], wait_until_set);
+        (void)set_state(effort_state_if_[i], effort_state_[i], wait_until_set);
+    }
+}
+
+void G1Dex3System::publishCommands()
+{
+    for (std::size_t i = 0; i < kNumHandJoints; ++i)
+    {
+        (void)set_command(position_command_if_[i], position_command_[i], true);
+    }
 }
 
 hardware_interface::return_type G1Dex3System::read(const rclcpp::Time&, const rclcpp::Duration&)
@@ -357,10 +401,14 @@ hardware_interface::return_type G1Dex3System::read(const rclcpp::Time&, const rc
         return hardware_interface::return_type::OK;
     }
 
-    const StampedHandState* sample = state_buffer_.readFromRT();
+    // A busy box keeps the previous sample; the age check below catches one that stops coming.
+    if (const std::optional<HandSample> latest = state_box_.try_get())
+    {
+        latest_state_ = *latest;
+    }
 
     // Before the size check, so a stream that stops on a short frame still trips the timeout.
-    const auto age = std::chrono::steady_clock::now() - sample->arrival;
+    const auto age = std::chrono::steady_clock::now() - latest_state_.arrival;
     if (seeded_ && age > std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                              std::chrono::duration<double>(state_timeout_s_)))
     {
@@ -368,25 +416,25 @@ hardware_interface::return_type G1Dex3System::read(const rclcpp::Time&, const rc
         return hardware_interface::return_type::ERROR;
     }
 
-    if (sample->state.motor_state().size() < kNumHandJoints)
+    if (latest_state_.motors < kNumHandJoints)
     {
         RCLCPP_WARN_THROTTLE(
             logger_,
             clock_,
             2000,
             "HandState carried %zu motors, need %zu -- holding the last reading",
-            sample->state.motor_state().size(),
+            latest_state_.motors,
             kNumHandJoints);
         return hardware_interface::return_type::OK;
     }
 
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
-        const auto& motor  = sample->state.motor_state()[i];
-        position_state_[i] = motor.q();
-        velocity_state_[i] = motor.dq();
-        effort_state_[i]   = motor.tau_est();
+        position_state_[i] = latest_state_.position[i];
+        velocity_state_[i] = latest_state_.velocity[i];
+        effort_state_[i]   = latest_state_.effort[i];
     }
+    publishStates(false);
     return hardware_interface::return_type::OK;
 }
 
@@ -407,6 +455,8 @@ G1Dex3System::write(const rclcpp::Time&, const rclcpp::Duration& period)
     const double step = max_joint_velocity_ * std::clamp(period.seconds(), 0.0, 0.1);
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
+        // A busy interface leaves the previous tick's target in place.
+        (void)get_command(position_command_if_[i], position_command_[i], false);
         // Hold on a non-finite target: std::clamp passes NaN through and ramped_command_ would
         // never recover.
         if (!std::isfinite(position_command_[i]))
