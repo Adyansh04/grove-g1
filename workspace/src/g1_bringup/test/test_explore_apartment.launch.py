@@ -131,8 +131,9 @@ def generate_test_description():
                         "world_dir": WORLD_DIR,
                         "cameras": CAMERAS,
                         "detector": "true" if semantic else "mock",
-                        "detector_params": DETECTOR_PARAMS,
                         "describe": "true" if semantic else "false",
+                        # Unset, the launch's own default stands: SAM 3.1 over its word list.
+                        **({"detector_params": DETECTOR_PARAMS} if DETECTOR_PARAMS else {}),
                     }.items(),
                 ),
                 TimerAction(period=1.0, actions=[launch_testing.actions.ReadyToTest()]),
