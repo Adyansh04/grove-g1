@@ -38,8 +38,10 @@ INFERENCE_DEPS=(
     "timm==1.0.28"
     "accelerate==1.14.0"
     "albumentations==1.4.18"
+    "dm-tree==0.1.10"
     "pyzmq==27.0.1"
     "msgpack==1.1.0"
+    "pandas==2.2.3"
     "tyro==0.9.17"
     "numpy==1.26.4"
 )
@@ -90,7 +92,8 @@ VIRTUAL_ENV="${GROOT_HOME}/.venv" uv pip install --quiet --no-deps -e "${GROOT_H
 echo "==> checking the install"
 "${GROOT_HOME}/.venv/bin/python" - <<'PY'
 import torch
-import gr00t  # noqa: F401
+import gr00t.model  # noqa: F401
+import gr00t.policy.gr00t_policy  # noqa: F401
 from gr00t.eval.run_gr00t_server import ServerConfig  # noqa: F401
 print(f"    torch {torch.__version__}, cuda available: {torch.cuda.is_available()}")
 if torch.cuda.is_available():
