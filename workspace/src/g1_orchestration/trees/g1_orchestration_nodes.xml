@@ -68,13 +68,15 @@
         <Action ID="NextViewpoint">
             <input_port name="retry_s" type="double" default="1.000000">Seconds between asks while the world model is unavailable; at least 0.1.</input_port>
             <input_port name="service" type="std::string" default="/canopy/next_viewpoint">The world model's service.</input_port>
-            <input_port name="strategy" type="std::string" default="">The world model's strategy: 'frontier' to close the map, 'coverage' to make the camera see it, 'two_pass' for both; empty for its default.</input_port>
+            <input_port name="strategy" type="std::string" default="">The world model's strategy: 'frontier' to close the map, 'coverage' to make the camera see it, 'two_pass' for both, 'room_by_room' for both a room at a time, 'target_search' to look for the target; empty for its default.</input_port>
             <input_port name="target" type="std::string" default="">What a searching strategy looks for, such as 'mug'; empty to explore.</input_port>
             <input_port name="timeout_s" type="double" default="30.000000">How long to wait for a map and a pose before giving up.</input_port>
             <output_port name="goal" type="g1_orchestration::Station">Where to stand, facing the first heading.</output_port>
             <output_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face, in order.</output_port>
+            <output_port name="kind" type="std::string">What the viewpoint is for: 'frontier', 'coverage', 'look_around' or 'verify'.</output_port>
             <output_port name="outcome" type="std::string">'viewpoint', 'stuck', 'done' or 'error'.</output_port>
             <output_port name="room_id" type="std::string">The room the viewpoint stands in.</output_port>
+            <output_port name="target_id" type="std::string">The object a verify viewpoint looks at, or the one a search found when done; empty for none.</output_port>
             <output_port name="viewpoint_id" type="int">For ReportViewpoint.</output_port>
         </Action>
         <Action ID="Pick">

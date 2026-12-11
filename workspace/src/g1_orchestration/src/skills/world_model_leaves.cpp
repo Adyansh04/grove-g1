@@ -75,7 +75,8 @@ BT::PortsList NextViewpoint::providedPorts()
             "strategy",
             "",
             "The world model's strategy: 'frontier' to close the map, 'coverage' to make the "
-            "camera see it, 'two_pass' for both; empty for its default."),
+            "camera see it, 'two_pass' for both, 'room_by_room' for both a room at a time, "
+            "'target_search' to look for the target; empty for its default."),
         BT::InputPort<std::string>(
             "target",
             "",
@@ -88,6 +89,13 @@ BT::PortsList NextViewpoint::providedPorts()
         BT::OutputPort<BT::SharedQueue<double>>("headings", "Map-frame yaws to face, in order."),
         BT::OutputPort<int>("viewpoint_id", "For ReportViewpoint."),
         BT::OutputPort<std::string>("room_id", "The room the viewpoint stands in."),
+        BT::OutputPort<std::string>(
+            "kind",
+            "What the viewpoint is for: 'frontier', 'coverage', 'look_around' or 'verify'."),
+        BT::OutputPort<std::string>(
+            "target_id",
+            "The object a verify viewpoint looks at, or the one a search found when done; empty "
+            "for none."),
         BT::OutputPort<std::string>("outcome", "'viewpoint', 'stuck', 'done' or 'error'."),
     };
 }
@@ -123,7 +131,14 @@ BT::NodeStatus NextViewpoint::call()
                 "[%s] done: %s",
                 name().c_str(),
                 response->message.c_str());
+            setOutput("target_id", response->target_id);
             setOutput("outcome", std::string("done"));
+            return BT::NodeStatus::FAILURE;
+        }
+        if (response->status == Service::Response::STATUS_REFUSED)
+        {
+            RCLCPP_ERROR(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
+            setOutput("outcome", std::string("error"));
             return BT::NodeStatus::FAILURE;
         }
         if (response->status == Service::Response::STATUS_VIEWPOINT)
@@ -136,6 +151,8 @@ BT::NodeStatus NextViewpoint::call()
             setOutput("headings", headings);
             setOutput("viewpoint_id", static_cast<int>(response->viewpoint_id));
             setOutput("room_id", response->room_id);
+            setOutput("kind", response->kind);
+            setOutput("target_id", response->target_id);
             setOutput("outcome", std::string("viewpoint"));
             return BT::NodeStatus::SUCCESS;
         }

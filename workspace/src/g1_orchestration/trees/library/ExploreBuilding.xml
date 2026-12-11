@@ -1,17 +1,17 @@
 <?xml version="1.0"?>
 <!--
-  Explore the building into the world model: walk to frontiers until the LiDAR map is closed, then
-  to viewpoints until the camera has seen every room, then tidy and save. canopy plans each
-  viewpoint from what the camera measured, and this only moves the robot. On a complete map the
-  frontier pass ends at once, and a world resumed with its coverage ends the second pass too.
+  Explore the building into the world model: walk canopy's viewpoints in the order its default
+  strategy gives (frontiers until the LiDAR map is closed, then one room after another), then tidy
+  and save. canopy plans each viewpoint from what the camera measured, and this only moves the
+  robot. A world resumed with its map and coverage ends at once.
 
   A whole run takes 28 to 41 minutes, longer than one mission may, so this explores for up to 23
   minutes and saves what it has; exploring again carries on where it stopped. Running out of time
   is not a failure. A world model that cannot plan (no map or pose yet, or not running) is.
 
-  The same loop as trees/explore.xml, written out twice because a macro names no other tree. Needs
-  Nav2, canopy and a detector publishing masks. Viewpoints Nav2 cannot reach are reported and
-  avoided, never retried here.
+  The loop of trees/explore.xml, written out because a macro names no other tree. Needs Nav2,
+  canopy and a detector publishing masks. Viewpoints Nav2 cannot reach are reported and avoided,
+  never retried here.
 -->
 <root BTCPP_format="4">
   <BehaviorTree ID="ExploreBuilding">
@@ -20,50 +20,11 @@
         <Script name="nothing_asked_yet" code="outcome := 'none'"/>
         <Fallback name="explore_until_done_or_out_of_time">
           <Timeout name="explore_for_23_minutes" msec="1380000">
-            <Sequence name="both_passes">
-              <ForceSuccess name="frontier_loop_ends_when_done">
-                <KeepRunningUntilFailure name="frontier_viewpoints">
-                  <Sequence name="one_frontier_viewpoint">
-                    <NextViewpoint name="next_frontier" strategy="frontier" goal="{goal}"
-                                   headings="{headings}" viewpoint_id="{viewpoint}"
-                                   outcome="{outcome}"/>
-                    <Fallback name="step_off_or_visit_frontier">
-                      <Sequence name="step_off_when_stuck_at_frontier">
-                        <ScriptCondition name="stuck_at_frontier" code="outcome == 'stuck'"/>
-                        <ForceSuccess name="even_if_boxed_in_at_frontier">
-                          <StepClear name="step_clear_when_stuck_at_frontier" clearance="0.7"/>
-                        </ForceSuccess>
-                      </Sequence>
-                      <Fallback name="visit_or_report_unreached_frontier">
-                        <Sequence name="visit_frontier">
-                          <ForceSuccess name="unless_boxed_in_before_frontier">
-                            <StepClear name="step_clear_to_walk_to_frontier"/>
-                          </ForceSuccess>
-                          <NavigateToPose name="walk_to_frontier" goal="{goal}"/>
-                          <ForceSuccess name="unless_boxed_in_at_frontier">
-                            <StepClear name="step_clear_to_turn_at_frontier"/>
-                          </ForceSuccess>
-                          <LoopDouble name="each_frontier_heading" queue="{headings}" value="{heading}">
-                            <Sequence name="face_and_dwell_at_frontier">
-                              <ForceSuccess name="turn_even_if_short_at_frontier">
-                                <TurnTo name="face_frontier_heading" yaw="{heading}"/>
-                              </ForceSuccess>
-                              <Sleep name="dwell_at_frontier" msec="2500"/>
-                            </Sequence>
-                          </LoopDouble>
-                          <ReportViewpoint name="report_frontier_reached" viewpoint_id="{viewpoint}" reached="true"/>
-                        </Sequence>
-                        <ReportViewpoint name="report_frontier_unreached" viewpoint_id="{viewpoint}" reached="false"/>
-                      </Fallback>
-                    </Fallback>
-                  </Sequence>
-                </KeepRunningUntilFailure>
-              </ForceSuccess>
-              <ScriptCondition name="map_closed" code="outcome == 'done'"/>
-              <ForceSuccess name="coverage_loop_ends_when_done">
-                <KeepRunningUntilFailure name="coverage_viewpoints">
-                  <Sequence name="one_coverage_viewpoint">
-                    <NextViewpoint name="next_coverage_viewpoint" strategy="coverage" goal="{goal}"
+            <Sequence name="viewpoints_until_done">
+              <ForceSuccess name="viewpoint_loop_ends_when_done">
+                <KeepRunningUntilFailure name="viewpoints">
+                  <Sequence name="one_viewpoint">
+                    <NextViewpoint name="next_viewpoint" strategy="" goal="{goal}"
                                    headings="{headings}" viewpoint_id="{viewpoint}"
                                    outcome="{outcome}"/>
                     <Fallback name="step_off_or_visit_viewpoint">
