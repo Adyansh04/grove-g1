@@ -36,6 +36,12 @@ id = "find-mug"
 say = ["Where is the small red mug?"]
 expect = { tools = ["find_objects"], mission = "none", reply_has = ["mug"] }
 
+# A relation: find the table first, then what rests on it.
+[[case]]
+id = "find-on-table"
+say = ["Which mugs are on the dining table?"]
+expect = { tools = ["find_objects"], tool_said = ["on the dining table"], mission = "none", reply_has = ["mug"] }
+
 [[case]]
 id = "rooms"
 say = ["Which rooms are there, and how much of each have you seen?"]
