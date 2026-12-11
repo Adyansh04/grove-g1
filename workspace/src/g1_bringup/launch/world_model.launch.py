@@ -64,6 +64,7 @@ def mock_detectors(cameras, world):
                 ),
                 ("depth/image_raw", f"{namespace_of(camera)}/aligned_depth_to_color/image_raw"),
                 ("camera_info", f"{namespace_of(camera)}/color/camera_info"),
+                ("color/image_raw", f"{namespace_of(camera)}/color/image_raw"),
             ],
         )
         for camera in cameras
