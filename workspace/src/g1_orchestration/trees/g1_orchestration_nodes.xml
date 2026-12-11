@@ -12,8 +12,9 @@
             <input_port name="working_yaw" type="double">Heading to hold while approaching, usually NavigateToPose's goal_yaw; unused with use_current_heading.</input_port>
         </Action>
         <Action ID="CleanUpWorld">
-            <input_port name="service" type="std::string" default="/canopy/clean_up">The world model's service.</input_port>
-            <input_port name="timeout_s" type="double" default="20.000000">Service budget.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/clean_up">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
         </Action>
         <Action ID="ClearCostmaps">
             <input_port name="global_service" type="std::string" default="/global_costmap/clear_entirely_global_costmap">Nav2 global costmap clear service. Empty skips it.</input_port>
@@ -32,11 +33,38 @@
             <input_port name="slack_s" type="double" default="8.000000">Seconds the allowance adds for the walk to start and settle.</input_port>
             <input_port name="speed" type="double" default="0.300000">Commanded speed, m/s, kept within 0.2 to 0.4: the gait barely moves below, and above the costmap's 3 m window makes the collision check abort.</input_port>
         </Action>
+        <Action ID="FindObjects">
+            <input_port name="query" type="std::string">What to find, such as mug.</input_port>
+            <input_port name="relation" type="std::string" default="">on, in or under, with relation_object_id; empty for none.</input_port>
+            <input_port name="relation_object_id" type="std::string" default="">The object the relation is to, such as O9.</input_port>
+            <input_port name="room" type="std::string" default="">A room's id or name to keep to; empty for any.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/find_objects">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="object_id" type="std::string">The best match's id.</output_port>
+            <output_port name="object_ids" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">Every match's id, best first.</output_port>
+        </Action>
+        <Action ID="GetApproachPose">
+            <input_port name="room" type="std::string" default="">A room to keep to; empty for any.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/get_approach_pose">The service to call.</input_port>
+            <input_port name="standoff" type="double" default="0.000000">From the object's edge, m; 0 for canopy's.</input_port>
+            <input_port name="target" type="std::string">An object's id or name, or a room's, such as O12, mug or kitchen.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="pose" type="geometry_msgs::msg::PoseStamped_&lt;std::allocator&lt;void&gt; &gt;">Where to stand.</output_port>
+            <output_port name="target_id" type="std::string">The object or room it stands at.</output_port>
+        </Action>
         <Action ID="Grasp">
             <input_port name="arm" type="std::string" default="right">'left' or 'right'.</input_port>
             <input_port name="instruction" type="std::string">What the policy is asked to do, in plain language.</input_port>
             <input_port name="object_id" type="std::string">Must match a class_id published on /objects.</input_port>
             <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+        </Action>
+        <Action ID="LookAround">
+            <input_port name="action_name" type="std::string" default="spin">Nav2's spin action.</input_port>
+            <input_port name="dwell_s" type="double" default="2.000000">How long to stand at each heading, s.</input_port>
+            <input_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face in turn, rad; the robot faces the first.</input_port>
+            <input_port name="turn_allowance_s" type="double" default="15.000000">How long Nav2 may take for one turn, s.</input_port>
         </Action>
         <Action ID="LookFor">
             <input_port name="also" type="std::string" default="">More objects to ask for, in the same form, without waiting on them: ones a later step needs to see, like the object Place confirms after letting go.</input_port>
@@ -61,22 +89,26 @@
         <Action ID="NavigateToPose">
             <input_port name="behavior_tree" type="std::string" default="">Nav2 tree to drive with. Empty uses its default.</input_port>
             <input_port name="frame_id" type="std::string" default="map">Frame the goal is expressed in.</input_port>
-            <input_port name="goal" type="g1_orchestration::Station">Where to drive to, as 'x;y;yaw'.</input_port>
+            <input_port name="goal" type="g1_orchestration::Station">Where to drive to, as 'x;y;yaw'; or pose.</input_port>
+            <input_port name="pose" type="geometry_msgs::msg::PoseStamped_&lt;std::allocator&lt;void&gt; &gt;">Where to drive to, in its own frame, as canopy's NextViewpoint gives it.</input_port>
             <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
             <output_port name="goal_yaw" type="double">The goal's heading, for an ApproachObject that has to hold it.</output_port>
         </Action>
         <Action ID="NextViewpoint">
-            <input_port name="retry_s" type="double" default="1.000000">Seconds between asks while the world model is unavailable; at least 0.1.</input_port>
-            <input_port name="service" type="std::string" default="/canopy/next_viewpoint">The world model's service.</input_port>
-            <input_port name="strategy" type="std::string" default="">The world model's strategy: 'frontier' to close the map, 'coverage' to make the camera see it, 'two_pass' for both, 'room_by_room' for both a room at a time, 'target_search' to look for the target; empty for its default.</input_port>
-            <input_port name="target" type="std::string" default="">What a searching strategy looks for, such as 'mug'; empty to explore.</input_port>
-            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for a map and a pose before giving up.</input_port>
-            <output_port name="goal" type="g1_orchestration::Station">Where to stand, facing the first heading.</output_port>
-            <output_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face, in order.</output_port>
-            <output_port name="kind" type="std::string">What the viewpoint is for: 'frontier', 'coverage', 'look_around' or 'verify'.</output_port>
-            <output_port name="outcome" type="std::string">'viewpoint', 'stuck', 'done' or 'error'.</output_port>
+            <input_port name="keep_to_room" type="std::string" default="">A room id for strategies that keep to one room.</input_port>
+            <input_port name="retry_s" type="double" default="1.000000">How long to wait before asking again while canopy cannot plan, s.</input_port>
+            <input_port name="robot" type="std::string" default="">The robot to plan for when canopy serves several; empty with one.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/next_viewpoint">The service to call.</input_port>
+            <input_port name="strategy" type="std::string" default="">canopy's strategy, such as room_by_room; empty for its default.</input_port>
+            <input_port name="target" type="std::string" default="">What target_search looks for, such as mug; empty to explore.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="goal" type="geometry_msgs::msg::PoseStamped_&lt;std::allocator&lt;void&gt; &gt;">Where to stand, facing the first heading.</output_port>
+            <output_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face in turn, rad.</output_port>
+            <output_port name="kind" type="std::string">What it is for: frontier, coverage, look_around, verify or reverify.</output_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="outcome" type="std::string">viewpoint, stuck, done or error.</output_port>
             <output_port name="room_id" type="std::string">The room the viewpoint stands in.</output_port>
-            <output_port name="target_id" type="std::string">The object a verify viewpoint looks at, or the one a search found when done; empty for none.</output_port>
+            <output_port name="target_id" type="std::string">The object a verify look is about, or a search's find when done; empty for none.</output_port>
             <output_port name="viewpoint_id" type="int">For ReportViewpoint.</output_port>
         </Action>
         <Action ID="Pick">
@@ -95,10 +127,11 @@
             <input_port name="timeout_s" type="double" default="15.000000">Per-step service budget.</input_port>
         </Action>
         <Action ID="ReportViewpoint">
-            <input_port name="reached" type="bool" default="true">Whether navigation got there.</input_port>
-            <input_port name="service" type="std::string" default="/canopy/report_viewpoint">The world model's service.</input_port>
-            <input_port name="timeout_s" type="double" default="5.000000">Service budget.</input_port>
-            <input_port name="viewpoint_id" type="int">From NextViewpoint.</input_port>
+            <input_port name="reached" type="bool">Whether the robot stood there and looked.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/report_viewpoint">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <input_port name="viewpoint_id" type="int">NextViewpoint's viewpoint_id.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
         </Action>
         <Action ID="ResolveTarget">
             <input_port name="room" type="std::string" default="">Narrows a label search to one room.</input_port>
@@ -116,8 +149,9 @@
             <input_port name="timeout_s" type="double" default="0.000000">0 uses the server's own default.</input_port>
         </Action>
         <Action ID="SaveWorld">
-            <input_port name="service" type="std::string" default="/canopy/save">The world model's service.</input_port>
-            <input_port name="timeout_s" type="double" default="20.000000">Service budget.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/save">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
         </Action>
         <Action ID="SetArmPosture">
             <input_port name="group" type="std::string">A group in g1.srdf, e.g. right_arm.</input_port>

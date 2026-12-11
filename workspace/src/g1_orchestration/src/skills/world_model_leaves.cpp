@@ -1,25 +1,17 @@
 /**
  * @file world_model_leaves.cpp
- * @brief Ports and ticks for the world model leaves.
+ * @brief Ports and ticks of the G1's own world model leaves: ResolveTarget and TurnTo.
  */
 
 #include "g1_orchestration/skills/world_model_leaves.hpp"
 
-#include <behaviortree_cpp/decorators/loop_node.h>
-
 #include <algorithm>
 #include <canopy_msgs/srv/get_approach_pose.hpp>
-#include <canopy_msgs/srv/next_viewpoint.hpp>
-#include <canopy_msgs/srv/report_viewpoint.hpp>
-#include <chrono>
 #include <cmath>
-#include <deque>
 #include <memory>
 #include <mutex>
-#include <std_srvs/srv/trigger.hpp>
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_listener.hpp>
-#include <thread>
 
 #include "g1_orchestration/ports.hpp"
 
@@ -57,181 +49,6 @@ std::shared_ptr<tf2_ros::Buffer> sharedTf(const rclcpp::Node::SharedPtr& node)
 }
 
 }  // namespace
-
-NextViewpoint::NextViewpoint(
-    const std::string& name, const BT::NodeConfig& config, RosContext context)
-  : ServiceLeaf(name, config, std::move(context))
-{}
-
-BT::PortsList NextViewpoint::providedPorts()
-{
-    return {
-        ports::serviceTimeout(30.0, "How long to wait for a map and a pose before giving up."),
-        BT::InputPort<double>(
-            "retry_s",
-            1.0,
-            "Seconds between asks while the world model is unavailable; at least 0.1."),
-        BT::InputPort<std::string>(
-            "strategy",
-            "",
-            "The world model's strategy: 'frontier' to close the map, 'coverage' to make the "
-            "camera see it, 'two_pass' for both, 'room_by_room' for both a room at a time, "
-            "'target_search' to look for the target; empty for its default."),
-        BT::InputPort<std::string>(
-            "target",
-            "",
-            "What a searching strategy looks for, such as 'mug'; empty to explore."),
-        BT::InputPort<std::string>(
-            "service",
-            std::string(kWorldModel) + "/next_viewpoint",
-            "The world model's service."),
-        BT::OutputPort<Station>("goal", "Where to stand, facing the first heading."),
-        BT::OutputPort<BT::SharedQueue<double>>("headings", "Map-frame yaws to face, in order."),
-        BT::OutputPort<int>("viewpoint_id", "For ReportViewpoint."),
-        BT::OutputPort<std::string>("room_id", "The room the viewpoint stands in."),
-        BT::OutputPort<std::string>(
-            "kind",
-            "What the viewpoint is for: 'frontier', 'coverage', 'look_around' or 'verify'."),
-        BT::OutputPort<std::string>(
-            "target_id",
-            "The object a verify viewpoint looks at, or the one a search found when done; empty "
-            "for none."),
-        BT::OutputPort<std::string>("outcome", "'viewpoint', 'stuck', 'done' or 'error'."),
-    };
-}
-
-BT::NodeStatus NextViewpoint::call()
-{
-    using Service = canopy_msgs::srv::NextViewpoint;
-
-    const double timeout_s = getInput<double>("timeout_s").value_or(30.0);
-    // Floored so a zero or NaN does not spin on the service.
-    const double retry_s = std::max(0.1, getInput<double>("retry_s").value_or(1.0));
-    auto         request = std::make_shared<Service::Request>();
-    request->strategy    = getInput<std::string>("strategy").value_or("");
-    request->target      = getInput<std::string>("target").value_or("");
-    const std::string service =
-        getInput<std::string>("service").value_or(std::string(kWorldModel) + "/next_viewpoint");
-
-    auto       client = makeClientNode("g1_next_viewpoint_client");
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout_s);
-    for (;;)
-    {
-        const auto response = callService<Service>(client, service, request, timeout_s, stopFlag());
-        if (response == nullptr)
-        {
-            setOutput("outcome", std::string("error"));
-            return BT::NodeStatus::FAILURE;
-        }
-        if (response->status == Service::Response::STATUS_DONE)
-        {
-            RCLCPP_INFO(
-                node_->get_logger(),
-                "[%s] done: %s",
-                name().c_str(),
-                response->message.c_str());
-            setOutput("target_id", response->target_id);
-            setOutput("outcome", std::string("done"));
-            return BT::NodeStatus::FAILURE;
-        }
-        if (response->status == Service::Response::STATUS_REFUSED)
-        {
-            RCLCPP_ERROR(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
-            setOutput("outcome", std::string("error"));
-            return BT::NodeStatus::FAILURE;
-        }
-        if (response->status == Service::Response::STATUS_VIEWPOINT)
-        {
-            const auto& pose = response->pose.pose;
-            setOutput("goal", Station{ pose.position.x, pose.position.y, yawOf(pose.orientation) });
-            auto headings = std::make_shared<std::deque<double>>(
-                response->headings.begin(),
-                response->headings.end());
-            setOutput("headings", headings);
-            setOutput("viewpoint_id", static_cast<int>(response->viewpoint_id));
-            setOutput("room_id", response->room_id);
-            setOutput("kind", response->kind);
-            setOutput("target_id", response->target_id);
-            setOutput("outcome", std::string("viewpoint"));
-            return BT::NodeStatus::SUCCESS;
-        }
-        if (response->status == Service::Response::STATUS_STUCK)
-        {
-            RCLCPP_WARN(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
-            setOutput("outcome", std::string("stuck"));
-            return BT::NodeStatus::SUCCESS;
-        }
-        // Unavailable: no map or pose yet, or SLAM catching up. Worth waiting for.
-        if (std::chrono::steady_clock::now() >= deadline)
-        {
-            RCLCPP_ERROR(
-                node_->get_logger(),
-                "[%s] world model unavailable: %s",
-                name().c_str(),
-                response->message.c_str());
-            setOutput("outcome", std::string("error"));
-            return BT::NodeStatus::FAILURE;
-        }
-        // In slices, so a stop ends the wait for the world model within one.
-        const auto retry_at =
-            std::chrono::steady_clock::now() + std::chrono::duration<double>(retry_s);
-        while (std::chrono::steady_clock::now() < retry_at && !windingDown(stopFlag()))
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        }
-        if (windingDown(stopFlag()))
-        {
-            setFailureText("stopped");
-            setOutput("outcome", std::string("error"));
-            return BT::NodeStatus::FAILURE;
-        }
-    }
-}
-
-ReportViewpoint::ReportViewpoint(
-    const std::string& name, const BT::NodeConfig& config, RosContext context)
-  : ServiceLeaf(name, config, std::move(context))
-{}
-
-BT::PortsList ReportViewpoint::providedPorts()
-{
-    return {
-        ports::serviceTimeout(5.0, "Service budget."),
-        BT::InputPort<int>("viewpoint_id", "From NextViewpoint."),
-        BT::InputPort<bool>("reached", true, "Whether navigation got there."),
-        BT::InputPort<std::string>(
-            "service",
-            std::string(kWorldModel) + "/report_viewpoint",
-            "The world model's service."),
-    };
-}
-
-BT::NodeStatus ReportViewpoint::call()
-{
-    using Service = canopy_msgs::srv::ReportViewpoint;
-    const auto id = getInput<int>("viewpoint_id");
-    if (!id || *id < 0)
-    {
-        setFailureText("viewpoint_id is missing: wire it from NextViewpoint");
-        return BT::NodeStatus::FAILURE;
-    }
-    auto request          = std::make_shared<Service::Request>();
-    request->viewpoint_id = static_cast<std::uint32_t>(*id);
-    request->reached      = getInput<bool>("reached").value_or(true);
-    const auto response   = callService<Service>(
-        makeClientNode("g1_report_viewpoint_client"),
-        getInput<std::string>("service").value_or(std::string(kWorldModel) + "/report_viewpoint"),
-        request,
-        getInput<double>("timeout_s").value_or(5.0),
-        stopFlag());
-    // Best effort: a lost report costs the world model a hint, not the exploration its walk.
-    if (response == nullptr)
-    {
-        RCLCPP_WARN(node_->get_logger(), "[%s] report not delivered", name().c_str());
-    }
-    return BT::NodeStatus::SUCCESS;
-}
 
 ResolveTarget::ResolveTarget(
     const std::string& name, const BT::NodeConfig& config, RosContext context)
@@ -306,52 +123,6 @@ BT::NodeStatus ResolveTarget::call()
         response->message.c_str(),
         pose.position.x,
         pose.position.y);
-    return BT::NodeStatus::SUCCESS;
-}
-
-SaveWorld::SaveWorld(const std::string& name, const BT::NodeConfig& config, RosContext context)
-  : ServiceLeaf(name, config, std::move(context))
-{}
-
-BT::PortsList SaveWorld::providedPorts()
-{
-    return {
-        ports::serviceTimeout(20.0, "Service budget."),
-        BT::InputPort<std::string>(
-            "service",
-            std::string(kWorldModel) + "/save",
-            "The world model's service."),
-    };
-}
-
-BT::PortsList CleanUpWorld::providedPorts()
-{
-    return {
-        ports::serviceTimeout(20.0, "Service budget."),
-        BT::InputPort<std::string>(
-            "service",
-            std::string(kWorldModel) + "/clean_up",
-            "The world model's service."),
-    };
-}
-
-BT::NodeStatus SaveWorld::call()
-{
-    using Service       = std_srvs::srv::Trigger;
-    const auto response = callService<Service>(
-        makeClientNode("g1_save_world_client"),
-        getInput<std::string>("service").value_or(std::string(kWorldModel) + "/save"),
-        std::make_shared<Service::Request>(),
-        getInput<double>("timeout_s").value_or(20.0),
-        stopFlag());
-    if (response == nullptr || !response->success)
-    {
-        const std::string why = response == nullptr ? "no answer" : response->message;
-        RCLCPP_ERROR(node_->get_logger(), "[%s] %s", name().c_str(), why.c_str());
-        setFailureText(why);
-        return BT::NodeStatus::FAILURE;
-    }
-    RCLCPP_INFO(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
     return BT::NodeStatus::SUCCESS;
 }
 
