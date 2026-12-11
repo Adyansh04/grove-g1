@@ -8,7 +8,6 @@
  */
 
 #include <gmock/gmock.h>
-#include <tf2_ros/static_transform_broadcaster.h>
 
 #include <algorithm>
 #include <atomic>
@@ -49,6 +48,7 @@
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <string>
+#include <tf2_ros/static_transform_broadcaster.hpp>
 #include <thread>
 #include <vector>
 #include <vision_msgs/msg/detection3_d_array.hpp>
@@ -690,8 +690,6 @@ sendOnAnotherClient(Harness& harness, const ExecuteMission::Goal& goal)
 
 }  // namespace
 
-// --- interfaces that need no robot --------------------------------------------------------------
-
 TEST(NervrosExecutor, ServesTheCatalogItsMacrosAndItsVersion)
 {
     Harness harness;
@@ -815,8 +813,6 @@ TEST(NervrosExecutor, RefusesAModeItDoesNotKnow)
     EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_REJECTED);
     EXPECT_EQ(diagnostics(*run->result).at(0).at("code"), "BAD_MODE");
 }
-
-// --- dry runs -------------------------------------------------------------------------------
 
 TEST(NervrosExecutor, ADryRunWalksTheWholeMissionAndReportsItsStepsWithoutTouchingTheArms)
 {
@@ -968,8 +964,6 @@ TEST(NervrosExecutor, TheWatchdogIsWhatTheGoalAskedForElseTheWorstCaseWithAMargi
         << "a mission with no worst case still has a limit";
 }
 
-// --- stopping ---------------------------------------------------------------------------------
-
 TEST(NervrosExecutor, StopAllHaltsARunningMissionAndHoldsUntilTheNextOne)
 {
     Harness harness({ rclcpp::Parameter("dry_run_time_scale", 0.05) });
@@ -1027,8 +1021,6 @@ TEST(NervrosExecutor, PublishesItsStateLatchedAndAtOneHertz)
         << "the initial state and at least two of the periodic ones";
     EXPECT_EQ(harness.states.back().boot_id, first.boot_id) << "one boot, one id";
 }
-
-// --- against stand-in skill servers -----------------------------------------------------------
 
 TEST(NervrosExecutor, TakesTheArmsOnceAndGivesThemBackWhenTheHandsAreEmpty)
 {
@@ -1321,8 +1313,6 @@ TEST(NervrosExecutor, FailsAMissionWhoseArmsCannotBeTaken)
     EXPECT_EQ(harness.authority->released, 0) << "nothing was taken";
 }
 
-// --- input that is not what a planner would write ---------------------------------------------
-
 TEST(NervrosExecutor, ValidateMissionAnswersForBytesThatAreNotUtf8)
 {
     Harness harness;
@@ -1365,8 +1355,6 @@ TEST(NervrosExecutor, ABusyRefusalNamesTheRunningMissionEvenWhenItsIdIsNotUtf8)
     harness.finished();
 }
 
-// --- what a mission may cost ------------------------------------------------------------------
-
 TEST(NervrosExecutor, TurnsAwayAMissionThatCouldRunPastTheCapAndRunsOneThatFits)
 {
     Harness harness({ rclcpp::Parameter("max_duration_cap_s", 300.0) });
@@ -1401,8 +1389,6 @@ TEST(NervrosExecutor, TurnsAwayAMissionWithMoreStepsThanItWillLoad)
     EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_REJECTED);
     EXPECT_EQ(diagnostics(*run->result).at(0).at("code"), "TOO_MANY_STEPS");
 }
-
-// --- a tick that would otherwise not come back ------------------------------------------------
 
 TEST(NervrosExecutor, AStopEndsAMissionThatIsWaitingToStartALeaf)
 {
@@ -1454,8 +1440,6 @@ TEST(NervrosExecutor, TheWatchdogEndsAMissionThatIsWaitingToStartALeafToo)
         << run->result->failure_reason;
     EXPECT_LT(run->result->elapsed_s, 5.0F) << "not the 10 s of the wait";
 }
-
-// --- StopAll says what it did -----------------------------------------------------------------
 
 TEST(NervrosExecutor, StopAllSaysWhichServersItCouldAsk)
 {
@@ -1587,8 +1571,6 @@ TEST(NervrosExecutor, StopAllAsksAgainForAGoalThatAServerWouldNotCancelTheFirstT
     EXPECT_EQ(future.get(), rclcpp_action::ResultCode::CANCELED);
     EXPECT_TRUE(stopped->ok) << stopped->message;
 }
-
-// --- what a hand may hold ---------------------------------------------------------------------
 
 TEST(NervrosExecutor, ArmsThatWereAlreadyTakenAreKeptAndTheirHandsAreNotTrusted)
 {
@@ -1838,8 +1820,6 @@ TEST(NervrosExecutor, ADryRunRefusesAPlaceWithNothingInTheHandToo)
     EXPECT_EQ(run->result->failed_node, "s1_PlaceInto/hand_must_hold_something_to_place");
 }
 
-// --- shutting down ----------------------------------------------------------------------------
-
 TEST(NervrosExecutor, AGoalThatComesAfterShutdownIsTurnedAway)
 {
     Harness harness;
@@ -1851,8 +1831,6 @@ TEST(NervrosExecutor, AGoalThatComesAfterShutdownIsTurnedAway)
     EXPECT_EQ(diagnostics(*run->result).at(0).at("code"), "SHUTTING_DOWN");
     EXPECT_EQ(harness.authority->acquired, 0);
 }
-
-// --- the deadman ------------------------------------------------------------------------------
 
 /// Publishes heartbeats as an agent does, until it is destroyed.
 class Heartbeats
@@ -1953,8 +1931,6 @@ TEST(NervrosExecutor, AMissionWithoutAHeartbeatTimeoutHasNoDeadman)
         << run->result->failure_reason;
 }
 
-// --- the health gate --------------------------------------------------------------------------
-
 /// Publishes the body's orientation, tilted about x by a settable angle.
 class FakeImu
 {
@@ -2043,8 +2019,6 @@ TEST(NervrosExecutor, TheHealthGateLetsADryRunThrough)
         << run->result->failure_reason;
 }
 
-// --- teleop -----------------------------------------------------------------------------------
-
 TEST(NervrosExecutor, TeleopDrivesWithinItsLimitsStopsWhenCommandsPauseAndBlocksMissions)
 {
     Harness    harness({ rclcpp::Parameter("teleop_command_topic", "/test_cmd_vel"),
@@ -2101,8 +2075,6 @@ TEST(NervrosExecutor, TeleopDrivesWithinItsLimitsStopsWhenCommandsPauseAndBlocks
     harness.stopAll("button");
     EXPECT_FALSE(harness.stateWhere([](const RobotState& s) { return !s.teleop; }).teleop);
 }
-
-// --- lending ----------------------------------------------------------------------------------
 
 TEST(NervrosExecutor, LentArmsKeepMissionsOutAndComeBackWhenGivenBackSilentOrStopped)
 {
@@ -2203,12 +2175,10 @@ TEST(NervrosExecutor, AHandClosedDuringALendKeepsItsArmHeld)
     EXPECT_EQ(harness.authority->released, 0) << "a released hand would drop what it closed on";
 }
 
-// --- preview ----------------------------------------------------------------------------------
-
 TEST(NervrosExecutor, APreviewChainsTurnsAndWalksFromTheRobotsPoseWithoutMovingIt)
 {
     Harness                              harness({ rclcpp::Parameter("preview_timeout_s", 0.3) });
-    tf2_ros::StaticTransformBroadcaster  tf(harness.client_node);
+    tf2_ros::StaticTransformBroadcaster  tf(*harness.client_node);
     geometry_msgs::msg::TransformStamped pose;
     pose.header.frame_id         = "map";
     pose.child_frame_id          = "base_footprint";
@@ -2243,7 +2213,7 @@ TEST(NervrosExecutor, APreviewChainsTurnsAndWalksFromTheRobotsPoseWithoutMovingI
 TEST(NervrosExecutor, APreviewDrawsNothingFromAStartItCannotTell)
 {
     Harness                              harness({ rclcpp::Parameter("preview_timeout_s", 0.3) });
-    tf2_ros::StaticTransformBroadcaster  tf(harness.client_node);
+    tf2_ros::StaticTransformBroadcaster  tf(*harness.client_node);
     geometry_msgs::msg::TransformStamped pose;
     pose.header.frame_id      = "map";
     pose.child_frame_id       = "base_footprint";
@@ -2269,8 +2239,6 @@ TEST(NervrosExecutor, APreviewDrawsNothingFromAStartItCannotTell)
         << "the walk would be drawn from where the robot stands now";
     EXPECT_THAT(response->steps[1].note, ::testing::HasSubstr("not predicted"));
 }
-
-// --- step outputs ----------------------------------------------------------------------------
 
 TEST(NervrosExecutor, AStepTakesTheIdAnEarlierStepFound)
 {
@@ -2303,8 +2271,6 @@ TEST(NervrosExecutor, ADryRunOfStepsThatHandOnRunsThroughWithNothingFound)
     EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
         << run->result->failure_reason;
 }
-
-// --- pause and resume ---------------------------------------------------------------------------
 
 TEST(NervrosExecutor, APauseWithNoMissionRunningSaysSo)
 {

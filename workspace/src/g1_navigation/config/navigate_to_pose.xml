@@ -45,7 +45,7 @@
             <Wait wait_duration="5"/>
             <!--
               Upstream's BackUp (0.05 m/s) sits inside the gait's 0.15 m/s deadband and produces
-              no motion, so it is removed here and from behavior_server's plugins.
+              no motion, so neither this tree nor behavior_server's plugins have it.
             -->
           </RoundRobin>
         </ReactiveFallback>

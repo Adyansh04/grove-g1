@@ -262,8 +262,8 @@ A new skill is a draft.
 - A mission is checked and run against the skills as they were when it started. A define or a forget meanwhile serves the next one.
 
 `GetCatalog`'s JSON also carries `learnable`: each leaf with its ports and the authority it takes,
-and its `one_of` groups and `world_ids` inputs, for the agent to teach from and check a body
-before the operator is asked.
+its `one_of` groups and `world_ids` inputs, and `time_s`, the longest it runs, for the agent to
+teach from, check a body before the operator is asked, and give the skill time enough.
 
 ### Authority
 
@@ -413,6 +413,7 @@ All in `config/nervros_executor.yaml`, commented there.
 | `max_lend_s`, `lend_heartbeat_timeout_s` | 120, 2.0 | `LendResources`: the longest the arms are lent for one of NervROS's own arm moves, and how long its heartbeat may stop before they are taken back. |
 | `arm_controller_action` | the arm trajectory controller | Cancelled by `StopAll` to hold the arm. |
 | `learnable_leaves` | nine leaves | What a taught skill may be built from, as `Leaf:holds:inputs`: the authority it needs (`base`, `arms` or empty) and the only inputs a skill may set. `a\|b` lists two of which exactly one is set; `input(world_id)` marks one that takes a world-model id. |
+| `learnable_leaf_times_s` | eight leaves | The longest each learnable leaf runs, s, as `Leaf:seconds`, reported as `time_s`. `Wait` is left out: it takes its `seconds` input. |
 | `max_learned_duration_s`, `max_learned_nodes`, `max_learned_skills` | 300, 40, 32 | The longest and largest a taught skill may be, and how many there may be. |
 | `learned_skills_dir` | `""` | Where kept skills live, a JSON file each. Empty keeps them only until the executor stops. `nervros.sh` uses `/root/data/skills/g1`. |
 

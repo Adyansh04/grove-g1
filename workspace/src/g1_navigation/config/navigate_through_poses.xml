@@ -29,8 +29,8 @@
           </Sequence>
           <Spin spin_dist="1.57"/>
           <Wait wait_duration="5"/>
-          <!-- BackUp removed as in navigate_to_pose.xml. Keep the two in step: bt_navigator
-               loads both trees on activate, and a BackUp here fails activation. -->
+          <!-- No BackUp, as in navigate_to_pose.xml. Keep the two in step: bt_navigator loads both
+               trees on activate, and a BackUp here fails activation. -->
         </RoundRobin>
       </ReactiveFallback>
     </RecoveryNode>

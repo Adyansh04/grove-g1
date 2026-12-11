@@ -9,14 +9,13 @@
  * `hardware`, refuses to configure, so a bring-up that names none fails visibly.
  */
 
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-
 #include <memory>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 #include <string>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
 #include <vision_msgs/msg/detection3_d_array.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
 
@@ -67,7 +66,7 @@ public:
 
 private:
     bool readParameters();
-    void onObjectPoses(vision_msgs::msg::Detection3DArray::SharedPtr msg);
+    void onObjectPoses(vision_msgs::msg::Detection3DArray::UniquePtr msg);
     void publishMarkers(const vision_msgs::msg::Detection3DArray& objects);
 
     ObjectSource source_{ ObjectSource::kHardware };

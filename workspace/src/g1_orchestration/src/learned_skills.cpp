@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <behaviortree_cpp/contrib/json.hpp>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -17,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -598,6 +600,40 @@ Learnable Learnable::parse(const std::vector<std::string>& entries, std::string_
         }
     }
     return out;
+}
+
+void Learnable::parseTimes(const std::vector<std::string>& entries)
+{
+    for (const std::string& entry : entries)
+    {
+        const auto colon   = entry.rfind(':');
+        double     seconds = 0.0;
+        const bool parsed  = [&] {
+            if (colon == std::string::npos)
+            {
+                return false;
+            }
+            const char* last        = entry.data() + entry.size();
+            const auto [end, error] = std::from_chars(entry.data() + colon + 1, last, seconds);
+            return error == std::errc{} && end == last;
+        }();
+        if (!parsed || !std::isfinite(seconds) || seconds <= 0.0)
+        {
+            throw std::runtime_error(std::format(
+                "learnable leaf times: '{}' must be Leaf:seconds, the seconds above 0",
+                entry));
+        }
+        const std::string leaf = entry.substr(0, colon);
+        if (!leaves.contains(leaf))
+        {
+            throw std::runtime_error(
+                std::format("learnable leaf times: {} is not a learnable leaf ('{}')", leaf, entry));
+        }
+        if (!time_s.emplace(leaf, seconds).second)
+        {
+            throw std::runtime_error(std::format("learnable leaf times: {} is listed twice", leaf));
+        }
+    }
 }
 
 std::string SkillDefinition::json() const

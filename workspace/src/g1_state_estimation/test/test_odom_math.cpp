@@ -262,8 +262,6 @@ TEST(SplitGroundProjection, HonoursAHeldHeading)
         << "the heading the footprint did not take stays in the residual";
 }
 
-// --- Pose composition, which is what turns a LiDAR odometry frame into odom ------------------
-
 namespace
 {
 Pose3d makePose(double x, double y, double z, double roll, double pitch, double yaw)

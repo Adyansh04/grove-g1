@@ -21,7 +21,7 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_component_interface_params.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "realtime_tools/realtime_buffer.hpp"
+#include "realtime_tools/realtime_thread_safe_box.hpp"
 
 namespace g1_hand_interface
 {
@@ -101,8 +101,10 @@ public:
     hardware_interface::CallbackReturn on_error(const rclcpp_lifecycle::State& previous) override;
     hardware_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous) override;
 
-    std::vector<hardware_interface::StateInterface>   export_state_interfaces() override;
-    std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
+    std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+    on_export_state_interfaces() override;
+    std::vector<hardware_interface::CommandInterface::SharedPtr>
+    on_export_command_interfaces() override;
 
     hardware_interface::return_type
     read(const rclcpp::Time& time, const rclcpp::Duration& period) override;
@@ -111,11 +113,17 @@ public:
 
 private:
     /**
-     * @brief HandState_ carries no timestamp, so freshness is judged from arrival.
+     * @brief What read() uses of one HandState_, in fixed storage so the real-time loop copies it
+     *        without allocating. HandState_ carries no timestamp, so freshness is judged from
+     *        arrival.
      */
-    struct StampedHandState
+    struct HandSample
     {
-        unitree_hg::msg::dds_::HandState_     state{};
+        std::array<double, kNumHandJoints> position{};
+        std::array<double, kNumHandJoints> velocity{};
+        std::array<double, kNumHandJoints> effort{};
+        /// Motors the message carried; below kNumHandJoints the arrays hold only that many.
+        std::size_t                           motors = 0;
         std::chrono::steady_clock::time_point arrival{};
     };
 
@@ -150,6 +158,20 @@ private:
      */
     void publish(bool driven);
 
+    /**
+     * @brief Copies the joint state into the interfaces the controllers read.
+     *
+     * @param wait_until_set Wait for each interface; false skips a busy one, which keeps its
+     *        previous value, as the real-time loop must.
+     */
+    void publishStates(bool wait_until_set);
+
+    /**
+     * @brief Copies position_command_ into the command interfaces, waiting for each, so a
+     *        controller reads what the component set. Not for the real-time loop.
+     */
+    void publishCommands();
+
     rclcpp::Logger logger_{ rclcpp::get_logger("g1_dex3_system") };
     /// Member rather than a per-call make_shared, which would allocate on the write path.
     rclcpp::Clock clock_{ RCL_STEADY_TIME };
@@ -167,6 +189,13 @@ private:
     std::array<double, kNumHandJoints> position_state_{};
     std::array<double, kNumHandJoints> velocity_state_{};
     std::array<double, kNumHandJoints> effort_state_{};
+
+    /// The joints' interfaces as ros2_control holds them, in wire order. The arrays above are
+    /// copied to and from them once per tick.
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumHandJoints> position_state_if_;
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumHandJoints> velocity_state_if_;
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumHandJoints> effort_state_if_;
+    std::array<hardware_interface::CommandInterface::SharedPtr, kNumHandJoints> position_command_if_;
     std::array<double, kNumHandJoints> lower_limit_{};
     std::array<double, kNumHandJoints> upper_limit_{};
 
@@ -192,9 +221,12 @@ private:
     /// Preallocated and resized once, so the write path never allocates.
     unitree_hg::msg::dds_::HandCmd_ hand_cmd_{};
 
-    realtime_tools::RealtimeBuffer<StampedHandState> state_buffer_;
-    std::atomic<bool>                                sdk_initialized_{ false };
-    std::atomic<bool>                                first_state_received_{ false };
+    /// Set by the SDK's subscriber thread; read() takes it without blocking.
+    realtime_tools::RealtimeThreadSafeBox<HandSample> state_box_;
+    /// The latest sample read() took; only read() touches it.
+    HandSample        latest_state_;
+    std::atomic<bool> sdk_initialized_{ false };
+    std::atomic<bool> first_state_received_{ false };
 
     unitree::robot::ChannelSubscriberPtr<unitree_hg::msg::dds_::HandState_> handstate_subscriber_;
     unitree::robot::ChannelPublisherPtr<unitree_hg::msg::dds_::HandCmd_>    handcmd_publisher_;

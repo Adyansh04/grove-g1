@@ -200,6 +200,25 @@ G1InspireSystem::on_init(const hardware_interface::HardwareComponentInterfacePar
                 joint.name.c_str());
             return hardware_interface::CallbackReturn::ERROR;
         }
+        // ros2_control creates only the interfaces the URDF declares, and this component serves
+        // each of them.
+        const auto declares = [](const auto& list, std::string_view name) {
+            return std::any_of(list.begin(), list.end(), [&](const auto& iface) {
+                return iface.name == name;
+            });
+        };
+        if (!declares(joint.state_interfaces, hardware_interface::HW_IF_POSITION) ||
+            !declares(joint.state_interfaces, hardware_interface::HW_IF_VELOCITY) ||
+            !declares(joint.state_interfaces, hardware_interface::HW_IF_EFFORT) ||
+            !declares(joint.command_interfaces, hardware_interface::HW_IF_POSITION))
+        {
+            RCLCPP_FATAL(
+                logger_,
+                "joint '%s' must declare position, velocity and effort states and a position "
+                "command",
+                joint.name.c_str());
+            return hardware_interface::CallbackReturn::ERROR;
+        }
         maps_[i] = ActuatorMap{ .open_rad = *open, .closed_rad = *closed, .lever_arm_m = *lever };
         lower_rad_[i] = std::min(*open, *closed);
         upper_rad_[i] = std::max(*open, *closed);
@@ -300,6 +319,8 @@ hardware_interface::CallbackReturn G1InspireSystem::on_activate(const rclcpp_lif
         measured_angle_[i].store(angles[i], std::memory_order_relaxed);
         measured_force_g_[i].store(0, std::memory_order_relaxed);
     }
+    publishStates(true);
+    publishCommands();
     last_seen_state_ns_ = steadyNs();
     state_stamp_ns_.store(last_seen_state_ns_, std::memory_order_release);
     active_.store(true, std::memory_order_release);
@@ -455,32 +476,53 @@ void G1InspireSystem::checkDiagnostics(std::array<std::uint8_t, kNumActuators>& 
     }
 }
 
-std::vector<hardware_interface::StateInterface> G1InspireSystem::export_state_interfaces()
+std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+G1InspireSystem::on_export_state_interfaces()
 {
-    std::vector<hardware_interface::StateInterface> interfaces;
-    interfaces.reserve(kNumActuators * 3);
+    auto interfaces = SystemInterface::on_export_state_interfaces();
     for (std::size_t i = 0; i < kNumActuators; ++i)
     {
-        const std::string& joint = info_.joints[i].name;
-        interfaces.emplace_back(joint, hardware_interface::HW_IF_POSITION, &position_state_[i]);
-        interfaces.emplace_back(joint, hardware_interface::HW_IF_VELOCITY, &velocity_state_[i]);
-        interfaces.emplace_back(joint, hardware_interface::HW_IF_EFFORT, &effort_state_[i]);
+        const std::string prefix = info_.joints[i].name + "/";
+        position_state_if_[i] =
+            get_state_interface_handle(prefix + hardware_interface::HW_IF_POSITION);
+        velocity_state_if_[i] =
+            get_state_interface_handle(prefix + hardware_interface::HW_IF_VELOCITY);
+        effort_state_if_[i] = get_state_interface_handle(prefix + hardware_interface::HW_IF_EFFORT);
     }
+    // The interfaces start at NaN; a broadcaster reading before the first read() gets these.
+    publishStates(true);
     return interfaces;
 }
 
-std::vector<hardware_interface::CommandInterface> G1InspireSystem::export_command_interfaces()
+std::vector<hardware_interface::CommandInterface::SharedPtr>
+G1InspireSystem::on_export_command_interfaces()
 {
-    std::vector<hardware_interface::CommandInterface> interfaces;
-    interfaces.reserve(kNumActuators);
+    auto interfaces = SystemInterface::on_export_command_interfaces();
     for (std::size_t i = 0; i < kNumActuators; ++i)
     {
-        interfaces.emplace_back(
-            info_.joints[i].name,
-            hardware_interface::HW_IF_POSITION,
-            &position_command_[i]);
+        position_command_if_[i] = get_command_interface_handle(
+            info_.joints[i].name + "/" + hardware_interface::HW_IF_POSITION);
     }
+    publishCommands();
     return interfaces;
+}
+
+void G1InspireSystem::publishStates(bool wait_until_set)
+{
+    for (std::size_t i = 0; i < kNumActuators; ++i)
+    {
+        (void)set_state(position_state_if_[i], position_state_[i], wait_until_set);
+        (void)set_state(velocity_state_if_[i], velocity_state_[i], wait_until_set);
+        (void)set_state(effort_state_if_[i], effort_state_[i], wait_until_set);
+    }
+}
+
+void G1InspireSystem::publishCommands()
+{
+    for (std::size_t i = 0; i < kNumActuators; ++i)
+    {
+        (void)set_command(position_command_if_[i], position_command_[i], true);
+    }
 }
 
 hardware_interface::return_type G1InspireSystem::read(const rclcpp::Time&, const rclcpp::Duration&)
@@ -514,6 +556,7 @@ hardware_interface::return_type G1InspireSystem::read(const rclcpp::Time&, const
             effortFromForce(measured_force_g_[i].load(std::memory_order_relaxed), maps_[i]);
     }
     last_seen_state_ns_ = stamp;
+    publishStates(false);
     return hardware_interface::return_type::OK;
 }
 
@@ -529,6 +572,8 @@ G1InspireSystem::write(const rclcpp::Time&, const rclcpp::Duration& period)
     const double step = max_joint_velocity_rad_s_ * std::clamp(period.seconds(), 0.0, 0.1);
     for (std::size_t i = 0; i < kNumActuators; ++i)
     {
+        // A busy interface leaves the previous tick's target in place.
+        (void)get_command(position_command_if_[i], position_command_[i], false);
         // A non-finite target holds: std::clamp passes NaN through and the slew never recovers.
         if (!std::isfinite(position_command_[i]))
         {

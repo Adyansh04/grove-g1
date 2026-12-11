@@ -41,6 +41,10 @@ WATCHED = ["right_shoulder_pitch_joint", "right_shoulder_roll_joint", "right_elb
 # the octomap filled in. The arm meets the torso from about roll 0.1.
 BLOCKED_TARGET = [0.06, 0.6, 0.09]
 FREE_TARGET = [0.0, -0.55, 0.3]
+# activate_arm leaves the arm in its clear posture, out to the side. Staged beside the torso, where
+# the blocked target's very first chunk already reaches it: its pitch and elbow are that target's,
+# so only the roll differs.
+STAGING_TARGET = [0.06, 0.0, 0.09]
 
 
 @launch_testing.ready_to_test_action_timeout(READY_TIMEOUT_S)
@@ -143,6 +147,14 @@ class TestVlaGraspMock(unittest.TestCase):
             ],
         )
 
+    def _stage(self):
+        self._set_params(
+            self.engine_params,
+            [Parameter("target_positions", Parameter.Type.DOUBLE_ARRAY, STAGING_TARGET)],
+        )
+        self._spin(1.0)
+        self._run_grasp(GOAL_TIMEOUT_S + 60.0)
+
     def test_03_valid_chunks_reach_the_controllers(self):
         self._set_params(
             self.engine_params,
@@ -164,8 +176,9 @@ class TestVlaGraspMock(unittest.TestCase):
         self.assertGreater(moved, 0.05, "the arm did not move for chunks that passed the gate")
 
     def test_02_a_blocked_chunk_is_refused_before_the_arm_moves(self):
-        # Runs first, from the rest pose: the very first chunk already reaches the torso, so
-        # nothing legitimate can execute before the refusal.
+        # From beside the torso, where the very first chunk already reaches it: nothing
+        # legitimate can execute before the refusal.
+        self._stage()
         self._set_params(
             self.engine_params,
             [Parameter("target_positions", Parameter.Type.DOUBLE_ARRAY, BLOCKED_TARGET)],

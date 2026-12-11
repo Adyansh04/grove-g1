@@ -16,7 +16,7 @@ def control_launch():
     return module
 
 
-# Unset is Jazzy's default, rmw_fastrtps_cpp: no CycloneDDS either.
+# Unset is ROS 2's default, rmw_fastrtps_cpp: no CycloneDDS either.
 @pytest.mark.parametrize("rmw", ["rmw_zenoh_cpp", "rmw_fastrtps_cpp", None])
 def test_a_local_address_off_the_robots_domain_may_start(control_launch, rmw):
     environ = {"ROS_DOMAIN_ID": "1", **({"RMW_IMPLEMENTATION": rmw} if rmw else {})}

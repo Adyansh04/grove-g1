@@ -80,17 +80,17 @@ const rclcpp_lifecycle::State kActive(lifecycle_msgs::msg::State::PRIMARY_STATE_
 /// A component with its interfaces exported, as controller_manager holds it.
 struct Exported
 {
-    G1InspireSystem                                   system;
-    std::vector<hardware_interface::StateInterface>   states;
-    std::vector<hardware_interface::CommandInterface> commands;
+    G1InspireSystem                                                 system;
+    std::vector<hardware_interface::StateInterface::ConstSharedPtr> states;
+    std::vector<hardware_interface::CommandInterface::SharedPtr>    commands;
 
     double state(const std::string& name) const
     {
         for (const auto& s : states)
         {
-            if (s.get_name() == name)
+            if (s->get_name() == name)
             {
-                return s.get_optional<double>().value();
+                return s->get_optional<double>().value();
             }
         }
         ADD_FAILURE() << "no state interface " << name;
@@ -101,9 +101,9 @@ struct Exported
     {
         for (auto& c : commands)
         {
-            if (c.get_name() == name)
+            if (c->get_name() == name)
             {
-                static_cast<void>(c.set_value(value));
+                static_cast<void>(c->set_value(value));
                 return;
             }
         }
@@ -127,8 +127,8 @@ std::unique_ptr<Exported> activated(const FakeHand& fake, const std::string& pro
 {
     auto hand = std::make_unique<Exported>();
     EXPECT_EQ(hand->system.on_init(leftHand(fake.port(), protocol)), CallbackReturn::SUCCESS);
-    hand->states   = hand->system.export_state_interfaces();
-    hand->commands = hand->system.export_command_interfaces();
+    hand->states   = hand->system.on_export_state_interfaces();
+    hand->commands = hand->system.on_export_command_interfaces();
     EXPECT_EQ(hand->system.on_activate(kInactive), CallbackReturn::SUCCESS);
     return hand;
 }

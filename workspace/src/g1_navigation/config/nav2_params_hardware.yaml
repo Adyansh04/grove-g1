@@ -1,0 +1,15 @@
+# Layered over nav2_params.yaml with hardware:=true (nav_stack.launch.py, nav2.launch.py).
+# Tuned on the real robot, which needed a narrower inflation than the simulated apartment.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      inflation_layer:
+        cost_scaling_factor: 4.0
+        inflation_radius: 0.55
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      inflation_layer:
+        cost_scaling_factor: 4.0
+        inflation_radius: 0.55

@@ -24,9 +24,10 @@ G1VlaMockEngine::G1VlaMockEngine(const rclcpp::NodeOptions& options)
     // Per waypoint; must stay inside the gate's max_segment_step_rad.
     declare_parameter<double>("step_rad", 0.05);
 
+    // Best effort hears the broadcaster whichever reliability it offers.
     joint_states_sub_ = create_subscription<sensor_msgs::msg::JointState>(
         "/joint_states",
-        rclcpp::QoS(rclcpp::KeepLast(1)),
+        rclcpp::SensorDataQoS().keep_last(1),
         [this](const sensor_msgs::msg::JointState::ConstSharedPtr& msg) { onJointStates(msg); });
 
     chunk_service_ = create_service<GetActionChunk>(

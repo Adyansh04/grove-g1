@@ -100,9 +100,6 @@ def _nodes(setup_result):
     return [a for a in actions if isinstance(a, Node)]
 
 
-# --- nav_stack.launch.py: the stack itself, with no simulator under it ----------------
-
-
 @pytest.mark.parametrize("mode", ["mapping", "localization"])
 def test_nav_stack_never_stages_a_simulator(nav_stack, mode):
     """Both callers stage their own simulator, so a second one here would put two writers on
@@ -171,9 +168,6 @@ def test_the_scan_and_the_costmaps_read_one_cloud(nav_stack, tether, cloud):
     assert includes["nav2.launch.py"]["marking_cloud"] == cloud
     filters = [n for n in _nodes(result) if n.node_executable == "filter_crop_box_node"]
     assert len(filters) == (1 if tether == "true" else 0)
-
-
-# --- boundary 1: bringup.launch.py -> the stack below it ------------------------------
 
 
 def _sim_args(setup_result):
@@ -273,9 +267,6 @@ def test_no_rviz_include_when_not_asked(bringup):
         assert "rviz.launch.py" not in names, mode
 
 
-# --- boundary 2: the value keeps its meaning all the way down to sim.launch.py --------
-
-
 def test_nav_sim_composes_one_simulator_and_one_stack(nav_sim):
     """nav_sim is not in bringup's path, so its own contract is asserted directly."""
     names = [name for name, _ in _includes(_run_setup(nav_sim, mode="localization"))]
@@ -313,9 +304,6 @@ def test_nav_sim_opens_rviz_only_when_asked(nav_sim):
     so reading rviz after it would find false and silently open no window at all."""
     assert len(_nodes(_run_setup(nav_sim, mode="mapping", rviz="true"))) == 1
     assert _nodes(_run_setup(nav_sim, mode="mapping", rviz="false")) == []
-
-
-# --- the guards ----------------------------------------------------------------------
 
 
 def test_nav_without_a_map_is_refused(bringup):

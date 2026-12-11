@@ -164,6 +164,23 @@ nervros_executor:
       - "SetArmPosture:arms:group,named_target"
       - "MoveHand:arms:arm=left/right,target(world_id)|frame,offset_x,offset_y,offset_z,mode=reach/point,speed"
       - "Wait::seconds"
+    # s. The longest each learnable leaf runs, as Leaf:seconds, reported in the catalog so an agent
+    # gives a taught skill time enough for its leaves. Wait is left out: it takes its seconds input.
+    learnable_leaf_times_s:
+      # What the navigation suite gives one goal (test_navigate_to_pose's GOAL_TIMEOUT_S).
+      - "NavigateToPose:180"
+      # The leaves' own allowance at their limit: 8 s of slack and half a turn at 0.4 rad/s.
+      - "TurnTo:16"
+      - "TurnBy:16"
+      # Its own allowance at its limit: 8 s of slack and 2 m at half the 0.3 m/s default speed.
+      - "DriveStraight:22"
+      # The detector's 5 s write budget and LookFor's 20 s wait for the objects.
+      - "LookFor:25"
+      - "StopLooking:5"
+      # A plan (planning_time_s, 10 s) and the slowest hand move g1_manipulation_server allows
+      # (move_hand_max_s, 30 s), which is sized to fit in this.
+      - "SetArmPosture:45"
+      - "MoveHand:45"
     # The most a learned skill may take, s, and its size in nodes.
     max_learned_duration_s: 300.0
     max_learned_nodes: 40

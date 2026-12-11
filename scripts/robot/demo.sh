@@ -27,7 +27,7 @@ ROBOT="./scripts/robot/robot.sh"
 NAV_RVIZ="rviz2 -d /root/workspace/install/g1_navigation/share/g1_navigation/config/g1_navigation.rviz"
 # On the robot the collision monitor's high band reads MoveIt's filtered cloud: the raw one holds
 # the robot's own head.
-ROBOT_NAV="ros2 launch g1_navigation nav_stack.launch.py mode:=localization nav:=true collision_high_cloud:=/filtered_cloud"
+ROBOT_NAV="ros2 launch g1_navigation nav_stack.launch.py mode:=localization nav:=true collision_high_cloud:=/filtered_cloud hardware:=true"
 ON_ROBOT="timeout -s INT -k 5 10 ros2 topic echo --once --no-daemon"
 
 case "$VARIANT" in
@@ -46,7 +46,7 @@ host_staged stand "" "$ROBOT stand"
 
 case "$VARIANT" in
     mapping)
-        robot mapping "ros2 launch g1_navigation nav_stack.launch.py mode:=mapping$LAUNCH_ARGS"
+        robot mapping "ros2 launch g1_navigation nav_stack.launch.py mode:=mapping hardware:=true$LAUNCH_ARGS"
         robot rviz "$NAV_RVIZ"
         robot teleop "wait_for_controller agile_controller && ros2 run teleop_twist_keyboard teleop_twist_keyboard"
         robot_staged "save map" "" "ros2 run nav2_map_server map_saver_cli -f /root/data/maps/map_\$(date +%Y-%m-%d_%H%M)"
@@ -74,7 +74,7 @@ case "$VARIANT" in
         fi
                 host server "./scripts/serve.sh canopy"
         robot canopy "wait_for 'the head camera' '$ON_ROBOT /camera/color/camera_info --field header.stamp.sec' && wait_for_port 'the semantic server' 5561 && ros2 launch g1_bringup world_model.launch.py$WORLD cameras:=head detector:=true$TRANSPORT$LAUNCH_ARGS"
-        robot nav2 "wait_for 'the LiDAR' '$ON_ROBOT /livox/lidar --field header.stamp.sec' && ros2 launch g1_navigation nav_stack.launch.py mode:=mapping nav:=true tether_filter:=true"
+        robot nav2 "wait_for 'the LiDAR' '$ON_ROBOT /livox/lidar --field header.stamp.sec' && ros2 launch g1_navigation nav_stack.launch.py mode:=mapping nav:=true tether_filter:=true hardware:=true"
         [[ "$LAUNCH_ARGS" == *"rviz:=false"* ]] || robot rviz "rviz2 -d /root/workspace/install/g1_bringup/share/g1_bringup/config/world_model.rviz$RVIZ_ARGS"
         robot_staged bag "wait_for_nav2" "ros2 bag record -a --exclude-regex '$BAG_EXCLUDE' --storage mcap --storage-preset-profile zstd_fast -o /root/data/bags/g1_\$(date +%Y-%m-%d_%H%M)_explore"
         [[ -z $TRANSPORT ]] || host_staged "robot bag" "" "$ROBOT bag explore"

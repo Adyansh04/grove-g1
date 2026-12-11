@@ -17,7 +17,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/state.hpp"
-#include "realtime_tools/realtime_buffer.hpp"
+#include "realtime_tools/realtime_thread_safe_box.hpp"
 #include "std_msgs/msg/bool.hpp"
 
 namespace g1_controllers
@@ -100,7 +100,10 @@ private:
     std::vector<std::size_t> kp_command_indices_;
     std::vector<std::size_t> kd_command_indices_;
 
-    realtime_tools::RealtimeBuffer<geometry_msgs::msg::Twist>  cmd_vel_buffer_;
+    /// Set by the subscriber; update() takes it without blocking.
+    realtime_tools::RealtimeThreadSafeBox<geometry_msgs::msg::Twist> cmd_vel_box_;
+    /// The latest command update() took; only update() touches it.
+    geometry_msgs::msg::Twist                                  cmd_vel_;
     std::atomic<double>                                        last_cmd_vel_seconds_{ 0.0 };
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_subscriber_;
 

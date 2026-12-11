@@ -29,6 +29,7 @@ from geometry_msgs.msg import PoseStamped
 from rclpy.action import ActionClient
 from rclpy.duration import Duration
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import JointState
@@ -70,8 +71,11 @@ class Evaluator(Node):
         self.objects: dict[str, dict] = {}
         self.tf = Buffer()
         self.listener = TransformListener(self.tf, self)
-        self.create_subscription(JointState, "/joint_states", self._joints, 10)
-        self.create_subscription(Detection3DArray, OBJECTS_TOPIC, self._objects, 10)
+        # Best effort: the relay publishes ground truth that way, and it hears either kind.
+        self.create_subscription(JointState, "/joint_states", self._joints, qos_profile_sensor_data)
+        self.create_subscription(
+            Detection3DArray, OBJECTS_TOPIC, self._objects, qos_profile_sensor_data
+        )
         self.pick = ActionClient(self, Pick, "/g1_manipulation_server/pick")
         self.place = ActionClient(self, Place, "/g1_manipulation_server/place")
         self.phase = ""

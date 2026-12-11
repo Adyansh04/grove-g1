@@ -17,7 +17,7 @@ PARAMS_FILE = os.path.join(
     get_package_share_directory("g1_navigation"), "config", "slam_mapping.yaml"
 )
 
-# slam_toolbox is a LifecycleNode from Jazzy on and comes up unconfigured, so the manager has
+# slam_toolbox is a LifecycleNode and comes up unconfigured, so the manager has
 # to arrive after it.
 MANAGER_DELAY_S = 2.0
 

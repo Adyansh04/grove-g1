@@ -28,7 +28,7 @@
 #include "rosgraph_msgs/msg/clock.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
-#include "tf2_ros/transform_broadcaster.h"
+#include "tf2_ros/transform_broadcaster.hpp"
 
 using g1_state_estimation::G1OdometryPublisher;
 using namespace std::chrono_literals;
@@ -373,8 +373,6 @@ TEST(OdometryPublisherHardwareBranch, UnknownSourceAlsoFailsToConfigure)
     EXPECT_EQ(node->count_publishers("/tf"), 0U);
 }
 
-// --- fast_lio: the latch, and the odometry built on top of it -------------------------------
-
 TEST(OdometryPublisherFastLio, PublishesNothingUntilTheImuHasLevelledTheOrigin)
 {
     // Without an attitude there is no way to know which way is up, and publishing anyway would
@@ -495,8 +493,6 @@ TEST(OdometryPublisherFastLio, StopsPublishingWhenTheSourceGoesSilent)
         << " transforms from a source that had gone silent";
 }
 
-// --- fast_lio with the height from the feet -----------------------------------------------
-
 namespace
 {
 
@@ -552,7 +548,7 @@ TEST(OdometryPublisherFeet, FreshFeetSetThePelvisHeight)
     ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
     ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
     auto                          legs = std::make_shared<rclcpp::Node>("feet_fresh_legs");
-    tf2_ros::TransformBroadcaster broadcaster(legs);
+    tf2_ros::TransformBroadcaster broadcaster(*legs);
 
     FastLioHarness harness(node, "feet_fresh_helper");
     for (int i = 0; i < 10; ++i)
@@ -570,7 +566,7 @@ TEST(OdometryPublisherFeet, StaleFeetLeaveTheHeightToTheOdometry)
     ASSERT_EQ(node->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
     ASSERT_EQ(node->activate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE);
     auto                          legs = std::make_shared<rclcpp::Node>("feet_stale_legs");
-    tf2_ros::TransformBroadcaster broadcaster(legs);
+    tf2_ros::TransformBroadcaster broadcaster(*legs);
 
     FastLioHarness harness(node, "feet_stale_helper");
     // Two seconds old: /joint_states stopped, so robot_state_publisher sent no newer feet.
@@ -652,8 +648,6 @@ TEST(OdometryPublisherSimTime, StopsPublishingWhenSimTimeItselfFreezes)
         << " more transforms after sim time froze. With /clock stopped, elapsed sim time "
            "stays at zero forever, so only a wall-clock budget can catch this.";
 }
-
-// --- Ground truth: the split chain and the tilt guard ---------------------------------------
 
 TEST(OdometryPublisherGroundTruth, PublishesTheSplitChainWithOneStamp)
 {

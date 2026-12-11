@@ -130,6 +130,7 @@ def _setup(context, *args, **kwargs):
                 collision_high_cloud=LaunchConfiguration("collision_high_cloud"),
                 marking_cloud=cloud,
                 route_graph=LaunchConfiguration("route_graph"),
+                hardware=LaunchConfiguration("hardware"),
             )
         )
 
@@ -155,6 +156,13 @@ def generate_launch_description():
                 default_value="/livox/lidar",
                 description="Passed to nav2.launch.py: the cloud collision_monitor's high band "
                 "reads, /filtered_cloud when MoveIt runs.",
+            ),
+            DeclareLaunchArgument(
+                "hardware",
+                default_value="false",
+                choices=["true", "false"],
+                description="Passed to nav2.launch.py: true layers the real robot's costmap tuning "
+                "(nav2_params_hardware.yaml). false (default) is the simulator.",
             ),
             DeclareLaunchArgument(
                 "tether_filter",

@@ -1,4 +1,4 @@
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -74,9 +74,8 @@ public:
         std::string vocabulary = declare_parameter<std::string>("vocabulary", "", readOnly());
         if (vocabulary.empty())
         {
-            vocabulary = (std::filesystem::path(
-                              ament_index_cpp::get_package_share_directory("sam3_inference")) /
-                          "resources" / "bpe_simple_vocab_16e6.txt.gz")
+            vocabulary = (ament_index_cpp::get_package_share_path("sam3_inference") / "resources" /
+                          "bpe_simple_vocab_16e6.txt.gz")
                              .string();
         }
         config_.vocabulary_path = vocabulary;

@@ -5,7 +5,7 @@
 [![CI](https://github.com/Adyansh04/grove-g1/actions/workflows/ci.yml/badge.svg)](https://github.com/Adyansh04/grove-g1/actions/workflows/ci.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-An autonomy stack for the [Unitree G1](https://www.unitree.com/g1) humanoid, built on ROS 2 Jazzy
+An autonomy stack for the [Unitree G1](https://www.unitree.com/g1) humanoid, built on ROS 2 Lyrical
 and developed in simulation first. The simulator, `unitree_mujoco`, speaks the same DDS channels as
 the robot, so the hardware interface, navigation and control code run unchanged on the real G1:
 moving over is a change of DDS domain and network interface.
@@ -138,7 +138,7 @@ G1's side of each lives here.
 
 You need Docker Engine with Compose v2, the NVIDIA driver and the NVIDIA Container Toolkit on the
 host. The GUI demos need an X11 desktop session; `manage.sh start` lets the container use it. The
-NervROS demo also builds NervROS on the host, which needs ROS 2 Jazzy and Rust there:
+NervROS demo also builds NervROS on the host, which needs ROS 2 Lyrical and Rust there:
 [NervROS's README](workspace/src/nervros/README.md#quick-start) lists what to install.
 
 ```bash
@@ -202,10 +202,10 @@ Development happens in the dev container: Docker Compose runs it, and
 
 | Setting | Value |
 |---|---|
-| ROS distro | Jazzy, pinned in `.env` |
+| ROS distro | Lyrical, pinned in `.env`. The [`jazzy`](https://github.com/Adyansh04/grove-g1/tree/jazzy) branch keeps the stack on ROS 2 Jazzy. |
 | Middleware | `rmw_zenoh_cpp`, image-wide; the container's main process is its Zenoh router. The Unitree SDK carries its own CycloneDDS, pinned to loopback, and ROS must not load a second one. |
 | `ROS_DOMAIN_ID` | 1 |
-| C++ | C++20 on GCC 13.3 |
+| C++ | C++20 on GCC 15.2 |
 | Paths | `/root/workspace` (this repo's `workspace/`), `/root/data` (shared data) |
 
 The container runs privileged, on the host network, with `/dev` mounted: DDS discovery between the

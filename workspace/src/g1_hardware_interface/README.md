@@ -100,7 +100,8 @@ URDF's 25 Nm and 5 Nm (wrist pitch and yaw) limits. Check them before running on
 
 ## Deviations from upstream
 
-- A `RealtimeBuffer` instead of a `shared_mutex` in `write()`, plus a staleness check.
+- A `RealtimeThreadSafeBox` that `read()` takes without blocking, instead of a `shared_mutex` in
+  `write()`, plus a staleness check.
 - One preallocated `LowCmd_`, zeroed once, because the checksum covers the struct's padding.
 - `std::bit_cast` into the checksum rather than a `uint32_t*` cast. At `-O2`, GCC 13 treats the cast as non-aliasing and drops `mode_pr` and `mode_machine` from the sum, and the firmware ignores a frame with a wrong checksum.
 - The damped release ramp, where upstream drops the channel.

@@ -23,8 +23,8 @@
 # twenty minutes. name:=value arguments go to the bringup launch, but saved:= (app, chat, fetch
 # and explore: the saved world under data/worlds to run on, nervros-apartment by default),
 # name:= (map) and voice:=true (all but chat: the default microphone and the speech node on the
-# host, for the app's Talk button; needs ros-jazzy-audio-capture, ros-jazzy-audio-common-msgs and
-# ros-jazzy-hri-msgs on the host and workspace/src/nervros/scripts/speech-models.sh run once).
+# host, for the app's Talk button; needs ros-lyrical-audio-capture, ros-lyrical-audio-common-msgs
+# and ros-lyrical-hri-msgs on the host and workspace/src/nervros/scripts/speech-models.sh run once).
 # --print lists the commands instead of opening them.
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"

@@ -266,7 +266,7 @@ def compare(name: str, onnx_path: Path, feeds: dict[str, np.ndarray], reference:
     t0 = time.perf_counter()
     results = session.run(None, {k: v for k, v in feeds.items() if k in used})
     print(f"{name}: ORT CPU {time.perf_counter() - t0:.1f} s")
-    for out, ref, meta in zip(results, reference, session.get_outputs()):
+    for out, ref, meta in zip(results, reference, session.get_outputs(), strict=True):
         ref = ref.detach().float().cpu().numpy() if torch.is_tensor(ref) else ref
         err = np.abs(out.astype(np.float32) - ref.astype(np.float32))
         scale = np.abs(ref).max() + 1e-9
@@ -350,7 +350,8 @@ def main() -> None:
         compare("text encoder", paths["text_encoder"], {"tokens": tokens.cpu().numpy()}, text_out)
     if "decoder" in args.parts:
         feeds = {
-            n: t.cpu().numpy() for n, t in zip(fpn_names + text_names, (*image_out, *text_out))
+            n: t.cpu().numpy()
+            for n, t in zip(fpn_names + text_names, (*image_out, *text_out), strict=True)
         }
         out = compare("decoder", paths["decoder"], feeds, decoder_out)
         print("top scores onnx", out[0][0, :5].tolist())

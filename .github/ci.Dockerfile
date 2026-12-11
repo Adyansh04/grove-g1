@@ -5,11 +5,11 @@
 # arrives anyway as a dependency of the moveit and navigation2 metapackages.
 #
 # The version ARGs must match .devcontainer/Dockerfile; ci.yml fails the build if they drift.
-FROM ros:jazzy-ros-base
+FROM ros:lyrical-ros-base
 
 # Must match .devcontainer/Dockerfile: every `ros-${ROS_DISTRO}-*` apt name below resolves
 # through it.
-ARG ROS_DISTRO=jazzy
+ARG ROS_DISTRO=lyrical
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive
@@ -36,7 +36,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Pinned: ruff's rule set changes between minor versions. --break-system-packages because
-# Ubuntu 24.04 marks the system Python externally managed (PEP 668) and refuses the install.
+# Ubuntu marks the system Python externally managed (PEP 668) and refuses the install.
 ARG RUFF_VERSION=0.16.1
 RUN python3 -m pip install --no-cache-dir --break-system-packages ruff==${RUFF_VERSION}
 
@@ -97,7 +97,6 @@ RUN test -e /opt/ros/${ROS_DISTRO}/lib/libbehaviortree_cpp.so || \
 # 0.5-1 GB here, so allow one job per ~2 GB of RAM. Raise with --build-arg BUILD_JOBS=N.
 ARG BUILD_JOBS=3
 
-# --- unitree_sdk2 -------------------------------------------------------------------------
 ARG UNITREE_SDK2_SHA=21d0a3b2c46ee48c8fdf2783becb6be3beb0a59b
 RUN git init -q /tmp/unitree_sdk2 && \
     cd /tmp/unitree_sdk2 && \
@@ -110,9 +109,9 @@ RUN git init -q /tmp/unitree_sdk2 && \
     ldconfig && \
     rm -rf /tmp/unitree_sdk2
 
-# --- Livox-SDK2 ---------------------------------------------------------------------------
 # livox_ros_driver2 does find_library(... REQUIRED) for it, and that driver defines the
-# CustomMsg both FAST-LIO and g1_sensor_relay speak.
+# CustomMsg both FAST-LIO and g1_sensor_relay speak. It asks for CMake 3.0, which CMake 4 refuses
+# without a policy floor.
 ARG LIVOX_SDK2_SHA=08f523c930b2f0ba1e98a6afaa8d7476bf479908
 RUN git init -q /tmp/Livox-SDK2 && \
     cd /tmp/Livox-SDK2 && \
@@ -120,12 +119,11 @@ RUN git init -q /tmp/Livox-SDK2 && \
     git fetch --depth 1 origin ${LIVOX_SDK2_SHA} && \
     git checkout -q FETCH_HEAD && \
     mkdir build && cd build && \
-    cmake .. -DCMAKE_BUILD_TYPE=Release && \
+    cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
     make -j"${BUILD_JOBS}" install && \
     ldconfig && \
     rm -rf /tmp/Livox-SDK2
 
-# --- ONNX Runtime -------------------------------------------------------------------------
 # g1_controllers links it to run the balance policy. CPU build only, from Microsoft's NuGet
 # package: the GitHub releases are gone, and its library is the same build.
 ARG ONNXRUNTIME_VERSION=1.20.1

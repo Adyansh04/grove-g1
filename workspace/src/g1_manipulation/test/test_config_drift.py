@@ -59,3 +59,23 @@ def test_every_hand_given_generated_grasps_is_one_the_adapter_answers():
             {"left", "right"} if adapter.get("mirror_other_hand", False) else set()
         )
         assert set(server["generated_grasp_arms"]) <= answered, (overlay, server, adapter)
+
+
+def test_a_hand_move_and_its_plan_fit_the_executors_move_hand_time():
+    # The executor reports MoveHand's longest run to the agent, which sizes a taught skill's time
+    # by it: a hand move slower than that is cut off by the skill's timeout mid-motion.
+    server = _parameters("g1_manipulation", "g1_manipulation_server.yaml", "g1_manipulation_server")
+    entries = _parameters("g1_orchestration", "nervros_executor.yaml", "nervros_executor")[
+        "learnable_leaf_times_s"
+    ]
+    times = dict(entry.rsplit(":", 1) for entry in entries)
+    assert server["planning_time_s"] + server["move_hand_max_s"] <= float(times["MoveHand"])
+
+
+def test_the_stand_in_grasps_grip_the_object_at_its_centre():
+    # The server refuses a generated grasp whose grip lands more than max_grip_offset_m from the
+    # object's centre; the stand-in sets its grasp frame the grip depth above that centre.
+    server = _parameters("g1_manipulation", "g1_manipulation_server.yaml", "g1_manipulation_server")
+    stand_in = _parameters("g1_perception", "g1_mock_grasp_source.yaml", "g1_mock_grasp_source")
+    grip_depth_m = server["graspgen_to_grasp_frame_xyz_rpy"][2]
+    assert stand_in["grasp_frame_above_centre_m"] == grip_depth_m

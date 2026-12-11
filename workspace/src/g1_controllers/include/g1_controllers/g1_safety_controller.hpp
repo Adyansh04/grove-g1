@@ -61,9 +61,10 @@ public:
     controller_interface::CallbackReturn
     on_deactivate(const rclcpp_lifecycle::State& previous_state) override;
 
-    std::vector<hardware_interface::CommandInterface> on_export_reference_interfaces() override;
-    controller_interface::return_type                 update_reference_from_subscribers(
-                        const rclcpp::Time& time, const rclcpp::Duration& period) override;
+    std::vector<hardware_interface::CommandInterface::SharedPtr>
+                                      on_export_reference_interfaces_list() override;
+    controller_interface::return_type update_reference_from_subscribers(
+        const rclcpp::Time& time, const rclcpp::Duration& period) override;
     controller_interface::return_type
     update_and_write_commands(const rclcpp::Time& time, const rclcpp::Duration& period) override;
 
@@ -123,6 +124,13 @@ private:
 
     /// Pose the blend starts from, captured at activation.
     std::vector<double> activation_position_;
+
+    /// The reference interfaces the preceding controller writes, one block of
+    /// kInterfacesPerJoint per joint in Slot order.
+    std::vector<hardware_interface::CommandInterface::SharedPtr> references_;
+
+    /// This tick's values of references_, read once per update; NaN until written.
+    std::vector<double> reference_values_;
     /// The slew reference, carried tick to tick rather than taken from the noisy measurement.
     std::vector<double> integrated_position_;
 

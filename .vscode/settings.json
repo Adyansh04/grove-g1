@@ -1,8 +1,8 @@
 {
     "python.analysis.extraPaths": [
-        "/opt/ros/jazzy/lib/python3.12/site-packages",
+        "/opt/ros/lyrical/lib/python3.14/site-packages",
         "/opt/ros/humble/lib/python3.10/site-packages",
-        "${workspaceFolder}/install/lib/python3.12/site-packages",
+        "${workspaceFolder}/install/lib/python3.14/site-packages",
         "${workspaceFolder}/install/lib/python3.10/site-packages"
     ],
     "cmake.configureOnOpen": true,

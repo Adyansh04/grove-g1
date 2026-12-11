@@ -39,6 +39,12 @@ WATCHED = ["right_shoulder_pitch_joint", "right_shoulder_roll_joint", "right_elb
 # Same targets as the trajectory suite, turning on self-collision rather than the octomap.
 BLOCKED_TARGET = [0.06, 0.6, 0.09]
 FREE_TARGET = [0.0, -0.55, 0.3]
+# activate_arm leaves the arm in its clear posture, out to the side. Staged beside the torso, where
+# the blocked target's very first chunk already reaches it: its pitch and elbow are that target's,
+# so only the roll differs.
+STAGING_TARGET = [0.06, 0.0, 0.09]
+# Streamed through servo the arm is slower than on a trajectory: a staging goal gets this long.
+STAGING_TIMEOUT_S = 30.0
 
 
 @launch_testing.ready_to_test_action_timeout(READY_TIMEOUT_S)
@@ -143,6 +149,18 @@ class TestVlaGraspServo(unittest.TestCase):
             ],
         )
 
+    def _stage(self):
+        timeout = [Parameter("timeout_s", Parameter.Type.DOUBLE, STAGING_TIMEOUT_S)]
+        self._set_params(self.server_params, timeout)
+        self._set_params(
+            self.engine_params,
+            [Parameter("target_positions", Parameter.Type.DOUBLE_ARRAY, STAGING_TARGET)],
+        )
+        self._spin(1.0)
+        self._run_grasp(STAGING_TIMEOUT_S + 60.0)
+        timeout = [Parameter("timeout_s", Parameter.Type.DOUBLE, GOAL_TIMEOUT_S)]
+        self._set_params(self.server_params, timeout)
+
     def test_03_validated_chunks_are_streamed_as_jog_commands(self):
         self._set_params(
             self.engine_params,
@@ -163,7 +181,8 @@ class TestVlaGraspServo(unittest.TestCase):
         self.assertGreater(moved, 0.05, "the arm did not move for chunks that passed the gate")
 
     def test_02_a_blocked_chunk_is_never_streamed(self):
-        # From the rest pose, where the very first chunk already reaches the torso.
+        # From beside the torso, where the very first chunk already reaches it.
+        self._stage()
         self._set_params(
             self.engine_params,
             [Parameter("target_positions", Parameter.Type.DOUBLE_ARRAY, BLOCKED_TARGET)],
@@ -183,10 +202,12 @@ class TestVlaGraspServo(unittest.TestCase):
         # chunk never reached it.
         self.assertEqual(self.jogs, 0, "a refused chunk was streamed anyway")
 
-    def test_04_servo_halts_for_a_collision_while_moving(self):
+    def test_04_servo_stops_the_arm_short_of_a_collision_while_moving(self):
         """Servo's own collision monitor, which reacts during motion rather than before it.
 
         Driven directly, not through a chunk, since the gate would refuse this motion outright.
+        Servo slows the arm within self_collision_proximity_threshold of the torso and halts only
+        on contact, so either response counts; what matters is that the arm stops short.
         """
         switch = self.node.create_client(ServoCommandType, "/servo_node/switch_command_type")
         self.assertTrue(switch.wait_for_service(timeout_sec=30.0), "servo is not running")
@@ -215,7 +236,8 @@ class TestVlaGraspServo(unittest.TestCase):
             rclpy.spin_once(self.node, timeout_sec=0.02)
         self._spin(2.0)
 
-        self.assertIn(ServoStatus.HALT_FOR_COLLISION, codes, f"servo never halted; saw {codes}")
+        responses = {ServoStatus.DECELERATE_FOR_COLLISION, ServoStatus.HALT_FOR_COLLISION}
+        self.assertTrue(codes & responses, f"servo never reacted to the torso; saw {codes}")
         # Absolute, not a delta: the previous case leaves the joint wherever it stopped, and
         # 14 s at 0.25 rad/s would reach 3.5 rad unchecked.
         reached = self.joints["right_shoulder_roll_joint"]

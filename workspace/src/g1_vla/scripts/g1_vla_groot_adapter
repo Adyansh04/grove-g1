@@ -166,7 +166,10 @@ class GrootAdapter(Node):
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
 
-        self.create_subscription(JointState, "/joint_states", self._on_joint_states, 1)
+        # Best effort hears the broadcaster whichever reliability it offers.
+        self.create_subscription(
+            JointState, "/joint_states", self._on_joint_states, qos_profile_sensor_data
+        )
         for key, topic in self._video_topics.items():
             # Sensor QoS: the relay publishes best-effort, which a reliable subscriber never
             # matches.

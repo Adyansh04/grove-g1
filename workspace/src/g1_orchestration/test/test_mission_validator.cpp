@@ -87,8 +87,6 @@ const Diagnostic* find(const Validation& validation, const std::string& code)
 
 }  // namespace
 
-// --- what a compiled mission looks like ------------------------------------------------------
-
 TEST(MissionValidator, AcceptsAMissionTheWayTheCompilerWritesIt)
 {
     // Spec 8.2: each step is [ForceSuccess] [Retry] Timeout SubTree, named s<N>_<Skill>, and the
@@ -268,8 +266,6 @@ TEST(MissionValidator, ReportsTheHashOfWhatItWasGivenWhetherOrNotItIsValid)
     EXPECT_EQ(check(xml).sha256, g1_orchestration::sha256Hex(xml));
 }
 
-// --- integrity ------------------------------------------------------------------------------
-
 TEST(MissionValidator, ChecksTheHashAgainstTheExactBytes)
 {
     const std::string xml   = mission("<Sequence>" + std::string(kGoToPose) + "</Sequence>");
@@ -380,8 +376,6 @@ TEST(MissionValidator, RejectsATextPastTheSizeLimit)
         ::testing::ElementsAre("TOO_LARGE"));
 }
 
-// --- the document ---------------------------------------------------------------------------
-
 TEST(MissionValidator, RequiresTheRootToNameFormat4AndTheMissionTree)
 {
     const std::string tree = "<BehaviorTree ID=\"Mission\"><Sequence>" + std::string(kGoToPose) +
@@ -443,8 +437,6 @@ TEST(MissionValidator, ExpectsExactlyOneNodeInTheMissionTree)
         codesOf(check(mission("<Sequence>" + std::string(kGoToPose) + "</Sequence><Sequence/>"))),
         ::testing::Contains("BAD_CHILDREN"));
 }
-
-// --- what may appear in the Mission tree ----------------------------------------------------
 
 class ForbiddenNode : public ::testing::TestWithParam<const char*>
 {
@@ -567,8 +559,6 @@ TEST(MissionValidator, RejectsTwoStepsWithOneName)
         codesOf(check(mission("<Sequence>" + step + step + "</Sequence>"))),
         ::testing::Contains("DUPLICATE_NAME"));
 }
-
-// --- bounds ---------------------------------------------------------------------------------
 
 TEST(MissionValidator, RequiresAPositiveTimeout)
 {
@@ -720,8 +710,6 @@ TEST(MissionValidator, CapsHowManyProblemsItReports)
     EXPECT_EQ(validation.diagnostics.back().code, "TOO_MANY_PROBLEMS");
 }
 
-// --- the worst case -------------------------------------------------------------------------
-
 TEST(MissionValidator, AddsUpASequenceAndTakesTheCatalogTimeOfASkill)
 {
     const Validation validation = check(mission(R"(<Sequence>
@@ -789,8 +777,6 @@ TEST(MissionValidator, GivesNoWorstCaseForAMissionItRejected)
 {
     EXPECT_DOUBLE_EQ(check(mission("<Sequence><Teleport/></Sequence>")).worst_case_s, 0.0);
 }
-
-// --- what a step is given -------------------------------------------------------------------
 
 std::string step(const std::string& attributes)
 {
@@ -906,8 +892,6 @@ TEST(MissionValidator, HoldsAWorldIdToTheShapeOfCanopysIdsOrToPlainWordsWhereItT
         check(step(R"(ID="GoToTarget" target=")" + std::string(81, 'a') + "\""));
     EXPECT_NE(find(long_one, "BAD_ARG"), nullptr);
 }
-
-// --- what one step hands on to the next ------------------------------------------------------
 
 constexpr const char* kFind =
     R"(<SubTree ID="FindInView" name="s1_FindInView" phrase="red mug" object_id="{s1_object_id}"/>)";
@@ -1061,8 +1045,6 @@ TEST(MissionValidator, RejectsAnArgumentThatPointsAtTheBlackboard)
         ::testing::Contains("FORBIDDEN_ATTRIBUTE"));
 }
 
-// --- the diagnostics as JSON ----------------------------------------------------------------
-
 TEST(MissionValidator, WritesDiagnosticsAsAJsonArrayWithTheAgreedKeys)
 {
     const Validation validation = check(mission("<Sequence><Parallel/></Sequence>"));
@@ -1139,8 +1121,6 @@ TEST(MissionValidator, RefusesACatalogAndALibraryThatDisagree)
     EXPECT_NO_THROW((MissionValidator{ Catalog::parse(catalog_text), library(), Limits{} }));
 }
 
-// --- SHA-256 --------------------------------------------------------------------------------
-
 TEST(Sha256, MatchesTheKnownAnswers)
 {
     EXPECT_EQ(
@@ -1156,8 +1136,6 @@ TEST(Sha256, MatchesTheKnownAnswers)
         g1_orchestration::sha256Hex(std::string(1000000, 'a')),
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
-
-// --- hostile input --------------------------------------------------------------------------
 
 TEST(MissionValidator, NeverThrowsOnBrokenInput)
 {

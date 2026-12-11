@@ -7,7 +7,6 @@
 
 set -euo pipefail
 
-# --- Configuration ---
 SERVICE_NAME="ros-dev"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="$ROOT/.env"
@@ -48,7 +47,6 @@ STYLE_SOURCES='
     done
 '
 
-# --- Helper Functions ---
 # The image builds the simulator from the unitree_mujoco checkout: refuse one that is not the
 # commit this repo records ('+' in git submodule status), or was never checked out ('-').
 function check_simulator_checkout() {
@@ -171,7 +169,6 @@ Usage: $0 <command> [args]
 EOF
 }
 
-# --- Main Logic ---
 ACTION=${1:-"help"}
 
 case "$ACTION" in

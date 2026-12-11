@@ -4,9 +4,9 @@
 # scripts/robot/robot.sh. Built on the PC under QEMU, since the Orin has no internet:
 #
 #   ./scripts/robot/robot.sh image
-FROM ros:jazzy-ros-base
+FROM ros:lyrical-ros-base
 
-ARG ROS_DISTRO=jazzy
+ARG ROS_DISTRO=lyrical
 ENV DEBIAN_FRONTEND=noninteractive
 
 # ros2_control and the control packages, the unitree_sdk2 build deps, the lidar stack's PCL and
@@ -72,14 +72,15 @@ RUN mkdir -p /opt/onnxruntime/lib && \
     echo /opt/onnxruntime/lib > /etc/ld.so.conf.d/onnxruntime.conf && \
     ldconfig
 
-# Same pin as the dev image: livox_ros_driver2 links it.
+# Same pin as the dev image: livox_ros_driver2 links it. It asks for CMake 3.0, which CMake 4
+# refuses without a policy floor.
 ARG LIVOX_SDK2_SHA=08f523c930b2f0ba1e98a6afaa8d7476bf479908
 RUN git init -q /tmp/Livox-SDK2 && \
     cd /tmp/Livox-SDK2 && \
     git remote add origin https://github.com/Livox-SDK/Livox-SDK2.git && \
     git fetch --depth 1 origin ${LIVOX_SDK2_SHA} && \
     git checkout -q FETCH_HEAD && \
-    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && \
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
     cmake --build build -j"${BUILD_JOBS}" && \
     cmake --install build && \
     ldconfig && \
@@ -90,7 +91,7 @@ RUN git init -q /tmp/Livox-SDK2 && \
 ENV RMW_IMPLEMENTATION=rmw_zenoh_cpp
 ENV ROS_DOMAIN_ID=1
 
-RUN echo 'source /opt/ros/jazzy/setup.bash' >> /root/.bashrc && \
+RUN echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> /root/.bashrc && \
     echo '[ -f /root/workspace/install/setup.bash ] && source /root/workspace/install/setup.bash' \
       >> /root/.bashrc
 

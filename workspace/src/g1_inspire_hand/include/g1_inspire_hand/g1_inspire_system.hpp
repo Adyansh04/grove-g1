@@ -66,8 +66,10 @@ public:
     hardware_interface::CallbackReturn on_error(const rclcpp_lifecycle::State& previous) override;
     hardware_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous) override;
 
-    std::vector<hardware_interface::StateInterface>   export_state_interfaces() override;
-    std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
+    std::vector<hardware_interface::StateInterface::ConstSharedPtr>
+    on_export_state_interfaces() override;
+    std::vector<hardware_interface::CommandInterface::SharedPtr>
+    on_export_command_interfaces() override;
 
     /// Errors once active if no good state has arrived for `state_timeout_ms`.
     hardware_interface::return_type
@@ -86,6 +88,20 @@ private:
 
     /// The one teardown path: stops the bus thread, then closes the line.
     void stopBus();
+
+    /**
+     * @brief Copies the joint state into the interfaces the controllers read.
+     *
+     * @param wait_until_set Wait for each interface; false skips a busy one, which keeps its
+     *        previous value, as the real-time loop must.
+     */
+    void publishStates(bool wait_until_set);
+
+    /**
+     * @brief Copies position_command_ into the command interfaces, waiting for each, so a
+     *        controller reads what the component set. Not for the real-time loop.
+     */
+    void publishCommands();
 
     /// Retries a read of the measured angles until one succeeds or @p wait passes.
     [[nodiscard]] ReplyError
@@ -117,7 +133,14 @@ private:
     std::array<double, kNumActuators> position_state_{};
     std::array<double, kNumActuators> velocity_state_{};
     std::array<double, kNumActuators> effort_state_{};
-    std::int64_t                      last_seen_state_ns_{ 0 };
+
+    /// The joints' interfaces as ros2_control holds them, in register order. The arrays above are
+    /// copied to and from them once per tick.
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumActuators>   position_state_if_;
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumActuators>   velocity_state_if_;
+    std::array<hardware_interface::StateInterface::SharedPtr, kNumActuators>   effort_state_if_;
+    std::array<hardware_interface::CommandInterface::SharedPtr, kNumActuators> position_command_if_;
+    std::int64_t last_seen_state_ns_{ 0 };
 
     /// Between the update thread and the bus thread. A torn set mixes two valid cycles, which is
     /// harmless, so each value is its own atomic and nothing locks.

@@ -166,7 +166,7 @@ class TestGeneratedGraspPick(unittest.TestCase):
 
         self.assertFalse(result.success)
         self.assertIn("locating", result.message)
-        self.assertIn("candidates", result.message)
+        self.assertIn("no candidate was usable", result.message)
 
     def test_02_an_unknown_object_is_still_refused(self):
         result = self._pick(object_id="no_such_object")

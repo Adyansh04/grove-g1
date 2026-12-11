@@ -76,9 +76,10 @@ G1VlaServer::G1VlaServer(const rclcpp::NodeOptions& options)
         "/objects",
         objectsQos(),
         [this](const vision_msgs::msg::Detection3DArray::ConstSharedPtr& msg) { onObjects(msg); });
+    // Best effort hears the broadcaster whichever reliability it offers.
     joint_states_sub_ = create_subscription<sensor_msgs::msg::JointState>(
         "/joint_states",
-        rclcpp::QoS(rclcpp::KeepLast(1)),
+        rclcpp::SensorDataQoS().keep_last(1),
         [this](const sensor_msgs::msg::JointState::ConstSharedPtr& msg) { onJointStates(msg); });
 
     engine_      = create_client<GetActionChunk>(engine_service_);

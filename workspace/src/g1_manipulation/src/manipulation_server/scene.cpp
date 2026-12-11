@@ -4,7 +4,6 @@
  */
 
 #include <geometric_shapes/shapes.h>
-#include <tf2/LinearMath/Quaternion.h>
 
 #include <Eigen/Geometry>
 #include <algorithm>
@@ -17,6 +16,7 @@
 #include <moveit_msgs/msg/collision_object.hpp>
 #include <shape_msgs/msg/solid_primitive.hpp>
 #include <string>
+#include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <vector>
 
