@@ -72,9 +72,14 @@ BT::PortsList NextViewpoint::providedPorts()
             1.0,
             "Seconds between asks while the world model is unavailable; at least 0.1."),
         BT::InputPort<std::string>(
-            "mode",
-            "coverage",
-            "'frontier' to close the map, 'coverage' to make the camera see it."),
+            "strategy",
+            "",
+            "The world model's strategy: 'frontier' to close the map, 'coverage' to make the "
+            "camera see it, 'two_pass' for both; empty for its default."),
+        BT::InputPort<std::string>(
+            "target",
+            "",
+            "What a searching strategy looks for, such as 'mug'; empty to explore."),
         BT::InputPort<std::string>(
             "service",
             std::string(kWorldModel) + "/next_viewpoint",
@@ -95,7 +100,8 @@ BT::NodeStatus NextViewpoint::call()
     // Floored so a zero or NaN does not spin on the service.
     const double retry_s = std::max(0.1, getInput<double>("retry_s").value_or(1.0));
     auto         request = std::make_shared<Service::Request>();
-    request->mode        = getInput<std::string>("mode").value_or("coverage");
+    request->strategy    = getInput<std::string>("strategy").value_or("");
+    request->target      = getInput<std::string>("target").value_or("");
     const std::string service =
         getInput<std::string>("service").value_or(std::string(kWorldModel) + "/next_viewpoint");
 

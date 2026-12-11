@@ -24,7 +24,7 @@
               <ForceSuccess name="frontier_loop_ends_when_done">
                 <KeepRunningUntilFailure name="frontier_viewpoints">
                   <Sequence name="one_frontier_viewpoint">
-                    <NextViewpoint name="next_frontier" mode="frontier" goal="{goal}"
+                    <NextViewpoint name="next_frontier" strategy="frontier" goal="{goal}"
                                    headings="{headings}" viewpoint_id="{viewpoint}"
                                    outcome="{outcome}"/>
                     <Fallback name="step_off_or_visit_frontier">
@@ -63,7 +63,7 @@
               <ForceSuccess name="coverage_loop_ends_when_done">
                 <KeepRunningUntilFailure name="coverage_viewpoints">
                   <Sequence name="one_coverage_viewpoint">
-                    <NextViewpoint name="next_coverage_viewpoint" mode="coverage" goal="{goal}"
+                    <NextViewpoint name="next_coverage_viewpoint" strategy="coverage" goal="{goal}"
                                    headings="{headings}" viewpoint_id="{viewpoint}"
                                    outcome="{outcome}"/>
                     <Fallback name="step_off_or_visit_viewpoint">

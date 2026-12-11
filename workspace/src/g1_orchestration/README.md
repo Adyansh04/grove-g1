@@ -65,7 +65,7 @@ has its own action-client base.
 | `LookFor` | the detector's `phrases`, then `/objects` | In: `objects` (`id` or `id=phrase`, comma-separated, waited on), `also` (asked for, not waited on), `detector`, `timeout_s`. Out: `first_id`, the first entry's id as the detector reports it (`O17` is `o17`). Answers RUNNING while it waits. |
 | `StopLooking` | the detector's `phrases` | `detector`, `timeout_s`. Empties the list, which idles the detector. |
 | `Grasp` | `/g1_vla_server/grasp` | `instruction`, `object_id`, `arm` |
-| `NextViewpoint` | `/canopy/next_viewpoint` | In: `mode` (`frontier` or `coverage`), `retry_s`, `timeout_s`. Out: `goal`, `headings`, `viewpoint_id`, `room_id`, `outcome`. `outcome` is `viewpoint`, `stuck`, `done` or `error`. Fails on `done` or `error`, which ends a viewpoint loop. On `stuck` it succeeds, and the tree steps clear before asking again. |
+| `NextViewpoint` | `/canopy/next_viewpoint` | In: `strategy` (one of canopy's, such as `frontier`, `coverage` or `two_pass`; empty for its default), `target` (what a searching strategy looks for), `retry_s`, `timeout_s`. Out: `goal`, `headings`, `viewpoint_id`, `room_id`, `outcome`. `outcome` is `viewpoint`, `stuck`, `done` or `error`. Fails on `done` or `error`, which ends a viewpoint loop. On `stuck` it succeeds, and the tree steps clear before asking again. |
 | `ReportViewpoint` | `/canopy/report_viewpoint` | `viewpoint_id`, `reached` |
 | `ResolveTarget` | `/canopy/get_approach_pose` | In: `target` (object id, room, or label), `room`, `standoff`. Out: `goal`, `yaw`, `target_id`. |
 | `CleanUpWorld` | `/canopy/clean_up` | `timeout_s`. Takes out what canopy can tell is not an object, marked so a person can restore it. |

@@ -98,6 +98,7 @@ def canopy(context):
                 "detector": "false" if mock else detector,
                 "detector_params": LaunchConfiguration("detector_params"),
                 "describe": LaunchConfiguration("describe"),
+                "strategy": LaunchConfiguration("strategy"),
                 # canopy's own view has no panel for the chest camera; this package opens one
                 # that does.
                 "rviz": "false",
@@ -185,6 +186,12 @@ def generate_launch_description():
                 "asks the semantic server's YOLOE-26 instead.",
             ),
             DeclareLaunchArgument("describe", default_value="false"),
+            DeclareLaunchArgument(
+                "strategy",
+                default_value="",
+                description="canopy's exploration strategy when a tree names none: room_by_room, "
+                "two_pass, frontier or coverage. Empty keeps canopy's default, room_by_room.",
+            ),
             DeclareLaunchArgument(
                 "segmenter",
                 default_value="false",
