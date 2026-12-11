@@ -75,6 +75,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       ros-${ROS_DISTRO}-ros2-control-cmake \
       ros-${ROS_DISTRO}-ros2-controllers \
       ros-${ROS_DISTRO}-ros2launch \
+      ros-${ROS_DISTRO}-ros2trace \
       ros-${ROS_DISTRO}-slam-toolbox \
       ros-${ROS_DISTRO}-teleop-twist-keyboard \
       ros-${ROS_DISTRO}-tinyxml2-vendor \

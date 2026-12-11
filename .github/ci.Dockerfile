@@ -75,6 +75,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-${ROS_DISTRO}-rmw-zenoh-cpp \
         ros-${ROS_DISTRO}-ros2-control \
         ros-${ROS_DISTRO}-ros2-controllers \
+        ros-${ROS_DISTRO}-ros2trace \
         ros-${ROS_DISTRO}-slam-toolbox \
         ros-${ROS_DISTRO}-vision-msgs \
         ros-${ROS_DISTRO}-xacro \
