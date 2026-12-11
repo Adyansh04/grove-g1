@@ -58,6 +58,7 @@ flowchart LR
 | `odometry` | `fast_lio` | What publishes `odom` to `base_footprint`: `fast_lio`, the LiDAR-inertial pipeline the robot runs, or `ground_truth`, the simulator's exact pose, for ruling the odometry out. |
 | `world` | `navigation` | The scene, staged only with sensors on (otherwise a bare floor). Values are in the next table. |
 | `props` | empty | The world's free bodies to keep, comma separated, such as `red_cube,red_cube_left`; the others are left out of the staged scene. Empty keeps them all. |
+| `move_bodies` | empty | Bodies to shift in the staged scene before it starts, `name:dx,dy` in metres joined by `;`, such as `coffee_table_1:2.5,2.45`: a room rearranged between two runs. Empty moves nothing. |
 | `contact_log` | empty | A file the simulator appends each hand contact (what it met, peak force) and each grasp (how centred) to, as JSON lines, for `g1_manipulation`'s `grasp_eval`. Contacts over 5 N with the table or the robot are printed either way. |
 | `hand_model` | `G1_HAND_MODEL`, else `inspire` | The hands: `inspire`, Inspire's RH56DFQ, which the robot wears, or `dex3`, Unitree's Dex3-1. The simulator suites run with `dex3`, which they were tuned on. Picks the description, the simulator's robot model and the hand controllers' joints. With `inspire` the scenes are staged with the Inspire model, their grasp welds hang from its palm, and the simulator answers each hand's RS485 line on the pseudo-terminal `g1_description`'s `inspire_params.yaml` names. |
 | `headless` | `true` | `false` shows the MuJoCo viewer. See the viewer note under Operating notes. |
@@ -278,6 +279,7 @@ Controller configuration lives in `g1_controllers/config/lowcmd_controllers.yaml
 | `test_emergency_freeze` | yes | With its divergence limit tightened, the safety controller latches and hands the legs to `locomotion_freeze_controller`, taking the policy down in the same switch. Every leg joint stays claimed, and the arms and waist keep their owners. |
 | `test_explore_apartment` | yes | canopy's acceptance run: explores the apartment on its committed map and scores rooms, camera coverage and objects against its ground truth. Tens of minutes. Needs the fetched assets. |
 | `test_explore_apartment_mapping` | yes | The same from no map, with slam_toolbox building it. |
+| `test_world_changes` | yes | Two runs of the apartment: canopy sees the coffee table and saves; the table, with what is on it, is moved 3.5 m (`move_bodies`); the second run resumes the world, sees the table at its new place, then its old place empty, and the table keeps its id with a `moved` event. About five minutes. |
 | `xmllint` | no | Every XML file is valid, the MJCF scenes too, which MuJoCo's parser does not enforce. |
 | `ruff_check_g1_bringup` | no | Lints the launch files, tests, scripts and tools. |
 

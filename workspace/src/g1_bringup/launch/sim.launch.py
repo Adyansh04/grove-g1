@@ -195,12 +195,43 @@ def _keep_props(scene, keep):
     return scene
 
 
-def _stage_file(source, target, hand_model, keep=()):
-    """Copies one scene into place, with the chosen hands, the fetched assets and the props."""
+def _move_bodies(scene, moves):
+    """The scene with each body @p moves names shifted by its (dx, dy) in metres."""
+    for name, (dx, dy) in moves.items():
+        pattern = rf'(<body name="{re.escape(name)}"[^>]*\bpos=")([^"]+)(")'
+
+        def shifted(match, dx=dx, dy=dy):
+            x, y, *rest = (float(value) for value in match.group(2).split())
+            return f"{match.group(1)}{' '.join(f'{v:g}' for v in (x + dx, y + dy, *rest))}{match.group(3)}"
+
+        scene = re.sub(pattern, shifted, scene, count=1)
+    return scene
+
+
+def _parse_moves(text):
+    """move_bodies:='name:dx,dy;...' as {name: (dx, dy)}, in metres."""
+    moves = {}
+    for entry in filter(None, (part.strip() for part in text.split(";"))):
+        name, _, offset = entry.partition(":")
+        try:
+            dx, dy = (float(value) for value in offset.split(","))
+        except ValueError as error:
+            raise RuntimeError(
+                f"move_bodies:= has {entry!r}; each entry is name:dx,dy in metres"
+            ) from error
+        moves[name.strip()] = (dx, dy)
+    return moves
+
+
+def _stage_file(source, target, hand_model, keep=(), moves=None):
+    """Copies one scene into place, with the chosen hands, the fetched assets, the props and the
+    moved bodies."""
     with open(source, encoding="utf-8") as handle:
         scene = handle.read()
     if keep:
         scene = _keep_props(scene, keep)
+    if moves:
+        scene = _move_bodies(scene, moves)
     for dex3, other in HAND_SUBSTITUTIONS[hand_model]:
         scene = scene.replace(dex3, other)
     if ASSETS_PLACEHOLDER in scene:
@@ -215,10 +246,19 @@ def _stage_file(source, target, hand_model, keep=()):
         handle.write(scene)
 
 
-def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=()):
+def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=(), moves=None):
     """Copies the scene and its bases into the model directory; returns the paths for cleanup."""
     mjcf_dir = os.path.join(BRINGUP_SHARE, "mjcf")
     overlay, bases = _scene_files(world, sensors, pin_pelvis)
+    if moves:
+        named = set()
+        for source in [overlay, *(source for source, _ in bases)]:
+            with open(os.path.join(mjcf_dir, source), encoding="utf-8") as handle:
+                named.update(re.findall(r'<body name="([^"]+)"[^>]*\bpos="', handle.read()))
+        if unknown := sorted(set(moves) - named):
+            raise RuntimeError(
+                f"move_bodies:= names {', '.join(unknown)}, which world:={world} has no body for"
+            )
     if keep:
         found = set()
         for source in [overlay, *(source for source, _ in bases)]:
@@ -232,12 +272,12 @@ def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=()):
             )
 
     staged = os.path.join(G1_MODEL_DIR, STAGED_SCENE_NAME)
-    _stage_file(os.path.join(mjcf_dir, overlay), staged, hand_model, keep)
+    _stage_file(os.path.join(mjcf_dir, overlay), staged, hand_model, keep, moves)
 
     staged_paths = [staged]
     for source, staged_name in bases:
         target = os.path.join(G1_MODEL_DIR, staged_name)
-        _stage_file(os.path.join(mjcf_dir, source), target, hand_model, keep)
+        _stage_file(os.path.join(mjcf_dir, source), target, hand_model, keep, moves)
         staged_paths.append(target)
     return staged_paths
 
@@ -387,6 +427,7 @@ def _launch_setup(context, *args, **kwargs):
         for name in LaunchConfiguration("props").perform(context).split(",")
         if name.strip()
     ]
+    moves = _parse_moves(LaunchConfiguration("move_bodies").perform(context))
     hand_model = LaunchConfiguration("hand_model").perform(context)
     odometry = LaunchConfiguration("odometry").perform(context)
     sim_start_delay_s = float(LaunchConfiguration("sim_start_delay_s").perform(context))
@@ -441,7 +482,7 @@ def _launch_setup(context, *args, **kwargs):
 
     actions.append(
         _cleanup_on_shutdown(
-            _stage_scene(world, sensors, pin_pelvis, hand_model, keep)
+            _stage_scene(world, sensors, pin_pelvis, hand_model, keep, moves)
             + ([os.path.join(G1_MODEL_DIR, STAGED_SENSOR_CONFIG)] if keep else []),
             port_links,
         )
@@ -471,6 +512,13 @@ def generate_launch_description():
                 "headless",
                 default_value="true",
                 description="Run unitree_mujoco against our own managed Xvfb (no GUI window).",
+            ),
+            DeclareLaunchArgument(
+                "move_bodies",
+                default_value="",
+                description="Bodies of the world to shift before it starts, as 'name:dx,dy' in "
+                "metres, ';' between them, such as 'coffee_table_1:2.4,0', to rearrange a room "
+                "between two runs. Empty moves nothing.",
             ),
             DeclareLaunchArgument(
                 "props",
