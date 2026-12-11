@@ -39,14 +39,22 @@ ros2 run g1_orchestration g1_bt_executor --ros-args \
 - `arms_at_sides:=true` hangs the arms beside the thighs. At zero the forearms point forward into
   both cameras' views, and a real detector maps the hands.
 
-With `mode:=mapping` there is no map to start from. `explore.xml` then runs in passes:
+With `mode:=mapping` there is no map to start from. `explore.xml` asks canopy for one viewpoint
+after another, in the order of canopy's default strategy, `room_by_room`:
 
 1. It walks to frontiers while slam_toolbox builds a map. With `mode:=localization`, which uses
    the committed map, this pass ends at once.
-2. It visits viewpoints until the camera has seen every room.
+2. It takes the rooms one at a time: a look around on entering, then viewpoints until the camera
+   has seen the room, then on to the room behind the nearest doorway. A room SLAM grows by more
+   than a fifth after it was done is taken again.
 3. It looks into the pockets of unknown left inside the building, such as the corner behind a
    wardrobe, from the few spots that see them, so the floor plan's walls close there too.
 4. It saves the world.
+
+`world_model.launch.py strategy:=two_pass` sees the whole building in one camera pass instead of
+room by room. To look for one thing rather than map everything, the `SearchFor` skill (NervROS
+sends it as a mission) uses canopy's `target_search`: it looks at each likely match up close, then
+searches the rooms the thing is likeliest in.
 
 Before each walk and each turn the tree runs `StepClear`. Nav2 will not move a robot with furniture
 inside its 0.45 m circle, and the gait's drift can leave it there, so `g1_base_approach` first steps
@@ -66,7 +74,9 @@ When the tree finishes, `world_dir` holds:
 - the map SLAM made, as a floor plan with each room closed and the furniture solid (`map.pgm`,
   `map.yaml`);
 - a picture of it with the rooms and objects drawn in (`semantic_map.png`);
-- `world.yaml`, with every room and object in plain text.
+- `world.yaml`, with every room and object in plain text;
+- `scene_graph.json`, the building as a scene graph for tools outside ROS: rooms with their
+  doorways and neighbours, and the objects in them with what each rests on.
 
 ## Checking the map by hand
 
