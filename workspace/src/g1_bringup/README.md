@@ -296,6 +296,7 @@ The explore tests take their options from the environment:
 - `G1_EXPLORE_TEST_DETECTOR=semantic` uses the real models. Start canopy's servers first.
 - `G1_EXPLORE_TEST_CAMERAS` (default `head,chest`) sets the cameras.
 - `G1_EXPLORE_TEST_STRATEGY` sets canopy's exploration strategy (default `room_by_room`; `two_pass` walks every frontier before any camera viewpoint).
+- `G1_EXPLORE_TEST_TARGET=mug` searches instead of exploring: the tree is g1_orchestration's `SearchFor` on canopy's `target_search`, and the objects are scored on the find alone.
 - `G1_EXPLORE_TEST_EXPORT=1` makes the saved world, and a `run.yaml` of how it was made and what it scored, replace the one in `G1_EXPLORE_TEST_EXPORT_DIR`. That is a package, then a path in its source directory, by default `canopy/doc/apartment`. The export needs a `--symlink-install` build.
 
 To re-run one suite, plainly or with options:
