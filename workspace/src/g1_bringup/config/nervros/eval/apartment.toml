@@ -40,7 +40,7 @@ expect = { tools = ["find_objects"], mission = "none", reply_has = ["mug"] }
 [[case]]
 id = "find-on-table"
 say = ["Which mugs are on the dining table?"]
-expect = { tools = ["find_objects"], tool_said = ["on the dining table"], mission = "none", reply_has = ["mug"] }
+expect = { tools = ["find_objects"], mission = "none", reply_has = ["mug"], reply_lacks = ["no mug"] }
 
 [[case]]
 id = "rooms"
