@@ -10,8 +10,8 @@ With G1_EXPLORE_TEST_MAPPING=1 there is no map to start from: slam_toolbox build
 walks to frontiers, and everything is scored on the map the robot made. G1_EXPLORE_TEST_CAMERAS
 picks the cameras rendered and read (default head,chest), each with a detector of its own.
 
-G1_EXPLORE_TEST_STRATEGY names canopy's exploration strategy (room_by_room, its default, or two_pass,
-which walks every frontier before any camera viewpoint).
+G1_EXPLORE_TEST_STRATEGY names canopy's exploration strategy (room_by_room, its default, or
+two_pass, which walks every frontier before any camera viewpoint).
 
 G1_EXPLORE_TEST_TARGET=mug searches instead of exploring: the tree is g1_orchestration's SearchFor
 macro, which succeeds once canopy's target_search finds a mug, and the objects are scored on that
