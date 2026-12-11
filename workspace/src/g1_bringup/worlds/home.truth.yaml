@@ -90,7 +90,7 @@ doorways:
   centre: [3.0, 3.8]
   width: 1.2
 - between: [corridor, bedroom]
-  centre: [4.8, 3.6]
+  centre: [4.8, 2.0]
   width: 1.2
 - between: [corridor, office]
   centre: [2.2, 0.4]
@@ -490,9 +490,9 @@ objects:
   label: armchair
   synonyms: [chair, lounge chair]
   room: bedroom
-  centre: [5.6, 1.25, 0.5325]
+  centre: [5.9, 0.95, 0.5325]
   size: [0.8484, 0.7658, 1.0651]
-  yaw: 135.0
+  yaw: 180.0
   'on': null
   observable_from_standing: true
   asset: ph_armchair_01
@@ -500,7 +500,7 @@ objects:
   label: basket
   synonyms: [wicker basket, hamper]
   room: bedroom
-  centre: [6.5, 2.45, 0.0587]
+  centre: [5.15, 4.15, 0.0587]
   size: [0.3832, 0.295, 0.1174]
   yaw: 0.0
   'on': null

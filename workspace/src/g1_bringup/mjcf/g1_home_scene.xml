@@ -280,14 +280,14 @@
     <geom class="apt_wall_face" pos="2.938 4.73 1.3" xyaxes="0 -1 0 0 0 1" size="0.33 1.3 0.25"/>
     <geom class="apt_wall_face" pos="3.062 4.73 1.3" xyaxes="0 1 0 0 0 1" size="0.33 1.3 0.25"/>
     <geom class="apt_wall_face" pos="3 4.398 1.3" xyaxes="1 0 0 0 0 1" size="0.06 1.3 0.25"/>
-    <geom name="wall_15" class="apt_wall" pos="4.8 2.07 1.3" size="0.06 0.93 1.3"/>
-    <geom class="apt_wall_face" pos="4.738 2.07 1.3" xyaxes="0 -1 0 0 0 1" size="0.93 1.3 0.25"/>
-    <geom class="apt_wall_face" pos="4.862 2.07 1.3" xyaxes="0 1 0 0 0 1" size="0.93 1.3 0.25"/>
-    <geom class="apt_wall_face" pos="4.8 3.002 1.3" xyaxes="-1 0 0 0 0 1" size="0.06 1.3 0.25"/>
-    <geom name="wall_16" class="apt_wall" pos="4.8 4.63 1.3" size="0.06 0.43 1.3"/>
-    <geom class="apt_wall_face" pos="4.738 4.63 1.3" xyaxes="0 -1 0 0 0 1" size="0.43 1.3 0.25"/>
-    <geom class="apt_wall_face" pos="4.862 4.63 1.3" xyaxes="0 1 0 0 0 1" size="0.43 1.3 0.25"/>
-    <geom class="apt_wall_face" pos="4.8 4.198 1.3" xyaxes="1 0 0 0 0 1" size="0.06 1.3 0.25"/>
+    <geom name="wall_15" class="apt_wall" pos="4.8 1.27 1.3" size="0.06 0.13 1.3"/>
+    <geom class="apt_wall_face" pos="4.738 1.27 1.3" xyaxes="0 -1 0 0 0 1" size="0.13 1.3 0.25"/>
+    <geom class="apt_wall_face" pos="4.862 1.27 1.3" xyaxes="0 1 0 0 0 1" size="0.13 1.3 0.25"/>
+    <geom class="apt_wall_face" pos="4.8 1.402 1.3" xyaxes="-1 0 0 0 0 1" size="0.06 1.3 0.25"/>
+    <geom name="wall_16" class="apt_wall" pos="4.8 3.83 1.3" size="0.06 1.23 1.3"/>
+    <geom class="apt_wall_face" pos="4.738 3.83 1.3" xyaxes="0 -1 0 0 0 1" size="1.23 1.3 0.25"/>
+    <geom class="apt_wall_face" pos="4.862 3.83 1.3" xyaxes="0 1 0 0 0 1" size="1.23 1.3 0.25"/>
+    <geom class="apt_wall_face" pos="4.8 2.598 1.3" xyaxes="1 0 0 0 0 1" size="0.06 1.3 0.25"/>
     <geom name="wall_17" class="apt_wall" pos="4.4 0.8 1.3" size="0.6257 0.06 1.3" quat="0.9239 0 0 0.3827"/>
     <geom class="apt_wall_face" pos="4.3562 0.8438 1.3" xyaxes="-0.7071 -0.7071 0 0 0 1" size="0.6257 1.3 0.25"/>
     <geom class="apt_wall_face" pos="4.4438 0.7562 1.3" xyaxes="0.7071 0.7071 0 0 0 1" size="0.6257 1.3 0.25"/>
@@ -317,9 +317,9 @@
     <geom name="wall_25" class="apt_wall" pos="3 3.8 2.35" size="0.06 0.6 0.25"/>
     <geom class="apt_wall_face" pos="2.938 3.8 2.35" xyaxes="0 -1 0 0 0 1" size="0.6 0.25 0.25"/>
     <geom class="apt_wall_face" pos="3.062 3.8 2.35" xyaxes="0 1 0 0 0 1" size="0.6 0.25 0.25"/>
-    <geom name="wall_26" class="apt_wall" pos="4.8 3.6 2.35" size="0.06 0.6 0.25"/>
-    <geom class="apt_wall_face" pos="4.738 3.6 2.35" xyaxes="0 -1 0 0 0 1" size="0.6 0.25 0.25"/>
-    <geom class="apt_wall_face" pos="4.862 3.6 2.35" xyaxes="0 1 0 0 0 1" size="0.6 0.25 0.25"/>
+    <geom name="wall_26" class="apt_wall" pos="4.8 2 2.35" size="0.06 0.6 0.25"/>
+    <geom class="apt_wall_face" pos="4.738 2 2.35" xyaxes="0 -1 0 0 0 1" size="0.6 0.25 0.25"/>
+    <geom class="apt_wall_face" pos="4.862 2 2.35" xyaxes="0 1 0 0 0 1" size="0.6 0.25 0.25"/>
     <geom name="wall_27" class="apt_wall" pos="2.2 0.4 2.35" size="0.6 0.06 0.25"/>
     <geom class="apt_wall_face" pos="2.2 0.338 2.35" xyaxes="1 0 0 0 0 1" size="0.6 0.25 0.25"/>
     <geom class="apt_wall_face" pos="2.2 0.462 2.35" xyaxes="-1 0 0 0 0 1" size="0.6 0.25 0.25"/>
@@ -499,11 +499,11 @@
       <geom class="apt_visual" mesh="ph_gothic_cabinet_01_0" material="ph_gothic_cabinet_01_0" pos="0 0 -1.1804"/>
       <geom class="apt_proxy" size="0.8596 0.5583 1.1804"/>
     </body>
-    <body name="armchair_2" pos="5.6 1.25 0.5325" quat="0.3827 0 0 0.9239">
+    <body name="armchair_2" pos="5.9 0.95 0.5325" quat="0 0 0 1">
       <geom class="apt_visual" mesh="ph_armchair_01_0" material="ph_armchair_01_0" pos="0 0 -0.5325"/>
       <geom class="apt_proxy" size="0.4242 0.3829 0.5325"/>
     </body>
-    <body name="basket_2" pos="6.5 2.45 0.0587">
+    <body name="basket_2" pos="5.15 4.15 0.0587">
       <geom class="apt_visual" mesh="ph_wicker_basket_01_0" material="ph_wicker_basket_01_0" pos="0 0 -0.0587"/>
       <geom class="apt_proxy" size="0.1916 0.1475 0.0587"/>
     </body>
