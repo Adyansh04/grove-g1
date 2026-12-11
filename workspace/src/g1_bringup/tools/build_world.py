@@ -22,7 +22,7 @@ import re
 import mujoco
 import numpy as np
 import yaml
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 BRINGUP = pathlib.Path(__file__).resolve().parents[1]
@@ -666,18 +666,50 @@ def camera_rig():
     }
 
 
-def observable(props, occupied, free, origin, centres, rig):
-    """Whether some camera on the standing robot sees part of each prop, within DEPTH_RANGE_M,
-    from somewhere the robot can stand. The robot turns, so only pitch and the 58 deg vertical
-    field bound a camera: at distance d it sees heights from h - d tan(pitch + 29 deg) to
-    h - d tan(pitch - 29 deg). The head's upper edge is below the horizon; the chest's is above."""
+def reachable(occupied, free, origin):
+    """The cells the standing robot can reach from the spawn point: free, ROBOT_RADIUS_M clear of
+    anything in the scan, and connected to where it spawns."""
     clearance = ndimage.distance_transform_edt(~occupied) * MAP_RESOLUTION_M
     standable, _ = ndimage.label(free & (clearance >= ROBOT_RADIUS_M))
-    cx, cy = centres
     spawn = standable[spawn_cell(origin)]
     if spawn == 0:
         raise ValueError("the robot cannot stand at the spawn point")
-    rows, cols = np.nonzero(standable == spawn)
+    return standable == spawn
+
+
+def reach_by_room(plan, cells, free, origin):
+    """The share of each room's free floor the standing robot can reach (`cells`), by room id. A
+    small share is a room it can only look into, such as an alcove, or one furniture shuts it out
+    of, such as a bed across the door."""
+    shares = {}
+    height, width = cells.shape
+    for room in plan["rooms"]:
+        polygon = room.get("polygon")
+        if polygon is None:
+            (x0, y0), (x1, y1) = room["rect"]
+            polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        mask = Image.new("1", (width, height), 0)
+        ImageDraw.Draw(mask).polygon(
+            [
+                ((x - origin[0]) / MAP_RESOLUTION_M, (y - origin[1]) / MAP_RESOLUTION_M)
+                for x, y in polygon
+            ],
+            fill=1,
+        )
+        inside = np.asarray(mask, bool)
+        floor = np.count_nonzero(free & inside)
+        shares[room["id"]] = np.count_nonzero(cells & inside) / floor if floor else 0.0
+    return shares
+
+
+def observable(props, cells, centres, rig):
+    """Whether some camera on the standing robot sees part of each prop, within DEPTH_RANGE_M,
+    from somewhere the robot can stand (`cells`, the reachable mask). The robot turns, so only
+    pitch and the 58 deg vertical field bound a camera: at distance d it sees heights from
+    h - d tan(pitch + 29 deg) to h - d tan(pitch - 29 deg). The head's upper edge is below the
+    horizon; the chest's is above."""
+    cx, cy = centres
+    rows, cols = np.nonzero(cells)
     stand = np.stack([cx[cols], cy[rows]], 1)
     half = math.radians(CAMERA_FOVY_DEG / 2.0)
     result = {}
@@ -789,14 +821,19 @@ def main():
     write_map(occupied, free, origin, name)
 
     rig = camera_rig()
-    seen = observable(props, occupied, free, origin, centres, rig)
+    cells = reachable(occupied, free, origin)
+    seen = observable(props, cells, centres, rig)
     (BRINGUP / "worlds" / f"{name}.truth.yaml").write_text(truth_yaml(plan, props, seen, rig))
     (BRINGUP / "config" / f"sim_sensors_{name}.yaml").write_text(sensor_yaml(props, name))
 
     print(
         f"{len(props)} props, {model.ngeom} geoms, {model.nmesh} meshes; map "
         f"{occupied.shape[1]}x{occupied.shape[0]}; unobservable: "
-        f"{[b for b, s in seen.items() if not s]}"
+        f"{[b for b, s in seen.items() if not s]}; floor the standing robot reaches: "
+        + ", ".join(
+            f"{room} {share:.0%}"
+            for room, share in reach_by_room(plan, cells, free, origin).items()
+        )
     )
 
 

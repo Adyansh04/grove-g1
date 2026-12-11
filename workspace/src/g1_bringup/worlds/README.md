@@ -51,7 +51,9 @@ After editing a plan or an asset, for the apartment (the default plan) and the o
 ```
 
 The output is deterministic, so an unchanged plan gives byte-identical files. Commit a world's five
-files together. The map is rasterised from the scene, so a stale map would be a map of another world.
+files together. The builder also prints, for each room, the share of its free floor the standing
+robot reaches from the spawn point, 0.45 m clear of anything in the scan: a room it can only look
+into, such as the home's study alcove, shows 0%, and a low share flags furniture in its way. The map is rasterised from the scene, so a stale map would be a map of another world.
 
 ## How the scene is built
 
