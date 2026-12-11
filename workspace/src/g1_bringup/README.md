@@ -117,6 +117,7 @@ The other launch files:
 | `world_dir` | empty | Where to save and resume the world. Empty for neither. |
 | `detector` | `false` | `detector:=true` starts canopy's detector per camera against the host semantic server. `detector:=mock` starts canopy_perception's mock per camera instead, with `config/mock_detector.yaml`, looking for every label in `worlds/<world>.truth.yaml` (`world`, default `apartment`). |
 | `describe` | `false` | `describe:=true` names objects and types rooms through canopy_perception's describer. |
+| `strategy` | empty | canopy's exploration strategy when a tree names none: `room_by_room` (canopy's default: the map closed at frontiers first, then one room after another), `two_pass`, `frontier` or `coverage`. |
 | `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It runs against canopy's semantic server started with SAM 3.1 (`./scripts/serve.sh canopy --detector sam3.1`), with `config/segmenter.yaml`. |
 | `camera_transport` | `raw` | `compressed` has canopy read each camera's JPEG color and lossless PNG depth and decode them on this machine under `/decoded`, for a link too slow for raw images, such as WiFi to the robot. |
 | `rviz` | `false` | `rviz:=true` opens `config/world_model.rviz`, canopy's view with the chest camera added. |
@@ -294,6 +295,7 @@ The explore tests take their options from the environment:
 
 - `G1_EXPLORE_TEST_DETECTOR=semantic` uses the real models. Start canopy's servers first.
 - `G1_EXPLORE_TEST_CAMERAS` (default `head,chest`) sets the cameras.
+- `G1_EXPLORE_TEST_STRATEGY` sets canopy's exploration strategy (default `room_by_room`; `two_pass` walks every frontier before any camera viewpoint).
 - `G1_EXPLORE_TEST_EXPORT=1` makes the saved world, and a `run.yaml` of how it was made and what it scored, replace the one in `G1_EXPLORE_TEST_EXPORT_DIR`. That is a package, then a path in its source directory, by default `canopy/doc/apartment`. The export needs a `--symlink-install` build.
 
 To re-run one suite, plainly or with options:
