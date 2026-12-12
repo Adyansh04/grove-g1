@@ -80,6 +80,14 @@ if(BUILD_TESTING)
     # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_EXPLORE_TEST_MAPPING=1;G1_HAND_MODEL=dex3")
 
+  # A table moved between two runs keeps the id the first run saved; two runs of about ten
+  # minutes each.
+  add_launch_test(test/test_world_changes.launch.py TARGET test_world_changes TIMEOUT 2400)
+  set_tests_properties(test_world_changes PROPERTIES
+    LABELS simulator RESOURCE_LOCK mujoco_sim COST 1200
+    # The Dex3: these suites' thresholds were set with it.
+    ENVIRONMENT "G1_HAND_MODEL=dex3")
+
   # DDS drain gap between simulator suites.
   add_test(NAME sim_settle_gap COMMAND ${CMAKE_COMMAND} -E sleep 5)
   set_tests_properties(sim_settle_gap PROPERTIES

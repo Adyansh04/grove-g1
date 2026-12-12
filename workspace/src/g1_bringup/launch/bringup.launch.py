@@ -124,6 +124,7 @@ def _sim_args(context, navigating, want_manipulation, want_perception, want_move
         ),
         "world": LaunchConfiguration("world"),
         "props": LaunchConfiguration("props"),
+        "move_bodies": LaunchConfiguration("move_bodies"),
         "hand_model": LaunchConfiguration("hand_model"),
         "contact_log": LaunchConfiguration("contact_log"),
         "cameras": LaunchConfiguration("cameras"),
@@ -516,6 +517,12 @@ def generate_launch_description():
                 default_value="",
                 description="Comma-separated free bodies of the world to keep (sim.launch.py's "
                 "props), for testing one object at a time. Empty keeps them all.",
+            ),
+            DeclareLaunchArgument(
+                "move_bodies",
+                default_value="",
+                description="Bodies to shift before the simulator starts, 'name:dx,dy' in metres "
+                "joined by ';' (sim.launch.py's move_bodies). Empty moves nothing.",
             ),
             DeclareLaunchArgument(
                 "world",
