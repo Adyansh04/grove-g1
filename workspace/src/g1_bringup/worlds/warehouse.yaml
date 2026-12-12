@@ -1,0 +1,212 @@
+# The warehouse: a light-industrial hall for testing the semantic map and exploration at a scale
+# and in a kind of space the apartment lacks. tools/build_world.py --plan worlds/warehouse.yaml
+# turns this into mjcf/g1_warehouse_scene.xml, warehouse.truth.yaml,
+# config/sim_sensors_warehouse.yaml and g1_navigation's maps/warehouse.
+#
+# A 24 by 19 m hall, 5 m high, with a loading dock set into its south wall: shelving and pallet
+# racks in rows with 2.2 to 4 m aisles, pallets of boxes, a forklift and a pallet jack, columns on
+# a 6 m grid, and a walled office and break room in the north-east corner. Many things look alike
+# (pallets, boxes, rack bays), the hall is one room with zones but no walls between them, and the
+# racks' upper bays are above the cameras.
+#
+# Metres and degrees, as in apartment.yaml: x is east, y is north, and the robot spawns standing at
+# the origin, in the open floor south of the racks. `pillars` are columns of the building, drawn
+# like walls and not objects in the ground truth.
+
+name: warehouse
+wall: {thickness: 0.2, height: 5.0, lintel: 2.3}
+outline: [[-4.0, -6.0], [6.0, -6.0], [6.0, -7.5], [14.0, -7.5], [14.0, -6.0], [20.0, -6.0],
+          [20.0, 13.0], [-4.0, 13.0]]
+
+rooms:
+  - {id: hall, name: warehouse hall with loading dock, type: storage,
+     polygon: [[-4.0, -6.0], [6.0, -6.0], [6.0, -7.5], [14.0, -7.5], [14.0, -6.0], [20.0, -6.0],
+               [20.0, 7.0], [13.0, 7.0], [13.0, 13.0], [-4.0, 13.0]]}
+  - {id: break_room, name: break room, type: kitchen, rect: [[13.0, 7.0], [20.0, 10.0]]}
+  - {id: office, name: office, type: office, rect: [[13.0, 10.0], [20.0, 13.0]]}
+
+walls:
+  - [[13.0, 7.0], [13.0, 13.0]]
+  - [[13.0, 7.0], [20.0, 7.0]]
+  - [[13.0, 10.0], [20.0, 10.0]]
+
+doorways:
+  - {between: [hall, office], centre: [13.0, 11.5], width: 1.2}
+  - {between: [hall, break_room], centre: [16.5, 7.0], width: 1.4}
+
+pillars:
+  - {centre: [2.0, -1.5], size: [0.4, 0.4]}
+  - {centre: [8.0, -1.5], size: [0.4, 0.4]}
+  - {centre: [14.0, -1.5], size: [0.4, 0.4]}
+  - {centre: [8.0, 4.5], size: [0.4, 0.4]}
+  - {centre: [14.0, 4.5], size: [0.4, 0.4]}
+  - {centre: [8.0, 10.5], size: [0.4, 0.4]}
+
+# Visual only, 2 mm above the floor; physics and the LiDAR see the plain floor.
+floor: tex_hangar_concrete_floor
+floor_patches:
+  - {texture: tex_floor_tiles, rect: [[13.1, 7.1], [19.9, 9.9]]}
+  - {texture: tex_laminate_floor, rect: [[13.1, 10.1], [19.9, 12.9]]}
+walls_texture: tex_precast_concrete_wall
+
+# Seven lights and the headlight, the renderer's limit; two cast shadows.
+lights:
+  - {name: sun, directional: true, dir: [-0.35, 0.25, -0.9], diffuse: 0.4, shadow: true}
+  - {name: hall_south_west, pos: [0.0, -2.0, 4.6], diffuse: 0.4}
+  - {name: hall_north_west, pos: [0.5, 9.5, 4.6], diffuse: 0.4}
+  - {name: hall_centre, pos: [9.0, 3.0, 4.6], diffuse: 0.4, shadow: true}
+  - {name: hall_south_east, pos: [16.5, -2.0, 4.6], diffuse: 0.4}
+  - {name: break_room, pos: [16.5, 8.5, 4.6], diffuse: 0.35}
+  - {name: office, pos: [16.5, 11.5, 4.6], diffuse: 0.35}
+
+# Label synonyms for scoring open-vocabulary answers, by class.
+synonyms:
+  pallet: [wooden pallet, skid]
+  pallet_rack: [rack, racking, shelving, storage rack]
+  shelf: [shelving unit, rack, shelves]
+  forklift: [fork lift, lift truck]
+  pallet_jack: [pallet truck, hand truck]
+  fire_extinguisher: [extinguisher]
+  cart: [trolley, storage cart, rolling cart]
+  roller_door: [garage door, roller shutter, door, loading door]
+  cardboard_box: [box, carton, package]
+  crate: [box, storage crate]
+  fridge: [refrigerator]
+  counter: [kitchen counter, countertop, worktop, cabinet]
+  microwave: [microwave oven]
+  kettle: [electric kettle]
+  table: [work table, desk, dining table]
+  chair: [seat, plastic chair]
+  desk: [office desk, writing desk, table]
+  laptop: [notebook computer, computer]
+  mug: [cup, coffee mug]
+  dustbin: [trash can, waste bin, wastebasket, garbage can, bin]
+
+props:
+  hall:
+    # Shelving row south of the racks, its shelves at 0.66, 1.09, 1.75 and 2.30 m.
+    - {body: shelf_1, asset: ph_steel_frame_shelves_03, pose: [-1.8, 2.6, 180]}
+    - {body: shelf_2, asset: ph_steel_frame_shelves_03, pose: [0.6, 2.6, 180]}
+    - {body: shelf_3, asset: ph_steel_frame_shelves_03, pose: [3.0, 2.6, 180]}
+    - {body: cardboard_box_1, asset: ph_cardboard_box_01, pose: [-2.3, 2.6, 0], support: shelf_1,
+       z: 0.66}
+    - {body: crate_1, asset: ph_plastic_crate_01, pose: [-1.3, 2.6, 0], support: shelf_1, z: 0.66}
+    - {body: cardboard_box_2, asset: ph_cardboard_box_01, pose: [0.3, 2.6, 90], support: shelf_2,
+       z: 0.66}
+    - {body: cardboard_box_3, asset: ph_cardboard_box_01, pose: [0.95, 2.6, 0], support: shelf_2,
+       z: 1.09}
+    - {body: crate_2, asset: ph_plastic_crate_02, pose: [3.0, 2.6, 0], support: shelf_3, z: 0.66}
+    # Back-to-back pallet racks, one beam level at 3.0 m, pallets on the floor under the beams.
+    - {body: pallet_rack_1, asset: fuel_pallet_rack, pose: [-1.6, 5.96, 0]}
+    - {body: pallet_rack_2, asset: fuel_pallet_rack, pose: [1.04, 5.96, 0]}
+    - {body: pallet_rack_3, asset: fuel_pallet_rack, pose: [3.68, 5.96, 0]}
+    - {body: pallet_rack_4, asset: fuel_pallet_rack, pose: [-1.6, 7.48, 0]}
+    - {body: pallet_rack_5, asset: fuel_pallet_rack, pose: [1.04, 7.48, 0]}
+    - {body: pallet_rack_6, asset: fuel_pallet_rack, pose: [3.68, 7.48, 0]}
+    - {body: pallet_1, asset: fuel_pallet, pose: [-1.6, 5.9, 0]}
+    - {body: cardboard_box_4, asset: ph_cardboard_box_01, pose: [-1.87, 5.7, 90], support: pallet_1}
+    - {body: cardboard_box_5, asset: ph_cardboard_box_01, pose: [-1.33, 5.7, 90], support: pallet_1}
+    - {body: cardboard_box_6, asset: ph_cardboard_box_01, pose: [-1.87, 6.1, 90], support: pallet_1}
+    - {body: pallet_2, asset: fuel_pallet, pose: [3.68, 5.9, 0]}
+    - {body: crate_3, asset: ph_wooden_crate_01, pose: [3.68, 5.9, 0], support: pallet_2}
+    - {body: pallet_3, asset: fuel_pallet, pose: [1.04, 7.55, 0]}
+    - {body: cardboard_box_7, asset: ph_cardboard_box_01, pose: [0.77, 7.35, 90], support: pallet_3}
+    - {body: cardboard_box_8, asset: ph_cardboard_box_01, pose: [1.31, 7.75, 90], support: pallet_3}
+    # Shelving against the north wall, across a 4 m aisle from the racks.
+    - {body: shelf_4, asset: ph_steel_frame_shelves_03, pose: [-1.8, 12.52, 0]}
+    - {body: shelf_5, asset: ph_steel_frame_shelves_03, pose: [0.6, 12.52, 0]}
+    - {body: shelf_6, asset: ph_steel_frame_shelves_03, pose: [3.0, 12.52, 0]}
+    - {body: cardboard_box_9, asset: ph_cardboard_box_01, pose: [-1.5, 12.52, 0], support: shelf_4,
+       z: 0.66}
+    - {body: crate_4, asset: ph_plastic_crate_02, pose: [0.4, 12.52, 0], support: shelf_5, z: 0.66}
+    - {body: cardboard_box_10, asset: ph_cardboard_box_01, pose: [3.3, 12.52, 0], support: shelf_6,
+       z: 1.09}
+    # The unobservable target: on the top shelf, above both cameras' views.
+    - {body: cardboard_box_11, asset: ph_cardboard_box_01, pose: [2.6, 12.52, 0],
+       support: shelf_6, z: 2.3}
+    # Staging floor between the racks and the office: pallets waiting to go out.
+    - {body: pallet_4, asset: fuel_pallet, pose: [10.5, 2.5, 0]}
+    - {body: cardboard_box_12, asset: ph_cardboard_box_01, pose: [10.23, 2.3, 90], support: pallet_4}
+    - {body: cardboard_box_13, asset: ph_cardboard_box_01, pose: [10.77, 2.3, 90], support: pallet_4}
+    - {body: cardboard_box_14, asset: ph_cardboard_box_01, pose: [10.23, 2.7, 90], support: pallet_4}
+    - {body: cardboard_box_15, asset: ph_cardboard_box_01, pose: [10.77, 2.7, 90], support: pallet_4}
+    - {body: pallet_5, asset: fuel_pallet, pose: [10.5, 7.0, 90]}
+    - {body: crate_5, asset: ph_wooden_crate_02, pose: [10.5, 7.0, 90], support: pallet_5}
+    - {body: cart_1, asset: ph_industrial_storage_cart, pose: [10.5, 11.5, 0]}
+    # East wall: shelving and two small storage racks, with pallets in front of them.
+    - {body: shelf_7, asset: ph_steel_frame_shelves_03, pose: [19.52, -4.4, -90]}
+    - {body: shelf_8, asset: ph_steel_frame_shelves_03, pose: [19.52, -1.6, -90]}
+    - {body: shelf_9, asset: ph_steel_frame_shelves_03, pose: [19.52, 1.2, -90]}
+    - {body: cardboard_box_16, asset: ph_cardboard_box_01, pose: [19.52, -4.9, 0],
+       support: shelf_7, z: 0.66}
+    - {body: crate_6, asset: ph_plastic_crate_01, pose: [19.52, -1.3, 90], support: shelf_8,
+       z: 1.09}
+    - {body: cardboard_box_17, asset: ph_cardboard_box_01, pose: [19.52, 1.5, 0], support: shelf_9,
+       z: 0.66}
+    - {body: shelf_10, asset: fuel_storage_rack, pose: [19.52, 3.7, -90]}
+    - {body: shelf_11, asset: fuel_storage_rack, pose: [19.52, 5.2, -90]}
+    - {body: crate_7, asset: ph_plastic_crate_02, pose: [19.52, 3.7, 90], support: shelf_10,
+       z: 0.74}
+    - {body: pallet_6, asset: fuel_pallet, pose: [16.6, -3.4, 0]}
+    - {body: cardboard_box_18, asset: ph_cardboard_box_01, pose: [16.33, -3.6, 90],
+       support: pallet_6}
+    - {body: cardboard_box_19, asset: ph_cardboard_box_01, pose: [16.87, -3.6, 90],
+       support: pallet_6}
+    - {body: pallet_7, asset: fuel_pallet, pose: [16.6, 0.4, 0]}
+    - {body: pallet_8, asset: fuel_pallet, pose: [16.6, 0.4, 0], support: pallet_7, z: 0.145}
+    # The loading dock: two roller doors in the bay's south wall, closed by a panel in each
+    # frame, and the vehicles parked in front of them.
+    - body: roller_door_1
+      pose: [8.0, -7.25, 180]
+      meshes:
+        - {asset: ph_rollershutter_door, pos: [0.0, 0.0, 0.0]}
+      boxes:
+        - {size: [2.5, 0.06, 2.25], pos: [0.0, 0.0, 1.125], rgba: [0.55, 0.57, 0.6, 1]}
+    - body: roller_door_2
+      pose: [12.0, -7.25, 180]
+      meshes:
+        - {asset: ph_rollershutter_door, pos: [0.0, 0.0, 0.0]}
+      boxes:
+        - {size: [2.5, 0.06, 2.25], pos: [0.0, 0.0, 1.125], rgba: [0.55, 0.57, 0.6, 1]}
+    - {body: forklift_1, asset: fuel_forklift, pose: [10.0, -3.4, 0]}
+    - {body: pallet_jack_1, asset: fuel_pallet_jack, pose: [4.5, -4.5, 0]}
+    - {body: pallet_9, asset: fuel_pallet, pose: [7.0, -4.9, 0]}
+    - {body: cardboard_box_20, asset: ph_cardboard_box_01, pose: [6.73, -5.1, 90],
+       support: pallet_9}
+    - {body: cardboard_box_21, asset: ph_cardboard_box_01, pose: [7.27, -4.7, 90],
+       support: pallet_9}
+    - {body: pallet_10, asset: fuel_pallet, pose: [13.0, -4.9, 0]}
+    - {body: crate_8, asset: ph_wooden_crate_02, pose: [13.0, -4.9, 0], support: pallet_10}
+    - {body: fire_extinguisher_1, asset: ph_fire_extinguisher_01, pose: [-3.65, -2.0, 90]}
+    - {body: fire_extinguisher_2, asset: ph_fire_extinguisher_01, pose: [12.6, 7.4, 0]}
+    - {body: dustbin_1, asset: gso_wastebasket, pose: [-3.6, -5.6, 0]}
+  break_room:
+    - {body: table_1, asset: ph_wooden_table_01, pose: [16.8, 8.6, 0]}
+    - {body: chair_1, asset: ph_plastic_monobloc_chair_01, pose: [16.2, 9.4, 0]}
+    - {body: chair_2, asset: ph_plastic_monobloc_chair_01, pose: [17.4, 9.4, 0]}
+    - {body: chair_3, asset: ph_plastic_monobloc_chair_01, pose: [15.0, 8.6, 90]}
+    - {body: chair_4, asset: ph_plastic_monobloc_chair_01, pose: [18.6, 8.6, -90]}
+    - {body: mug_1, asset: gso_mug_ace, pose: [16.4, 8.5, 30], support: table_1}
+    - {body: fridge_1, asset: nv_refrigerator_040, pose: [13.6, 9.42, 0]}
+    - body: counter_1
+      pose: [19.56, 8.5, -90]
+      boxes:
+        - {size: [2.0, 0.6, 0.86], pos: [0.0, 0.02, 0.43], rgba: [0.9, 0.9, 0.88, 1]}
+        - {size: [2.0, 0.64, 0.04], pos: [0.0, 0.0, 0.88], texture: tex_marble}
+      meshes:
+        - {asset: nv_cabinet_door_002, pos: [-0.5, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.0, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.5, -0.294, 0.1]}
+    - {body: microwave_1, asset: nv_microwave_043, pose: [19.6, 9.0, -90], support: counter_1}
+    - {body: kettle_1, asset: nv_kettle_005, pose: [19.5, 7.95, -70], support: counter_1}
+    - {body: dustbin_2, asset: gso_wastebasket, pose: [13.4, 7.4, 0]}
+  office:
+    - {body: desk_1, asset: ph_metal_office_desk, pose: [17.0, 12.42, 0]}
+    - {body: chair_5, asset: ph_school_chair_01, pose: [17.0, 11.5, 180]}
+    - {body: laptop_1, asset: gso_laptop, pose: [17.2, 12.37, 0], support: desk_1}
+    - {body: mug_2, asset: gso_mug_cole, pose: [16.3, 12.45, 0], support: desk_1}
+    - {body: shelf_12, asset: fuel_storage_rack, pose: [19.52, 11.5, -90]}
+    - {body: cardboard_box_22, asset: ph_cardboard_box_01, pose: [19.52, 11.5, 0],
+       support: shelf_12, z: 0.41}
+    - {body: fire_extinguisher_3, asset: ph_fire_extinguisher_01, pose: [13.4, 12.55, 90]}
+    - {body: dustbin_3, asset: gso_wastebasket, pose: [14.6, 12.7, 0]}

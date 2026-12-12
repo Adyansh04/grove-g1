@@ -1,0 +1,13 @@
+# canopy's values for a patrol of a saved world after furniture may have moved, over
+# world_model.yaml (scripts/demos/world-model.sh patrol passes it as canopy_params:=).
+/**:
+  ros__parameters:
+    coverage:
+      # A room whose floor was seen longer ago than this counts as unseen, s, so the reverify
+      # strategy looks around every room of the resumed world rather than none.
+      max_age_s: 60.0
+    strategy:
+      reverify:
+        # Objects not detected for this long are looked at again, s: an old place seen empty is
+        # what lets the piece found elsewhere keep its id.
+        verify_unseen_s: 60.0

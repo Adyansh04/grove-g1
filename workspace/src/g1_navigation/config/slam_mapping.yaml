@@ -42,6 +42,9 @@ slam_toolbox:
     use_scan_barycenter: true
     minimum_travel_distance: 0.5
     minimum_travel_heading: 0.5
+    # A turn on the spot adds a scan too, not only a walk: a look-around maps what it faces, and a
+    # first scan cut short while the simulator starts is replaced at the robot's first turn.
+    check_min_dist_and_heading_precisely: true
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
     link_match_minimum_response_fine: 0.1

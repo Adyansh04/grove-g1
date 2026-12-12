@@ -12,6 +12,11 @@ worlds/<world>.truth.yaml. segmenter:=true adds canopy's segmenter, a service th
 camera's newest frame by a text prompt against the same server. camera_transport:=compressed
 has canopy read each camera's JPEG color and lossless PNG depth instead of the raw images and
 decode them here, for a link too slow for raw images, such as WiFi to the robot.
+
+lidar_mock_labels:=dining table,bed,chair adds a LiDAR-like ground-truth stand-in for those
+classes, as canopy's lidar_objects source: it reports a labelled box only while enough of the
+MID-360's returns lie in it (config/lidar_mock.yaml), so the cameras' detector still has to find
+everything else. canopy_params loads a YAML over the G1's canopy values, for one run's settings.
 """
 
 import os
@@ -59,10 +64,35 @@ def mock_detectors(cameras, world):
                 ),
                 ("depth/image_raw", f"{namespace_of(camera)}/aligned_depth_to_color/image_raw"),
                 ("camera_info", f"{namespace_of(camera)}/color/camera_info"),
+                ("color/image_raw", f"{namespace_of(camera)}/color/image_raw"),
             ],
         )
         for camera in cameras
     ]
+
+
+def lidar_mock(labels):
+    """canopy_perception's 3D stand-in for @p labels, on the MID-360's returns."""
+    return Node(
+        package="canopy_perception",
+        executable="mock_observation_source",
+        name="lidar_objects",
+        output="log",
+        parameters=[
+            os.path.join(
+                get_package_share_directory("canopy_perception"),
+                "config",
+                "mock_observation_source.yaml",
+            ),
+            os.path.join(SHARE, "config", "lidar_mock.yaml"),
+            {"labels": labels},
+        ],
+        remappings=[
+            ("truth", "/g1_sensor_relay/object_poses"),
+            ("cloud", "/livox/lidar"),
+            ("observations_3d", "/lidar_objects/observations_3d"),
+        ],
+    )
 
 
 def canopy(context):
@@ -79,6 +109,11 @@ def canopy(context):
     transport = LaunchConfiguration("camera_transport").perform(context)
     # canopy decodes compressed images under /decoded<namespace>; this file's nodes read them there.
     images = "/decoded" if transport == "compressed" else ""
+    lidar_labels = [
+        label.strip()
+        for label in LaunchConfiguration("lidar_mock_labels").perform(context).split(",")
+        if label.strip()
+    ]
     actions = [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -99,6 +134,10 @@ def canopy(context):
                 "detector_params": LaunchConfiguration("detector_params"),
                 "describe": LaunchConfiguration("describe"),
                 "strategy": LaunchConfiguration("strategy"),
+                "overrides_file": LaunchConfiguration("canopy_params"),
+                "observation_sources": "lidar_objects=/lidar_objects/observations_3d"
+                if lidar_labels
+                else "",
                 # canopy's own view has no panel for the chest camera; this package opens one
                 # that does.
                 "rviz": "false",
@@ -108,6 +147,8 @@ def canopy(context):
     ]
     if mock:
         actions += mock_detectors(cameras, LaunchConfiguration("world").perform(context))
+    if lidar_labels:
+        actions.append(lidar_mock(lidar_labels))
     segmenter = LaunchConfiguration("segmenter").perform(context).lower() in ("true", "1")
     # One SAM 3.1 node serves the detectors and the segmenter; sam3:=false leaves it to another
     # launch, such as bringup's perception with detector:=vision.
@@ -191,6 +232,19 @@ def generate_launch_description():
                 default_value="",
                 description="canopy's exploration strategy when a tree names none: room_by_room, "
                 "two_pass, frontier or coverage. Empty keeps canopy's default, room_by_room.",
+            ),
+            DeclareLaunchArgument(
+                "lidar_mock_labels",
+                default_value="",
+                description="Classes a LiDAR-like ground-truth stand-in reports to canopy, "
+                "comma-separated, each only while the MID-360's returns hit it. Empty runs none. "
+                "Simulation only.",
+            ),
+            DeclareLaunchArgument(
+                "canopy_params",
+                default_value="",
+                description="A YAML over the G1's canopy values, for one run's settings; empty "
+                "loads none.",
             ),
             DeclareLaunchArgument(
                 "segmenter",

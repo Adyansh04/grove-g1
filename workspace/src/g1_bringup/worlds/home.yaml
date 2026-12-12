@@ -1,0 +1,196 @@
+# The home: an irregular flat for testing the semantic map and exploration on shapes the apartment
+# lacks. tools/build_world.py --plan worlds/home.yaml turns this into mjcf/g1_home_scene.xml, the
+# ground-truth sidecar home.truth.yaml, config/sim_sensors_home.yaml and g1_navigation's maps/home.
+#
+# An L-shaped living room with its kitchen in the arm, a 45 degree bay wall, a corridor that bends
+# round a chamfered corner, a study alcove behind a 2 m opening, a bathroom the robot looks into
+# from its door, an L-shaped office and an entrance hall. About 130 m2 inside.
+#
+# Metres and degrees, as in apartment.yaml: x is east, y is north, and the robot spawns standing at
+# the origin, in the living room. Walls are given by their centrelines, at any angle; `outline` is
+# the building's polygon and adds its edges as outer walls. A room is a `rect` or a `polygon`.
+
+name: home
+wall: {thickness: 0.12, height: 2.6, lintel: 2.1}
+outline: [[-6.0, -2.5], [-3.5, -5.0], [3.0, -5.0], [3.0, -3.5], [8.0, -3.5], [8.0, 5.0], [-6.0, 5.0]]
+
+rooms:
+  - {id: living, name: living room with open kitchen, type: living_room,
+     polygon: [[-6.0, -2.5], [-3.5, -5.0], [1.0, -5.0], [1.0, 2.2], [-2.0, 2.2], [-2.0, 5.0],
+               [-6.0, 5.0]]}
+  - {id: hall, name: entrance hall, type: hallway, rect: [[-2.0, 2.2], [1.0, 5.0]]}
+  - {id: bathroom, name: bathroom, type: bathroom, rect: [[1.0, 2.2], [3.0, 5.0]]}
+  - {id: corridor, name: corridor, type: hallway,
+     polygon: [[1.0, 0.4], [4.0, 0.4], [4.8, 1.2], [4.8, 5.0], [3.0, 5.0], [3.0, 2.2], [1.0, 2.2]]}
+  - {id: bedroom, name: bedroom, type: bedroom,
+     polygon: [[4.0, 0.4], [8.0, 0.4], [8.0, 5.0], [4.8, 5.0], [4.8, 1.2]]}
+  - {id: study, name: study alcove, type: office, rect: [[1.0, -5.0], [3.0, -1.6]]}
+  - {id: office, name: home office and storage, type: office,
+     polygon: [[1.0, -1.6], [3.0, -1.6], [3.0, -3.5], [8.0, -3.5], [8.0, 0.4], [1.0, 0.4]]}
+
+# Interior walls; the outline adds the outer ones. The corridor is 1.8 m between centrelines, 1.68 m
+# clear, and its outer corner is cut by the 45 degree wall from (4.0, 0.4) to (4.8, 1.2).
+walls:
+  - [[1.0, -5.0], [1.0, 5.0]]
+  - [[-2.0, 2.2], [3.0, 2.2]]
+  - [[-2.0, 2.2], [-2.0, 5.0]]
+  - [[3.0, 2.2], [3.0, 5.0]]
+  - [[4.8, 1.2], [4.8, 5.0]]
+  - [[4.0, 0.4], [4.8, 1.2]]
+  - [[1.0, 0.4], [8.0, 0.4]]
+  - [[1.0, -1.6], [3.0, -1.6]]
+  - [[3.0, -3.5], [3.0, -1.6]]
+
+# At least 1.2 m: the robot is 0.9 m across and Nav2 would not plan through 1.0 m. The study's 2 m
+# opening has no door leaf, like the others, so only its width sets it apart from a door.
+# The bedroom's door is south of the bed: behind the bed, 0.9 m from the wall, it would let in
+# nothing as wide as the robot.
+doorways:
+  - {between: [living, study], centre: [1.0, -3.3], width: 2.0}
+  - {between: [living, corridor], centre: [1.0, 1.3], width: 1.4}
+  - {between: [living, hall], centre: [-0.5, 2.2], width: 1.6}
+  - {between: [corridor, bathroom], centre: [3.0, 3.8], width: 1.2}
+  - {between: [corridor, bedroom], centre: [4.8, 2.0], width: 1.2}
+  - {between: [corridor, office], centre: [2.2, 0.4], width: 1.2}
+
+# Visual only, 2 mm above the floor; physics and the LiDAR see the plain floor. Tiles in the
+# kitchen's arm of the L give its two halves a different look; the bedroom's wood stops short of
+# the triangle behind the corridor's cut corner.
+floor: tex_laminate_floor
+floor_patches:
+  - {texture: tex_floor_tiles, rect: [[-5.94, 2.26], [-2.06, 4.94]]}
+  - {texture: tex_interior_tiles, rect: [[-1.94, 2.26], [0.94, 4.94]]}
+  - {texture: tex_interior_tiles, rect: [[1.06, 2.26], [2.94, 4.94]]}
+  - {texture: tex_wood_floor_worn, rect: [[4.86, 0.46], [7.94, 4.94]]}
+walls_texture: tex_painted_plaster_wall
+
+# Seven lights and the headlight, the renderer's limit; two cast shadows. Lights without shadows
+# pass through walls, so the one on the hall's wall with the bathroom lights both.
+lights:
+  - {name: sun, directional: true, dir: [-0.35, 0.25, -0.9], diffuse: 0.4, shadow: true}
+  - {name: lounge, pos: [-2.0, -2.0, 2.5], diffuse: 0.35}
+  - {name: kitchen, pos: [-4.0, 3.6, 2.5], diffuse: 0.35, shadow: true}
+  - {name: hall, pos: [1.0, 3.6, 2.5], diffuse: 0.35}
+  - {name: corridor, pos: [3.9, 2.0, 2.5], diffuse: 0.3}
+  - {name: bedroom, pos: [6.4, 2.6, 2.5], diffuse: 0.35}
+  - {name: office, pos: [5.0, -1.6, 2.5], diffuse: 0.35}
+
+# Label synonyms for scoring open-vocabulary answers, by class.
+synonyms:
+  sofa: [couch, settee]
+  armchair: [chair, lounge chair]
+  coffee_table: [table, low table]
+  side_table: [end table, table]
+  cabinet: [tv stand, sideboard, media console, drawer cabinet, chest of drawers, dresser]
+  television: [tv, tv set]
+  bookshelf: [bookcase, shelf, shelves]
+  potted_plant: [plant, houseplant, flower pot]
+  fridge: [refrigerator]
+  counter: [kitchen counter, countertop, worktop]
+  stove: [cooker, range, oven]
+  microwave: [microwave oven]
+  kettle: [electric kettle]
+  sink: [washbasin, basin, kitchen sink]
+  toilet: [wc, lavatory]
+  dining_table: [table, kitchen table, round table]
+  chair: [seat, dining chair]
+  dustbin: [trash can, waste bin, wastebasket, garbage can, bin]
+  bed: [double bed]
+  nightstand: [bedside table, night table]
+  wardrobe: [closet, armoire, cupboard]
+  desk: [office desk, writing desk, table]
+  table: [work table, desk]
+  shelf: [shelving unit, rack, shelves]
+  cardboard_box: [box, carton, package]
+  crate: [box, storage crate]
+  basket: [wicker basket, hamper]
+  mug: [cup, coffee mug]
+  bowl: [dish]
+  book: [novel, paperback]
+  laptop: [notebook computer, computer]
+  clock: [alarm clock]
+  toy_robot: [robot toy, toy, figurine]
+  action_figure: [figure, figurine, toy]
+
+props:
+  living:
+    - {body: cabinet_1, asset: ph_modern_wooden_cabinet, pose: [-1.4, -4.66, 180]}
+    - {body: television_1, asset: ph_television_01, pose: [-1.4, -4.68, 180], support: cabinet_1}
+    - {body: sofa_1, asset: ph_sofa_03, pose: [-1.4, -1.9, 0]}
+    - {body: coffee_table_1, asset: ph_coffee_table_round_01, pose: [-1.4, -3.3, 0]}
+    - {body: mug_1, asset: gso_mug_ace, pose: [-1.7, -3.15, 30], support: coffee_table_1}
+    - {body: book_1, asset: gso_book, pose: [-1.05, -3.45, 0], support: coffee_table_1}
+    # In the bay, turned to face the room across its 45 degree wall.
+    - {body: armchair_1, asset: ph_mid_century_lounge_chair, pose: [-4.0, -3.2, 135]}
+    - {body: side_table_1, asset: ph_side_table_01, pose: [0.4, -1.9, 0]}
+    - {body: clock_1, asset: gso_alarm_clock, pose: [0.4, -1.95, 0], support: side_table_1}
+    - {body: bookshelf_1, asset: ph_wooden_bookshelf_worn, pose: [-5.63, 0.2, 90]}
+    - {body: book_2, asset: gso_book, pose: [-5.45, 0.0, 90], support: bookshelf_1, z: 0.67}
+    - {body: potted_plant_1, asset: ph_potted_plant_02, pose: [0.45, -4.55, 0]}
+    - {body: dining_table_1, asset: ph_round_wooden_table_01, pose: [-3.8, 0.9, 0]}
+    - {body: chair_1, asset: ph_dining_chair_02, pose: [-3.8, 0.05, 180]}
+    - {body: chair_2, asset: ph_dining_chair_02, pose: [-3.8, 1.75, 0]}
+    - {body: chair_3, asset: ph_dining_chair_02, pose: [-4.65, 0.9, 90]}
+    - {body: chair_4, asset: ph_dining_chair_02, pose: [-2.95, 0.9, -90]}
+    - {body: bowl_1, asset: gso_bowl_threshold, pose: [-3.6, 0.75, 0], support: dining_table_1}
+    - {body: mug_2, asset: gso_mug_cole, pose: [-4.0, 1.05, 0], support: dining_table_1}
+    - {body: fridge_1, asset: nv_refrigerator_040, pose: [-5.45, 4.45, 0]}
+    # Built here, as in the apartment: a painted carcass with a stone top and NVIDIA door fronts.
+    - body: counter_1
+      pose: [-3.9, 4.61, 0]
+      boxes:
+        - {size: [2.0, 0.6, 0.86], pos: [0.0, 0.02, 0.43], rgba: [0.9, 0.9, 0.88, 1]}
+        - {size: [2.0, 0.64, 0.04], pos: [0.0, 0.0, 0.88], texture: tex_marble}
+      meshes:
+        - {asset: nv_cabinet_door_002, pos: [-0.5, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.0, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.5, -0.294, 0.1]}
+    - {body: microwave_1, asset: nv_microwave_043, pose: [-4.5, 4.66, 0], support: counter_1}
+    - {body: kettle_1, asset: nv_kettle_005, pose: [-3.3, 4.55, 20], support: counter_1}
+    - {body: stove_1, asset: nv_stove_066, pose: [-2.5, 4.58, 0]}
+    - {body: sink_2, asset: fuel_kitchen_sink, pose: [-5.54, 3.3, 90]}
+    - {body: dustbin_1, asset: gso_wastebasket, pose: [-5.6, 2.55, 0]}
+  hall:
+    - {body: cabinet_2, asset: ph_drawer_cabinet, pose: [-0.5, 4.675, 0]}
+    - {body: potted_plant_2, asset: ph_potted_plant_01, pose: [-1.55, 4.55, 0]}
+    - {body: basket_1, asset: ph_wicker_basket_01, pose: [0.5, 2.75, 0]}
+  bathroom:
+    - {body: toilet_1, asset: fuel_toilet, pose: [1.55, 4.56, 0]}
+    # A vanity: a painted cabinet with the basin on it, against the west wall.
+    - body: sink_1
+      pose: [1.305, 2.9, 90]
+      boxes:
+        - {size: [0.6, 0.45, 0.8], pos: [0.0, 0.0, 0.4], rgba: [0.92, 0.92, 0.9, 1]}
+      meshes:
+        - {asset: fuel_bathroom_sink, pos: [0.0, 0.0, 0.8]}
+    - {body: dustbin_2, asset: gso_wastebasket, pose: [2.6, 2.5, 0]}
+  corridor:
+    - {body: potted_plant_3, asset: ph_potted_plant_02, pose: [4.3, 4.55, 0]}
+  bedroom:
+    - {body: bed_1, asset: ph_gothic_bed_01, pose: [6.5, 3.9, 0]}
+    - {body: nightstand_1, asset: ph_painted_wooden_nightstand, pose: [5.25, 4.65, 0]}
+    - {body: clock_2, asset: gso_alarm_clock, pose: [5.25, 4.6, 0], support: nightstand_1}
+    - {body: nightstand_2, asset: ph_painted_wooden_nightstand, pose: [7.6, 4.65, 0]}
+    - {body: action_figure_1, asset: gso_action_figure, pose: [7.6, 4.6, 0], support: nightstand_2}
+    - {body: wardrobe_1, asset: ph_gothic_cabinet_01, pose: [7.36, 1.6, -90]}
+    - {body: armchair_2, asset: ph_armchair_01, pose: [5.9, 0.95, 180]}
+    - {body: basket_2, asset: ph_wicker_basket_01, pose: [5.15, 4.15, 0]}
+  study:
+    - {body: desk_1, asset: ph_metal_office_desk, pose: [2.45, -3.2, -90]}
+    - {body: chair_5, asset: ph_school_chair_01, pose: [1.7, -3.2, 90]}
+    - {body: laptop_1, asset: gso_laptop, pose: [2.55, -3.0, -90], support: desk_1}
+    - {body: mug_3, asset: gso_mug_room_essentials, pose: [2.6, -3.8, 0], support: desk_1}
+    - {body: toy_robot_1, asset: gso_toy_robot, pose: [2.6, -2.5, -90], support: desk_1}
+    - {body: bookshelf_2, asset: ph_wooden_display_shelves_01, pose: [2.0, -4.735, 180]}
+  office:
+    - {body: table_1, asset: ph_wooden_table_01, pose: [5.6, -1.6, 0]}
+    - {body: chair_6, asset: ph_plastic_monobloc_chair_01, pose: [5.6, -0.65, 0]}
+    - {body: shelf_1, asset: ph_steel_frame_shelves_03, pose: [5.5, -3.06, 180]}
+    - {body: cardboard_box_1, asset: ph_cardboard_box_01, pose: [5.0, -3.06, 0], support: shelf_1,
+       z: 0.66}
+    - {body: cardboard_box_2, asset: ph_cardboard_box_01, pose: [7.5, -3.1, 0]}
+    - {body: crate_1, asset: ph_wooden_crate_02, pose: [7.65, -1.0, 90]}
+    - {body: cabinet_3, asset: ph_drawer_cabinet, pose: [6.8, 0.075, 180]}
+    - {body: dustbin_3, asset: gso_wastebasket, pose: [3.4, -1.3, 0]}
+    - {body: crate_2, asset: ph_plastic_crate_02, pose: [1.45, -1.25, 0]}
+    - {body: shelf_2, asset: ph_steel_frame_shelves_02, pose: [1.33, -0.6, 90]}

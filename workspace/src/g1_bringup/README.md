@@ -118,6 +118,8 @@ The other launch files:
 | `detector` | `false` | `detector:=true` starts canopy's detector per camera against the host semantic server. `detector:=mock` starts canopy_perception's mock per camera instead, with `config/mock_detector.yaml`, looking for every label in `worlds/<world>.truth.yaml` (`world`, default `apartment`). |
 | `describe` | `false` | `describe:=true` names objects and types rooms through canopy_perception's describer. |
 | `strategy` | empty | canopy's exploration strategy when a tree names none: `room_by_room` (canopy's default: the map closed at frontiers first, then one room after another), `two_pass`, `frontier` or `coverage`. |
+| `lidar_mock_labels` | empty | Classes a LiDAR-like ground-truth stand-in reports to canopy as its `lidar_objects` source, comma-separated, such as `dining table,coffee table,bed,sofa,chair`: canopy_perception's `mock_observation_source`, which reports a labelled box only while at least `min_points` of the MID-360's returns lie in it (`config/lidar_mock.yaml`), so walls and the LiDAR's blind zone hide what a real one would miss. The cameras' detector still has to find everything else. Simulation only. |
+| `canopy_params` | empty | A YAML over the G1's canopy values, for one run's settings. |
 | `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It runs against canopy's semantic server started with SAM 3.1 (`./scripts/serve.sh canopy --detector sam3.1`), with `config/segmenter.yaml`. |
 | `camera_transport` | `raw` | `compressed` has canopy read each camera's JPEG color and lossless PNG depth and decode them on this machine under `/decoded`, for a link too slow for raw images, such as WiFi to the robot. |
 | `rviz` | `false` | `rviz:=true` opens `config/world_model.rviz`, canopy's view with the chest camera added. |
@@ -256,6 +258,7 @@ and `g1_vla` by path lookup. `package.xml` declares none of them. Each already d
 | `config/world_model.yaml` | The G1's values for canopy: the planner's radius, clearances, speeds and dwell time, and the approach standoff and margin. |
 | `config/detector_sam3.yaml` | SAM 3.1 over canopy's `detector.yaml` for `world_model.launch.py detector:=true`: the segmentation service and the G1's 47 phrases (canopy's 34 plus what its lab holds). |
 | `config/mock_detector.yaml` | The mock detector's rate (`mock_rate_hz: 2.0`) for `world_model.launch.py detector:=mock`. |
+| `config/lidar_mock.yaml` | The LiDAR-like stand-in for `world_model.launch.py lidar_mock_labels:=`: the MID-360's frame, its reach (8 m), the returns a box needs (`min_points: 15`), noise and dropout. |
 | `config/segmenter.yaml` | The segmenter's model server (canopy's, 5561), thresholds and timeouts for `world_model.launch.py segmenter:=true`. |
 | `config/g1_sensors.rviz` | RViz without navigation. Fixed frame `odom`. |
 | `config/world_model.rviz` | canopy's world-model view plus the chest camera's picture. |

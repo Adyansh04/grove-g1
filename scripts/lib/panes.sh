@@ -64,6 +64,37 @@ parse_args() {
     fi
 }
 
+# take_arg <name> <default>: a name:=value the demo reads itself, left in TAKEN and taken out of
+# LAUNCH_ARGS. Not called in a $(...): a subshell would leave LAUNCH_ARGS as it was.
+take_arg() {
+    local name=$1 arg kept=""
+    TAKEN=$2
+    # LAUNCH_ARGS is printf %q quoted, so eval splits it back into the arguments as given.
+    eval "set -- $LAUNCH_ARGS"
+    for arg in "$@"; do
+        if [[ "$arg" == "$name":=* ]]; then
+            TAKEN=${arg#*:=}
+        else
+            kept+=" $(printf '%q' "$arg")"
+        fi
+    done
+    LAUNCH_ARGS=$kept
+}
+
+# check_world <folder on the host>: refuses a world saved in canopy's retired G1WM format, which
+# canopy would set aside on start, map included, and says how to upgrade it.
+check_world() {
+    local dir=$1 file
+    $PRINT && return 0
+    for file in objects.bin coverage.bin; do
+        if [[ -f "$dir/$file" && "$(head -c 4 "$dir/$file")" == G1WM ]]; then
+            echo "${dir#"$ROOT"/} was saved by an older canopy; upgrade it once, in place, with:" >&2
+            echo "  python3 workspace/src/canopy/canopy/scripts/upgrade_world.py ${dir#"$ROOT"/}" >&2
+            exit 1
+        fi
+    done
+}
+
 # add_pane <container|host> <title> <command> [<what it shows>]
 add_pane() {
     PANE_WHERE+=("$1")
@@ -263,12 +294,19 @@ open_panes() {
         chmod +x "${PANE_FILES[i]}"
     done
 
-    # $TERMINAL wins, then Debian's default, x-terminal-emulator; tilix's is tilix.wrapper.
+    # $TERMINAL wins, then tilix for its split panes, then Debian's default, x-terminal-emulator
+    # (Ubuntu's is ptyxis, a window per command); tilix's binary is tilix.wrapper.
     local terminal
-    if ! terminal=$(command -v "${TERMINAL:-x-terminal-emulator}"); then
+    if [[ -n "${TERMINAL:-}" ]]; then
+        terminal=$(command -v "$TERMINAL") || {
+            echo "TERMINAL=$TERMINAL is not installed." >&2
+            exit 1
+        }
+    elif ! terminal=$(command -v tilix || command -v x-terminal-emulator); then
         echo "No terminal found; set TERMINAL to one." >&2
         exit 1
     fi
+    local launcher=$terminal
     terminal=$(basename "$(readlink -f "$terminal")" .wrapper)
     if [[ "$terminal" == tilix ]] &&
         TILIX_PROFILE=$(gsettings get com.gexperts.Tilix.ProfilesList default 2>/dev/null); then
@@ -285,7 +323,7 @@ open_panes() {
         fi
     else
         for i in "${!PANE_FILES[@]}"; do
-            "${TERMINAL:-x-terminal-emulator}" -e "${PANE_FILES[i]}" >/dev/null 2>&1 &
+            "$launcher" -e "${PANE_FILES[i]}" >/dev/null 2>&1 &
         done
     fi
     disown -a

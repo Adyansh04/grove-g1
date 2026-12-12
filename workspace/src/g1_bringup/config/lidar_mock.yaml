@@ -1,0 +1,18 @@
+# The G1's values over canopy_perception's mock_observation_source.yaml, for world_model.launch.py's
+# lidar_mock_labels:=. SIMULATION ONLY: the robot has no ground truth.
+/**:
+  ros__parameters:
+    # The MID-360, upside down on the head: it sees all around but nothing low within about
+    # 0.5 m, which hides what stands right beside the robot.
+    sensor_frame: "mid360_link"
+    field_of_view_rad: 0.0
+    # Boxes whose centre is farther than this are not reported, m.
+    range_m: 8.0
+    # Returns that must lie in a box in one sweep for it to be seen.
+    min_points: 15
+    # Standard deviation of the noise on each box centre, m.
+    noise_m: 0.03
+    # Share of seen boxes left out of each array, 0..1.
+    dropout: 0.1
+    # Arrays per second, near canopy's fusion of a batch.
+    rate_hz: 2.0

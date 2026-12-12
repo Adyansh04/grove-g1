@@ -74,6 +74,8 @@ WORLDS = (
     "grasp_single",
     "lio",
     "apartment",
+    "home",
+    "warehouse",
 )
 # The world's staged copy of its sensor config, when `props` leaves some objects out.
 STAGED_SENSOR_CONFIG = "g1_sensors.staged.yaml"
@@ -439,8 +441,10 @@ def _launch_setup(context, *args, **kwargs):
             "'manipulation' (one object on a pedestal at arm's length, for the skill tests), "
             "'tabletop' (several objects on a table, for perception), 'grasp_eval' (eight "
             "shapes on a table, four in reach of each hand, for measuring grasps), 'lio' (the walled, "
-            "asymmetric room for scoring LiDAR-inertial odometry) or 'apartment' (five "
-            "furnished rooms off a hallway, for the semantic map and exploration)."
+            "asymmetric room for scoring LiDAR-inertial odometry), 'apartment' (five "
+            "furnished rooms off a hallway, for the semantic map and exploration), 'home' (an "
+            "irregular flat: L-shaped and angled rooms, a bent corridor) or 'warehouse' (a hall "
+            "of racks and pallets with an office)."
         )
     pinned = os.path.join(BRINGUP_SHARE, "mjcf", f"g1_{world}_pinned_scene.xml")
     if pin_pelvis and sensors and not os.path.isfile(pinned):
@@ -537,8 +541,9 @@ def generate_launch_description():
                 "in reach of each hand, for measuring grasps; 'grasp_single' is fifteen objects, "
                 "the shapes and the apartment's props, each in front of either hand, to stage one "
                 "at a time with props; 'lio' is the walled room for scoring "
-                "odometry; 'apartment' is five furnished rooms off a hallway, built from fetched "
-                "assets (scripts/setup-world-assets.sh).",
+                "odometry; 'apartment' is five furnished rooms off a hallway, 'home' an irregular "
+                "flat with L-shaped and angled rooms and 'warehouse' a hall of racks and pallets, "
+                "all three built from fetched assets (scripts/setup-world-assets.sh).",
             ),
             DeclareLaunchArgument(
                 "hand_model",
