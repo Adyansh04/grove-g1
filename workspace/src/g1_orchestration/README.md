@@ -196,7 +196,7 @@ keeps them in step (names, ports, limits, resources). The macros are flat: none 
 | `HandTo` | Brings one hand 10 cm over an object within reach, about 0.48 m from the shoulder (an id, or plain words for the nearest), with `MoveHand`, without grasping. | arms |
 | `FindInView` | Asks the detector for a phrase and waits for it on `/objects`, then idles the detector. Moves nothing. Hands on `object_id`, the name the detector reports it under (`red_mug`). | none |
 | `ExploreBuilding` | The loop of `trees/explore.xml`: frontiers until the map is closed, then canopy's viewpoints until every room is seen, then clean up and save. Explores for up to 23 minutes, since a whole run is longer than a mission may be, and saves. Running out of time is not a failure. A world model that cannot plan is. | `base` |
-| `SearchFor` | The loop of `trees/explore.xml` with canopy's `target_search` for `target`: each match looked at up close, then the rooms the target is likeliest in, then frontiers. Succeeds once canopy reports it found; fails after 10 minutes, once every room is searched without it, or when the world model cannot plan. | `base` |
+| `SearchFor` | The loop of `trees/explore.xml` with canopy's `target_search` for `target`: each match looked at up close, then the rooms the target is likely in, then frontiers, and the rooms it is seldom in last. Succeeds once canopy reports it found; fails after 10 minutes, once every room is searched without it, or when the world model cannot plan. | `base` |
 
 An argument with `format: number` takes a decimal from its `min` to its `max`. The validator checks
 the range, and the catalog JSON carries it. In the simulator, a 1 m walk ended within 1 cm and a 90

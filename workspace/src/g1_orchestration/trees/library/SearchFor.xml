@@ -1,9 +1,10 @@
 <?xml version="1.0"?>
 <!--
   Look for one thing, such as a mug, with canopy's target_search: each match looked at up close,
-  each glimpse of it looked at again, then the rooms it is likeliest in, each looked around on
-  entering, then frontiers to rooms not mapped yet. Succeeds once canopy reports it found; fails
-  when every room is searched without it, after 10 minutes, or when the world model cannot plan.
+  each glimpse of it looked at again, then the rooms it is likely in, each looked around on
+  entering, then frontiers to rooms not mapped yet, and the rooms it is seldom in last. Succeeds
+  once canopy reports it found; fails when every room is searched without it, after 10 minutes,
+  or when the world model cannot plan.
 
   The loop of trees/explore.xml with the search's strategy, written out because a macro names no
   other tree. Needs Nav2, canopy and a detector publishing masks that name the target.
