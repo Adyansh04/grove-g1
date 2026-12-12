@@ -85,7 +85,7 @@ if(BUILD_TESTING)
   add_launch_test(test/test_world_changes.launch.py TARGET test_world_changes TIMEOUT 2400)
   set_tests_properties(test_world_changes PROPERTIES
     LABELS simulator RESOURCE_LOCK mujoco_sim COST 1200
-    # The Dex3: these suites' thresholds were set with it.
+    # The Dex3, as the other simulator suites run it.
     ENVIRONMENT "G1_HAND_MODEL=dex3")
 
   # DDS drain gap between simulator suites.

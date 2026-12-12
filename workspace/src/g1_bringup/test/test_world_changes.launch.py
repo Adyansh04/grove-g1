@@ -3,9 +3,10 @@
 Two simulator runs, each the apartment with Nav2 on the committed map, the mock detector and
 canopy saving into one world directory. The first looks at the coffee table from two places and
 saves. Between the runs the table, with the mug and bowl on it, moves 3.5 m into the open middle
-of the room (bringup.launch.py's move_bodies). The second resumes the saved world, looks at the table's new
-place first and its old place after: the old place is seen empty, so the table found at the new
-place keeps the first run's id, its history has a `moved` event, and no second coffee table stays.
+of the room (bringup.launch.py's move_bodies). The second resumes the saved world, looks at the
+table's new place first and its old place after: the old place is seen empty, so the table found
+at the new place keeps the first run's id, its history has a `moved` event, and no second coffee
+table stays.
 """
 
 from __future__ import annotations
