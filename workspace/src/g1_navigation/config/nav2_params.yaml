@@ -308,10 +308,11 @@ collision_monitor:
     state_topic: collision_monitor_state
     transform_tolerance: 0.3
     source_timeout: 1.0
-    # Moves each source's points with the robot from their stamp to now, which needs odometry that
-    # new: every command waits for FAST-LIO's 10 Hz odometry to catch up, and on the lab PCs the
-    # gait got Nav2's stop about 1 s late, turning 60 deg past every heading. nav2.launch.py turns
-    # it on for MoveIt's /filtered_cloud as the high band, which lags far more than that.
+    # Moves every source's points with the robot from their stamp to now, so each command waits
+    # for odometry that new: with FAST-LIO's 10 Hz odometry the lab PCs got Nav2's stop about 1 s
+    # late, turning 60 deg past every heading. One switch for all sources: nav2.launch.py turns it
+    # on when MoveIt's /filtered_cloud, 1.2 to 1.7 s late, is the high band, and the late stop
+    # comes back with it.
     base_shift_correction: false
     stop_pub_timeout: 2.0
     enable_stamped_cmd_vel: false
@@ -364,8 +365,8 @@ collision_monitor:
       max_height: 1.40
       enabled: true
       # MoveIt's /filtered_cloud (collision_high_cloud) arrives 1.2 to 1.7 s after its sweep; under
-      # the global 1.0 s the band reads as blind and every command stops. nav2.launch.py turns
-      # base_shift_correction on for it, to move its points with the robot meanwhile.
+      # the global 1.0 s the band reads as blind and every command stops. nav2.launch.py then turns
+      # on base_shift_correction, for every source, to move its points with the robot meanwhile.
       source_timeout: 2.5
 
 # Names the mask NervROS publishes from its keep-out zones (the G1 profile's [nav2] keepout_mask)

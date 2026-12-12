@@ -151,7 +151,8 @@ def _servers(context, *args, **kwargs):
                         *params,
                         {
                             "high_cloud.topic": LaunchConfiguration("collision_high_cloud"),
-                            # Only MoveIt's cloud lags the robot enough to need its points moved.
+                            # MoveIt's cloud lags enough to need its points moved; the switch
+                            # is node-wide, so every command then waits for odometry again.
                             "base_shift_correction": EqualsSubstitution(
                                 LaunchConfiguration("collision_high_cloud"), "/filtered_cloud"
                             ),
