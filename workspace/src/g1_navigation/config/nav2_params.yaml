@@ -395,6 +395,10 @@ lifecycle_manager_navigation:
     autostart: true
     node_names: ["controller_server", "planner_server", "behavior_server", "bt_navigator",
                  "collision_monitor"]
+    # A server silent this long takes all of Nav2 down for good, s. Odometry gone for a few
+    # seconds, as while the simulator stalls, starves the collision monitor's heartbeat for that
+    # long; the default 4 s then left the rest of a run without navigation.
+    bond_timeout: 10.0
 
 # Up only with a route graph, as the server it manages.
 lifecycle_manager_route:
