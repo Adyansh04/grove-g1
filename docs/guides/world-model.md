@@ -6,15 +6,25 @@ which `g1_bringup/launch/world_model.launch.py` wires to the G1's topics. An exp
 the robot through the building until the camera has seen what it can. Missions then name their
 targets ("the dustbin in the office") instead of carrying coordinates.
 
-`./scripts/demos/world-model.sh <mock|real|editor>` tears down any stack left running, then opens a
-section's commands at once, in split panes of tilix (a window each in another terminal). `stop`
-ends it, and `--print` lists the commands instead. Arguments after the section, such as
-`rviz:=false`, go to both launches.
+`./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left
+running, then opens a section's commands at once, in split panes of tilix (a window each in
+another terminal). `world:=home` or `world:=warehouse` picks another building than the apartment;
+each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an older canopy
+saved is refused with the command that upgrades it). `stop` ends it, and
+`--print` lists the commands instead. Other arguments after the section, such as `rviz:=false`
+or `strategy:=two_pass`, go to both launches.
 
 ## In simulation, with ground-truth masks
 
-The apartment world has six rooms and 52 props, with a ground-truth file for scoring.
-Fetch its assets once on the host (about 330 MB; nothing is committed):
+Three worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
+
+| World | Rooms | Objects | What it tests |
+|---|---|---|---|
+| `apartment` | 6 | 52 | rooms off one hallway, furnished |
+| `home` | 7 | 57 | an irregular flat: L-shaped and angled rooms, an open kitchen, a bent corridor |
+| `warehouse` | 3 | 83 | a hall of racks and pallets with a loading dock, a break room and an office |
+
+Fetch their assets once on the host (about 0.4 GB; nothing is committed):
 
 ```bash
 ./scripts/setup-world-assets.sh
@@ -52,9 +62,33 @@ after another, in the order of canopy's default strategy, `room_by_room`:
 4. It saves the world.
 
 `world_model.launch.py strategy:=two_pass` sees the whole building in one camera pass instead of
-room by room. To look for one thing rather than map everything, the `SearchFor` skill (NervROS
-sends it as a mission) uses canopy's `target_search`: it looks at each likely match up close, then
-searches the rooms the thing is likeliest in.
+room by room.
+
+To look for one thing rather than map everything, the `SearchFor` skill uses canopy's
+`target_search`: it looks at each likely match up close, then searches the rooms the thing is
+likeliest in, and reports a find once a close look sees it again. NervROS sends it as a mission;
+the demo runs it on its own:
+
+```bash
+./scripts/demos/world-model.sh search world:=warehouse target:=forklift
+```
+
+It starts from the world `mock` saved for that building, if there is one, and the masks are the
+mock's, so the target is a label of the world's truth file. `world_dir:=` searches a building
+canopy has never seen.
+
+When furniture moves between runs, a patrol finds it again under its old id. `patrol` moves pieces
+before the simulator starts (`move_bodies:=coffee_table_1:2.5,2.45;...`, in metres; the apartment
+moves its coffee table and an armchair when none are given), resumes the world `mock` saved and
+walks every room with canopy's `reverify` strategy:
+
+```bash
+./scripts/demos/world-model.sh mock                # once: explore and save the apartment
+./scripts/demos/world-model.sh patrol
+```
+
+A pane prints canopy's `/canopy/object_events`: a piece seen at its new place, once its old place
+is seen empty, is reported `moved` and keeps its id.
 
 Before each walk and each turn the tree runs `StepClear`. Nav2 will not move a robot with furniture
 inside its 0.45 m circle, and the gait's drift can leave it there, so `g1_base_approach` first steps
@@ -94,7 +128,8 @@ python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/apartment   # h
 ros2 service call /canopy/reload std_srvs/srv/Trigger   # in the container, if canopy is still up
 ```
 
-What you fix stays fixed in later runs on that world. Until it reloads, canopy refuses to save over
+`world-model.sh editor world:=home` opens another building's world. What you fix stays fixed in
+later runs on that world. Until it reloads, canopy refuses to save over
 your edits. The [editor's guide](../../workspace/src/canopy/editor/doc/guide.md) shows each feature
 and what to check, with screenshots.
 
