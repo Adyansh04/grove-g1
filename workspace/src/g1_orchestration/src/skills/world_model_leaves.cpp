@@ -72,9 +72,15 @@ BT::PortsList NextViewpoint::providedPorts()
             1.0,
             "Seconds between asks while the world model is unavailable; at least 0.1."),
         BT::InputPort<std::string>(
-            "mode",
-            "coverage",
-            "'frontier' to close the map, 'coverage' to make the camera see it."),
+            "strategy",
+            "",
+            "The world model's strategy: 'frontier' to close the map, 'coverage' to make the "
+            "camera see it, 'two_pass' for both, 'room_by_room' for both a room at a time, "
+            "'target_search' to look for the target; empty for its default."),
+        BT::InputPort<std::string>(
+            "target",
+            "",
+            "What a searching strategy looks for, such as 'mug'; empty to explore."),
         BT::InputPort<std::string>(
             "service",
             std::string(kWorldModel) + "/next_viewpoint",
@@ -83,6 +89,13 @@ BT::PortsList NextViewpoint::providedPorts()
         BT::OutputPort<BT::SharedQueue<double>>("headings", "Map-frame yaws to face, in order."),
         BT::OutputPort<int>("viewpoint_id", "For ReportViewpoint."),
         BT::OutputPort<std::string>("room_id", "The room the viewpoint stands in."),
+        BT::OutputPort<std::string>(
+            "kind",
+            "What the viewpoint is for: 'frontier', 'coverage', 'look_around' or 'verify'."),
+        BT::OutputPort<std::string>(
+            "target_id",
+            "The object a verify viewpoint looks at, or the one a search found when done; empty "
+            "for none."),
         BT::OutputPort<std::string>("outcome", "'viewpoint', 'stuck', 'done' or 'error'."),
     };
 }
@@ -95,7 +108,8 @@ BT::NodeStatus NextViewpoint::call()
     // Floored so a zero or NaN does not spin on the service.
     const double retry_s = std::max(0.1, getInput<double>("retry_s").value_or(1.0));
     auto         request = std::make_shared<Service::Request>();
-    request->mode        = getInput<std::string>("mode").value_or("coverage");
+    request->strategy    = getInput<std::string>("strategy").value_or("");
+    request->target      = getInput<std::string>("target").value_or("");
     const std::string service =
         getInput<std::string>("service").value_or(std::string(kWorldModel) + "/next_viewpoint");
 
@@ -117,7 +131,14 @@ BT::NodeStatus NextViewpoint::call()
                 "[%s] done: %s",
                 name().c_str(),
                 response->message.c_str());
+            setOutput("target_id", response->target_id);
             setOutput("outcome", std::string("done"));
+            return BT::NodeStatus::FAILURE;
+        }
+        if (response->status == Service::Response::STATUS_REFUSED)
+        {
+            RCLCPP_ERROR(node_->get_logger(), "[%s] %s", name().c_str(), response->message.c_str());
+            setOutput("outcome", std::string("error"));
             return BT::NodeStatus::FAILURE;
         }
         if (response->status == Service::Response::STATUS_VIEWPOINT)
@@ -130,6 +151,8 @@ BT::NodeStatus NextViewpoint::call()
             setOutput("headings", headings);
             setOutput("viewpoint_id", static_cast<int>(response->viewpoint_id));
             setOutput("room_id", response->room_id);
+            setOutput("kind", response->kind);
+            setOutput("target_id", response->target_id);
             setOutput("outcome", std::string("viewpoint"));
             return BT::NodeStatus::SUCCESS;
         }

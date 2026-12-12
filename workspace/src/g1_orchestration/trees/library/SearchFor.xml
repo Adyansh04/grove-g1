@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!--
+  Look for one thing, such as a mug, with canopy's target_search: each match looked at up close,
+  each glimpse of it looked at again, then the rooms it is likeliest in, each looked around on
+  entering, then frontiers to rooms not mapped yet. Succeeds once canopy reports it found; fails
+  when every room is searched without it, after 10 minutes, or when the world model cannot plan.
+
+  The loop of trees/explore.xml with the search's strategy, written out because a macro names no
+  other tree. Needs Nav2, canopy and a detector publishing masks that name the target.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="SearchFor">
+    <Timeout name="give_up_after_10_minutes" msec="600000">
+      <Sequence name="search_until_found">
+        <Script name="nothing_found_yet" code="outcome := 'none'; found := ''"/>
+        <ForceSuccess name="search_loop_ends_when_done">
+          <KeepRunningUntilFailure name="search_viewpoints">
+            <Sequence name="one_search_viewpoint">
+              <NextViewpoint name="next_search_viewpoint" strategy="target_search"
+                             target="{target}" goal="{goal}" headings="{headings}"
+                             viewpoint_id="{viewpoint}" target_id="{found}"
+                             outcome="{outcome}"/>
+              <Fallback name="step_off_or_visit_viewpoint">
+                <Sequence name="step_off_when_stuck">
+                  <ScriptCondition name="stuck" code="outcome == 'stuck'"/>
+                  <ForceSuccess name="even_if_boxed_in">
+                    <StepClear name="step_clear_when_stuck" clearance="0.7"/>
+                  </ForceSuccess>
+                </Sequence>
+                <Fallback name="visit_or_report_unreached">
+                  <Sequence name="visit">
+                    <ForceSuccess name="unless_boxed_in">
+                      <StepClear name="step_clear_to_walk"/>
+                    </ForceSuccess>
+                    <NavigateToPose name="walk_there" goal="{goal}"/>
+                    <ForceSuccess name="unless_boxed_in_there">
+                      <StepClear name="step_clear_to_turn"/>
+                    </ForceSuccess>
+                    <LoopDouble name="each_heading" queue="{headings}" value="{heading}">
+                      <Sequence name="face_and_dwell">
+                        <ForceSuccess name="turn_even_if_short">
+                          <TurnTo name="face_heading" yaw="{heading}"/>
+                        </ForceSuccess>
+                        <Sleep name="dwell_for_the_detector" msec="2500"/>
+                      </Sequence>
+                    </LoopDouble>
+                    <ReportViewpoint name="report_reached" viewpoint_id="{viewpoint}" reached="true"/>
+                  </Sequence>
+                  <ReportViewpoint name="report_unreached" viewpoint_id="{viewpoint}" reached="false"/>
+                </Fallback>
+              </Fallback>
+            </Sequence>
+          </KeepRunningUntilFailure>
+        </ForceSuccess>
+        <!-- Done with a find names it; done without one searched every room. -->
+        <ScriptCondition name="found_it" code="outcome == 'done' &amp;&amp; found != ''"/>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="SearchFor">
+      <input_port name="target">What to look for, as find_objects is asked, such as mug.</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

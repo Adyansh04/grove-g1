@@ -10,6 +10,13 @@ With G1_EXPLORE_TEST_MAPPING=1 there is no map to start from: slam_toolbox build
 walks to frontiers, and everything is scored on the map the robot made. G1_EXPLORE_TEST_CAMERAS
 picks the cameras rendered and read (default head,chest), each with a detector of its own.
 
+G1_EXPLORE_TEST_STRATEGY names canopy's exploration strategy (room_by_room, its default, or two_pass,
+which walks every frontier before any camera viewpoint).
+
+G1_EXPLORE_TEST_TARGET=mug searches instead of exploring: the tree is g1_orchestration's SearchFor
+macro, which succeeds once canopy's target_search finds a mug, and the objects are scored on that
+find alone. The camera coverage and the walk to the office's dustbin are not checked.
+
 G1_EXPLORE_TEST_DETECTOR=semantic swaps the mock for canopy_perception's detector asking canopy's
 servers/semantic_server.py on the host (SAM 3.1 over its word list, SigLIP 2 embeddings), and
 turns the describer on. Start the server before the test. G1_EXPLORE_TEST_DETECTOR_PARAMS names a
@@ -70,6 +77,10 @@ MAPPING = os.environ.get("G1_EXPLORE_TEST_MAPPING", "") == "1"
 CAMERAS = os.environ.get("G1_EXPLORE_TEST_CAMERAS", "head,chest")
 DETECTOR = os.environ.get("G1_EXPLORE_TEST_DETECTOR", "mock")
 DETECTOR_PARAMS = os.environ.get("G1_EXPLORE_TEST_DETECTOR_PARAMS", "")
+# canopy's strategy for the tree's viewpoints; empty keeps its default, room_by_room.
+STRATEGY = os.environ.get("G1_EXPLORE_TEST_STRATEGY", "")
+# Something to search for with SearchFor instead of exploring; empty to explore.
+TARGET = os.environ.get("G1_EXPLORE_TEST_TARGET", "")
 EXPORT = os.environ.get("G1_EXPLORE_TEST_EXPORT", "") == "1"
 EXPORT_DIR = os.environ.get("G1_EXPLORE_TEST_EXPORT_DIR", "canopy/doc/apartment")
 # Mapping first walks every frontier, which the committed map has none of.
@@ -134,6 +145,7 @@ def generate_test_description():
                         "describe": "true" if semantic else "false",
                         # Unset, the launch's own default stands: SAM 3.1 over its word list.
                         **({"detector_params": DETECTOR_PARAMS} if DETECTOR_PARAMS else {}),
+                        **({"strategy": STRATEGY} if STRATEGY else {}),
                     }.items(),
                 ),
                 TimerAction(period=1.0, actions=[launch_testing.actions.ReadyToTest()]),
@@ -230,6 +242,30 @@ def export_world(results):
     return target
 
 
+def search_tree(trees, target):
+    """Writes a tree that runs the SearchFor macro for ``target``; returns its path.
+
+    Args:
+        trees: g1_orchestration's installed trees directory.
+        target: What to search for, such as ``mug``.
+
+    Returns:
+        The tree file, in the world's temporary directory.
+    """
+    library = os.path.join(trees, "library", "SearchFor.xml")
+    path = os.path.join(WORLD_DIR, "search.xml")
+    with open(path, "w", encoding="utf-8") as tree:
+        tree.write(
+            '<root BTCPP_format="4" main_tree_to_execute="Search">\n'
+            f'  <include path="{library}"/>\n'
+            '  <BehaviorTree ID="Search">\n'
+            f'    <SubTree ID="SearchFor" target="{target}"/>\n'
+            "  </BehaviorTree>\n"
+            "</root>\n"
+        )
+    return path
+
+
 def stop(process):
     """SIGINT to the process group, then SIGKILL past 30 s: the tree's arm release alone can make
     several 15 s service calls, and a survivor would drive the next suite's robot."""
@@ -277,6 +313,8 @@ class ExploreApartmentTest(unittest.TestCase):
             "detector": DETECTOR,
             "cameras": CAMERAS,
             "from_no_map": MAPPING,
+            "strategy": "target_search" if TARGET else STRATEGY or "room_by_room",
+            **({"target": TARGET} if TARGET else {}),
         }
         cls.node.create_subscription(
             Odometry, "/g1_sensor_relay/base_state", cls._on_truth_pose, 10
@@ -382,7 +420,8 @@ class ExploreApartmentTest(unittest.TestCase):
     def test_1_explores_the_apartment(self):
         self.assertTrue(self.ready, "Nav2 never became active")
         self.assertTrue(self.tf_ready, "map -> base_footprint never appeared")
-        tree = os.path.join(get_package_share_directory("g1_orchestration"), "trees", "explore.xml")
+        trees = os.path.join(get_package_share_directory("g1_orchestration"), "trees")
+        tree = search_tree(trees, TARGET) if TARGET else os.path.join(trees, "explore.xml")
         # Its own process group, so a timeout takes the whole executor down with it.
         executor = subprocess.Popen(
             [
@@ -409,9 +448,10 @@ class ExploreApartmentTest(unittest.TestCase):
         if timed_out:
             self.fail(f"exploration did not finish in {EXPLORE_TIMEOUT_S / 60:.0f} min")
         minutes = (time.time() - started) / 60.0
-        print(f"exploration finished in {minutes:.1f} min with exit code {executor.returncode}")
-        self.results["exploration_min"] = round(minutes, 1)
-        self.assertEqual(executor.returncode, 0, "the exploration tree failed")
+        what = f"the search for a {TARGET}" if TARGET else "exploration"
+        print(f"{what} finished in {minutes:.1f} min with exit code {executor.returncode}")
+        self.results["search_min" if TARGET else "exploration_min"] = round(minutes, 1)
+        self.assertEqual(executor.returncode, 0, f"{what} failed")
 
     @recorded
     def test_2_finds_the_rooms(self):
@@ -436,6 +476,8 @@ class ExploreApartmentTest(unittest.TestCase):
 
     @recorded
     def test_3_the_camera_saw_every_room(self):
+        if TARGET:
+            self.skipTest("a search looks only where the target may be")
         self.assertIsNotNone(self.rooms, "no rooms published")
         for room in self.rooms.rooms:
             print(
@@ -454,6 +496,19 @@ class ExploreApartmentTest(unittest.TestCase):
         mapped = [o for o in self.objects.objects if o.state == 0]
         wanted = [o for o in self.truth["objects"] if o["observable_from_standing"]]
         frame = self.frame()
+        if TARGET:
+            names = {TARGET}
+            items = [o for o in wanted if TARGET in {o["label"], *o.get("synonyms", [])}]
+            finds = [
+                o.id
+                for item in items
+                for o in mapped
+                if names_it(o, names) and on_footprint(item, o, frame)
+            ]
+            print(f"{TARGET}s mapped where one stands: {finds}")
+            self.results["found"] = finds
+            self.assertTrue(finds, f"no {TARGET} mapped where one stands")
+            return
         found = 0
         duplicates = 0
         used = set()
@@ -518,6 +573,8 @@ class ExploreApartmentTest(unittest.TestCase):
 
     @recorded
     def test_5_goes_to_an_object_by_name(self):
+        if TARGET:
+            self.skipTest("a search need not have seen the office's dustbin")
         request = GetApproachPose.Request()
         request.target = "dustbin"
         request.room = "office"
