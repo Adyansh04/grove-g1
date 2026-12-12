@@ -15,7 +15,7 @@ from launch.actions import (
     SetEnvironmentVariable,
 )
 from launch.conditions import IfCondition, LaunchConfigurationNotEquals
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 
@@ -147,7 +147,16 @@ def _servers(context, *args, **kwargs):
                     "nav2_collision_monitor",
                     "collision_monitor",
                     "collision_monitor",
-                    [*params, {"high_cloud.topic": LaunchConfiguration("collision_high_cloud")}],
+                    [
+                        *params,
+                        {
+                            "high_cloud.topic": LaunchConfiguration("collision_high_cloud"),
+                            # Only MoveIt's cloud lags the robot enough to need its points moved.
+                            "base_shift_correction": EqualsSubstitution(
+                                LaunchConfiguration("collision_high_cloud"), "/filtered_cloud"
+                            ),
+                        },
+                    ],
                     TF_REMAPPINGS,
                 ),
                 server(
