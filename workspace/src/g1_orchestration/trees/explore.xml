@@ -51,7 +51,7 @@
                   <ForceSuccess name="unless_boxed_in">
                     <StepClear name="step_clear_to_walk"/>
                   </ForceSuccess>
-                  <NavigateToPose name="walk_there" goal="{goal}"/>
+                  <NavigateToPose name="walk_there" pose="{goal}"/>
                   <ForceSuccess name="unless_boxed_in_there">
                     <StepClear name="step_clear_to_turn"/>
                   </ForceSuccess>

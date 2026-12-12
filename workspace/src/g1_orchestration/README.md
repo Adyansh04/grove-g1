@@ -50,7 +50,7 @@ has its own action-client base.
 
 | Leaf | Wraps | Ports |
 |---|---|---|
-| `NavigateToPose` | Nav2 `/navigate_to_pose` | In: `goal` as `"x;y;yaw"`, `frame_id`, `behavior_tree`. Out: `goal_yaw`. |
+| `NavigateToPose` | Nav2 `/navigate_to_pose` | In: `goal` as `"x;y;yaw"`, or `pose` (a `PoseStamped`, as canopy's `NextViewpoint` gives it), `frame_id`, `behavior_tree`. Out: `goal_yaw`. |
 | `ApproachObject` | `/g1_base_approach/approach_object` | `object_id`, `arm`, `working_yaw`, `use_current_heading`, `timeout_s` |
 | `Retreat` | `/g1_base_approach/retreat` | `distance`, `timeout_s` |
 | `StepClear` | `/g1_base_approach/step_clear` | `clearance`, `timeout_s`. Succeeds at once when already clear, so it can run before every Nav2 motion. |
@@ -65,11 +65,8 @@ has its own action-client base.
 | `LookFor` | the detector's `phrases`, then `/objects` | In: `objects` (`id` or `id=phrase`, comma-separated, waited on), `also` (asked for, not waited on), `detector`, `timeout_s`. Out: `first_id`, the first entry's id as the detector reports it (`O17` is `o17`). Answers RUNNING while it waits. |
 | `StopLooking` | the detector's `phrases` | `detector`, `timeout_s`. Empties the list, which idles the detector. |
 | `Grasp` | `/g1_vla_server/grasp` | `instruction`, `object_id`, `arm` |
-| `NextViewpoint` | `/canopy/next_viewpoint` | In: `strategy` (one of canopy's, such as `room_by_room`, `two_pass` or `target_search`; empty for its default), `target` (what `target_search` looks for), `retry_s`, `timeout_s`. Out: `goal`, `headings`, `viewpoint_id`, `room_id`, `kind` (`frontier`, `coverage`, `look_around` or `verify`), `target_id` (the object a verify look is about, or the find when done), `outcome`. `outcome` is `viewpoint`, `stuck`, `done` or `error`; a request canopy refuses (an unknown strategy, a search without a target) is an `error` at once. Fails on `done` or `error`, which ends a viewpoint loop. On `stuck` it succeeds, and the tree steps clear before asking again. |
-| `ReportViewpoint` | `/canopy/report_viewpoint` | `viewpoint_id`, `reached` |
+| `NextViewpoint`, `ReportViewpoint`, `SaveWorld`, `CleanUpWorld` | canopy's services | canopy_behaviors' nodes, registered here with the tree's node; their ports are in its README. `NextViewpoint` hands on `goal` as a `PoseStamped`, which `NavigateToPose` takes as `pose`, and fails at once on a request canopy refuses. A failure's reason reaches the mission result as a leaf's does. canopy's `FindObjects`, `GetApproachPose` and `LookAround` are registered with them. |
 | `ResolveTarget` | `/canopy/get_approach_pose` | In: `target` (object id, room, or label), `room`, `standoff`. Out: `goal`, `yaw`, `target_id`. |
-| `CleanUpWorld` | `/canopy/clean_up` | `timeout_s`. Takes out what canopy can tell is not an object, marked so a person can restore it. |
-| `SaveWorld` | `/canopy/save` | `timeout_s` |
 | `TurnTo` | Nav2 `/spin` | `yaw` in `frame`, `base_frame`, `yaw_rate`, `slack_s`. Turns by the difference from the current heading. |
 | `DriveStraight` | Nav2 `/drive_on_heading` | `direction` forward or backward, `distance` 0.1 to 2 m, `speed` (0.3, kept within 0.2 to 0.4), `slack_s`, `coast_m` (0.1, the gait's run-on after the stop, taken off the distance). Fails on Nav2's collision stop. |
 | `TurnBy` | Nav2 `/spin` | `degrees` -180 to 180 (positive left), `yaw_rate`, `slack_s`. A relative turn, no TF. |

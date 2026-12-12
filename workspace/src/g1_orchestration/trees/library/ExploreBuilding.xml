@@ -39,7 +39,7 @@
                           <ForceSuccess name="unless_boxed_in">
                             <StepClear name="step_clear_to_walk"/>
                           </ForceSuccess>
-                          <NavigateToPose name="walk_there" goal="{goal}"/>
+                          <NavigateToPose name="walk_there" pose="{goal}"/>
                           <ForceSuccess name="unless_boxed_in_there">
                             <StepClear name="step_clear_to_turn"/>
                           </ForceSuccess>
@@ -48,7 +48,7 @@
                               <ForceSuccess name="turn_even_if_short">
                                 <TurnTo name="face_heading" yaw="{heading}"/>
                               </ForceSuccess>
-                              <Sleep name="dwell_for_the_detector" msec="2500"/>
+                              <Sleep name="dwell_for_the_detector" msec="2000"/>
                             </Sequence>
                           </LoopDouble>
                           <ReportViewpoint name="report_reached" viewpoint_id="{viewpoint}" reached="true"/>

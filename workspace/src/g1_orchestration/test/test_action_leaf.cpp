@@ -411,13 +411,6 @@ TEST(ServiceLeaf, ClearCostmapsSpendsOneBudgetOnBothServicesNotOneEach)
     EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1700));
 }
 
-TEST(ServiceLeaf, ReportViewpointWithoutItsViewpointFailsAndSaysSo)
-{
-    StopRig rig(R"(<ReportViewpoint reached="true"/>)");
-    EXPECT_EQ(rig.tree.tickOnce(), BT::NodeStatus::FAILURE);
-    EXPECT_THAT(rig.failureText(), ::testing::HasSubstr("viewpoint_id is missing"));
-}
-
 TEST(StopGate, ATreeWithNoStopFlagRunsAsItAlwaysDid)
 {
     auto                         node = std::make_shared<rclcpp::Node>("test_no_stop_client");
