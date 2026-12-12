@@ -183,12 +183,32 @@ jobs:
             ccache-main-
             ccache-
 
+      - name: Install ctcache
+        run: |
+          # ctcache (https://github.com/matus-chochlik/ctcache, Boost Software License) reuses a
+          # file's clang-tidy result while its preprocessed source and the options are unchanged.
+          curl -fsSL -o /usr/local/bin/clang-tidy-cache \
+            https://raw.githubusercontent.com/matus-chochlik/ctcache/2cb1c2bdd86f5e56a9044908f7c36a8a04a30ca2/src/ctcache/clang_tidy_cache.py
+          real=$(command -v clang-tidy-18 || command -v clang-tidy)
+          printf '#!/bin/bash\nexec python3 /usr/local/bin/clang-tidy-cache %q "$@"\n' "$real" \
+            > /usr/local/bin/clang-tidy-cached
+          chmod +x /usr/local/bin/clang-tidy-cache /usr/local/bin/clang-tidy-cached
+          echo "CTCACHE_DIR=$GITHUB_WORKSPACE/.ctcache" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: .ctcache
+          key: ctcache-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ctcache-${{ github.ref_name }}-
+            ctcache-main-
+            ctcache-
       - name: Build
         working-directory: workspace
         run: |
           source /opt/ros/lyrical/setup.bash
           colcon build --symlink-install \
             --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+              -DG1_CLANG_TIDY_BINARY=/usr/local/bin/clang-tidy-cached \
             --event-handlers console_cohesion+ 2>&1 | tee build.log
           if grep -q "; skipping " build.log; then
             echo "::error::a lint tool is missing from the image, so its check was not built"
@@ -208,8 +228,19 @@ jobs:
           /opt/ros/lyrical/lib/rmw_zenoh_cpp/rmw_zenohd > zenohd.log 2>&1 &
           router=$!
           trap 'kill "$router"' EXIT
+          # canopy's own CI runs its tests on its pull requests: here they run on pushes to main and
+          # when a pull request moves the submodule.
+          packages='^(g1_|canopy|sam3_)'
+          base="${{ github.event.pull_request.base.sha }}"
+          if [[ -n "$base" ]]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            git -C .. fetch --quiet --depth=1 origin "$base"
+            if git -C .. diff --quiet "$base" HEAD -- workspace/src/canopy; then
+              packages='^(g1_|sam3_)'
+            fi
+          fi
           colcon test \
-            --packages-select-regex '^(g1_|canopy|sam3_)' \
+            --packages-select-regex "$packages" \
             --executor sequential \
             --return-code-on-test-failure \
             --ctest-args -LE simulator
@@ -242,6 +273,8 @@ jobs:
 
   coverage:
     needs: image
+    # Not a required check: measured on main after a merge rather than on every pull request.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     continue-on-error: true
     container:
