@@ -65,10 +65,17 @@ controller_server:
       plugin: "nav2_rotation_shim_controller::RotationShimController"
       angular_dist_threshold: 0.35        # ~20 deg. Untuned, and the first knob to try.
       forward_sampling_distance: 0.6
-      rotate_to_heading_angular_vel: 1.57 # g1_controllers clamps yaw rate to 0.9 rad/s anyway
-      # Not bound by ramp-don't-snap, which covers joint setpoints and blend weights: this is a
-      # velocity reference to a policy that balances and places its own steps.
-      max_angular_accel: 10.0
+      # The shim also makes the turn to the goal's heading once the robot stands within the goal
+      # checker's xy tolerance, slowing over the last part (sqrt(2 * max_angular_accel *
+      # remaining)) as the Spin behavior does. At full rate with no slowing the gait's lag carried
+      # the robot past the heading and it turned back and forth: in the apartment, 4.2 reversals
+      # and 25 s a goal against 1.8 and 12 s like this.
+      rotate_to_goal_heading: true
+      # It ramps from its own last command: the gait's sway makes the measured yaw rate too noisy
+      # to ramp from at this acceleration, and the turn barely started.
+      closed_loop: false
+      rotate_to_heading_angular_vel: 0.9  # g1_controllers' max_angular_speed
+      max_angular_accel: 1.0
       simulate_ahead_time: 1.0
 
       # The controller the shim hands over to once the robot faces the path. It reads only its
@@ -301,7 +308,12 @@ collision_monitor:
     state_topic: collision_monitor_state
     transform_tolerance: 0.3
     source_timeout: 1.0
-    base_shift_correction: true
+    # Moves every source's points with the robot from their stamp to now, so each command waits
+    # for odometry that new: with FAST-LIO's 10 Hz odometry the lab PCs got Nav2's stop about 1 s
+    # late, turning 60 deg past every heading. One switch for all sources: nav2.launch.py turns it
+    # on when MoveIt's /filtered_cloud, 1.2 to 1.7 s late, is the high band, and the late stop
+    # comes back with it.
+    base_shift_correction: false
     stop_pub_timeout: 2.0
     enable_stamped_cmd_vel: false
     # nervros_slow and nervros_stop take their shapes from NervROS (its collision_monitor tool), off
@@ -353,8 +365,8 @@ collision_monitor:
       max_height: 1.40
       enabled: true
       # MoveIt's /filtered_cloud (collision_high_cloud) arrives 1.2 to 1.7 s after its sweep; under
-      # the global 1.0 s the band reads as blind and every command stops. base_shift_correction
-      # moves its points with the robot meanwhile.
+      # the global 1.0 s the band reads as blind and every command stops. nav2.launch.py then turns
+      # on base_shift_correction, for every source, to move its points with the robot meanwhile.
       source_timeout: 2.5
 
 # Names the mask NervROS publishes from its keep-out zones (the G1 profile's [nav2] keepout_mask)
@@ -388,6 +400,10 @@ lifecycle_manager_navigation:
     autostart: true
     node_names: ["controller_server", "planner_server", "behavior_server", "bt_navigator",
                  "collision_monitor"]
+    # A server silent this long takes all of Nav2 down for good, s. Odometry gone for a few
+    # seconds, as while the simulator stalls, starves the collision monitor's heartbeat for that
+    # long; the default 4 s then left the rest of a run without navigation.
+    bond_timeout: 10.0
 
 # Up only with a route graph, as the server it manages.
 lifecycle_manager_route:

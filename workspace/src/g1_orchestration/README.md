@@ -50,7 +50,7 @@ has its own action-client base.
 
 | Leaf | Wraps | Ports |
 |---|---|---|
-| `NavigateToPose` | Nav2 `/navigate_to_pose` | In: `goal` as `"x;y;yaw"`, `frame_id`, `behavior_tree`. Out: `goal_yaw`. |
+| `NavigateToPose` | Nav2 `/navigate_to_pose` | In: `goal` as `"x;y;yaw"`, or `pose` (a `PoseStamped`, as canopy's `NextViewpoint` gives it), `frame_id`, `behavior_tree`. Out: `goal_yaw`. |
 | `ApproachObject` | `/g1_base_approach/approach_object` | `object_id`, `arm`, `working_yaw`, `use_current_heading`, `timeout_s` |
 | `Retreat` | `/g1_base_approach/retreat` | `distance`, `timeout_s` |
 | `StepClear` | `/g1_base_approach/step_clear` | `clearance`, `timeout_s`. Succeeds at once when already clear, so it can run before every Nav2 motion. |
@@ -65,11 +65,8 @@ has its own action-client base.
 | `LookFor` | the detector's `phrases`, then `/objects` | In: `objects` (`id` or `id=phrase`, comma-separated, waited on), `also` (asked for, not waited on), `detector`, `timeout_s`. Out: `first_id`, the first entry's id as the detector reports it (`O17` is `o17`). Answers RUNNING while it waits. |
 | `StopLooking` | the detector's `phrases` | `detector`, `timeout_s`. Empties the list, which idles the detector. |
 | `Grasp` | `/g1_vla_server/grasp` | `instruction`, `object_id`, `arm` |
-| `NextViewpoint` | `/canopy/next_viewpoint` | In: `mode` (`frontier` or `coverage`), `retry_s`, `timeout_s`. Out: `goal`, `headings`, `viewpoint_id`, `room_id`, `outcome`. `outcome` is `viewpoint`, `stuck`, `done` or `error`. Fails on `done` or `error`, which ends a viewpoint loop. On `stuck` it succeeds, and the tree steps clear before asking again. |
-| `ReportViewpoint` | `/canopy/report_viewpoint` | `viewpoint_id`, `reached` |
+| `NextViewpoint`, `ReportViewpoint`, `SaveWorld`, `CleanUpWorld` | canopy's services | canopy_behaviors' nodes, registered here with the tree's node; their ports are in its README. `NextViewpoint` hands on `goal` as a `PoseStamped`, which `NavigateToPose` takes as `pose`, and fails at once on a request canopy refuses. A failure's reason reaches the mission result as a leaf's does. canopy's `FindObjects`, `GetApproachPose` and `LookAround` are registered with them. |
 | `ResolveTarget` | `/canopy/get_approach_pose` | In: `target` (object id, room, or label), `room`, `standoff`. Out: `goal`, `yaw`, `target_id`. |
-| `CleanUpWorld` | `/canopy/clean_up` | `timeout_s`. Takes out what canopy can tell is not an object, marked so a person can restore it. |
-| `SaveWorld` | `/canopy/save` | `timeout_s` |
 | `TurnTo` | Nav2 `/spin` | `yaw` in `frame`, `base_frame`, `yaw_rate`, `slack_s`. Turns by the difference from the current heading. |
 | `DriveStraight` | Nav2 `/drive_on_heading` | `direction` forward or backward, `distance` 0.1 to 2 m, `speed` (0.3, kept within 0.2 to 0.4), `slack_s`, `coast_m` (0.1, the gait's run-on after the stop, taken off the distance). Fails on Nav2's collision stop. |
 | `TurnBy` | Nav2 `/spin` | `degrees` -180 to 180 (positive left), `yaw_rate`, `slack_s`. A relative turn, no TF. |
@@ -123,7 +120,7 @@ if the palette drifts. `test_tree_loads` fails if a tree names a leaf nobody reg
 | `pick_and_place_in_place.xml` | `world:=manipulation` | Pick the block, put it down at a fixed `odom` target, tuck, release. No driving. |
 | `sort_into_box.xml` | `world:=tabletop`, perception | Pick the red block from a cluttered table and drop it in the box. |
 | `vla_grasp_in_place.xml` | `world:=manipulation`, `vla:=true` | The learned grasp in place of a planned pick. |
-| `explore.xml` | Nav2, canopy's world model, a detector | Walks to frontiers until the LiDAR map is closed, then to camera viewpoints until every room has been seen, then cleans up and saves the world. Steps clear of furniture before each Nav2 motion. |
+| `explore.xml` | Nav2, canopy's world model, a detector | Walks canopy's viewpoints in the order of its default strategy (frontiers until the LiDAR map is closed, then one room after another) until every room has been seen, then cleans up and saves the world. Steps clear of furniture before each Nav2 motion. |
 | `TuckBothArms` | subtree of `pick_and_place.xml` | Both arms to `tucked`, each retried. One leaf per arm, because `both_arms` fails to execute a named posture on this stack while either arm alone succeeds. |
 
 ## The mission executor
@@ -199,6 +196,7 @@ keeps them in step (names, ports, limits, resources). The macros are flat: none 
 | `HandTo` | Brings one hand 10 cm over an object within reach, about 0.48 m from the shoulder (an id, or plain words for the nearest), with `MoveHand`, without grasping. | arms |
 | `FindInView` | Asks the detector for a phrase and waits for it on `/objects`, then idles the detector. Moves nothing. Hands on `object_id`, the name the detector reports it under (`red_mug`). | none |
 | `ExploreBuilding` | The loop of `trees/explore.xml`: frontiers until the map is closed, then canopy's viewpoints until every room is seen, then clean up and save. Explores for up to 23 minutes, since a whole run is longer than a mission may be, and saves. Running out of time is not a failure. A world model that cannot plan is. | `base` |
+| `SearchFor` | The loop of `trees/explore.xml` with canopy's `target_search` for `target`: each match looked at up close, then the rooms the target is likely in, then frontiers, and the rooms it is seldom in last. Succeeds once canopy reports it found; fails after 10 minutes, once every room is searched without it, or when the world model cannot plan. | `base` |
 
 An argument with `format: number` takes a decimal from its `min` to its `max`. The validator checks
 the range, and the catalog JSON carries it. In the simulator, a 1 m walk ended within 1 cm and a 90

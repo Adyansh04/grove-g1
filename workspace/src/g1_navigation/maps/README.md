@@ -3,16 +3,21 @@
 One occupancy grid per world that has a map. `localization.launch.py` picks the one for `world:=`:
 
 - `facility` for `navigation`.
-- `apartment` for `apartment`.
+- `apartment`, `home` and `warehouse` for the worlds of those names.
 - `facility` for anything else.
 
 `facility` is the `navigation` world (`g1_navigation_scene.xml`), mapped with `mode:=mapping`. It is
 361 by 359 cells at 5 cm, origin `[-9.05, -8.96]`. It covers the 18 by 18 m facility with all four
 rooms, the doorways, the shelving, the workbench and the pillars.
 
-`apartment` is the `apartment` world: 420 by 260 cells at 5 cm, origin `[-5.5, -6.5]`.
-`g1_bringup`'s `tools/build_world.py` rasterizes it from the scene instead of mapping it. See
-[worlds/README.md](../../g1_bringup/worlds/README.md).
+The other three are rasterized from their scenes by `g1_bringup`'s `tools/build_world.py`
+instead of mapped. See [worlds/README.md](../../g1_bringup/worlds/README.md).
+
+| Map | Cells at 5 cm | Origin |
+|---|---|---|
+| `apartment` | 420 by 260 | `[-5.5, -6.5]` |
+| `home` | 300 by 220 | `[-6.5, -5.5]` |
+| `warehouse` | 500 by 430 | `[-4.5, -8.0]` |
 
 ## Only the occupancy grid is committed
 

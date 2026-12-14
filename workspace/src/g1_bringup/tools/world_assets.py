@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetches the apartment world's third-party assets and converts them for MuJoCo 3.3.6.
+"""Fetches the built worlds' third-party assets and converts them for MuJoCo 3.3.6.
 
 Every model becomes one OBJ per material plus 1K PNG diffuse textures, in metres, Z up, with the
 origin at the centre of its footprint on the floor and its front facing -y. Building textures
@@ -19,8 +19,10 @@ import pathlib
 import shutil
 import sys
 import time
+import urllib.parse
 import urllib.request
 import zipfile
+from xml.etree import ElementTree
 
 import mujoco
 import numpy as np
@@ -40,6 +42,12 @@ POLYHAVEN_API = "https://api.polyhaven.com"
 GSO_RAW = "https://raw.githubusercontent.com/kevinzakka/mujoco_scanned_objects/main/models"
 NVIDIA_REPO = "nvidia/PhysicalAI-Robotics-Manipulation-Objects-Kitchen-MJCF"
 NVIDIA_RAW = f"https://huggingface.co/datasets/{NVIDIA_REPO}/resolve/main/fixtures_lightwheel"
+FUEL_API = "https://fuel.gazebosim.org/1.0"
+# Fuel's licence names, written the way the other sources' are.
+FUEL_LICENSES = {
+    "Creative Commons Attribution 4.0 International": "CC BY 4.0",
+    "Creative Commons Zero v1.0 Universal": "CC0 1.0",
+}
 
 # Poly Haven asks API clients to identify themselves.
 USER_AGENT = "grove-g1-world-assets/1.0"
@@ -58,6 +66,10 @@ SOURCES = {
         "source": "NVIDIA PhysicalAI Kitchen MJCF (Lightwheel fixtures)",
         "author": "NVIDIA",
         "license": "CC BY 4.0",
+    },
+    # Author and licence are per model, from Fuel's record of it.
+    "fuel": {
+        "source": "Gazebo Fuel",
     },
 }
 
@@ -135,6 +147,44 @@ MODELS = {
     "gso_serum_box": {"class": "box", "gso": "Perricone_MD_Vitamin_C_Ester_Serum"},
     "gso_toy_elephant": {"class": "toy_elephant", "gso": "Elephant"},
     "gso_organizer_tray": {"class": "tray", "gso": "Design_Ideas_Drawer_Store_Organizer"},
+    # The flat.
+    "ph_sofa_03": {"class": "sofa", "polyhaven": "sofa_03"},
+    "ph_coffee_table_round_01": {"class": "coffee_table", "polyhaven": "coffee_table_round_01"},
+    "ph_side_table_01": {"class": "side_table", "polyhaven": "side_table_01"},
+    "ph_mid_century_lounge_chair": {"class": "armchair", "polyhaven": "mid_century_lounge_chair"},
+    # A pedestal table 1.0 m tall as modelled; at dining height it is 1.06 m across.
+    "ph_round_wooden_table_01": {
+        "class": "dining_table",
+        "polyhaven": "round_wooden_table_01",
+        "height": 0.76,
+    },
+    # A 0.55 m bench-height table as modelled; at table height it is 2.5 by 0.9 m.
+    "ph_wooden_table_01": {"class": "table", "polyhaven": "WoodenTable_01", "height": 0.75},
+    "ph_painted_wooden_nightstand": {
+        "class": "nightstand",
+        "polyhaven": "painted_wooden_nightstand",
+    },
+    "ph_drawer_cabinet": {"class": "cabinet", "polyhaven": "drawer_cabinet"},
+    "ph_wicker_basket_01": {"class": "basket", "polyhaven": "wicker_basket_01"},
+    "fuel_toilet": {"class": "toilet", "fuel": "OpenRobotics/Toilet", "yaw": -90},
+    "fuel_bathroom_sink": {"class": "sink", "fuel": "OpenRobotics/BathroomSink"},
+    "fuel_kitchen_sink": {"class": "sink", "fuel": "OpenRobotics/KitchenSink", "yaw": -90},
+    # The warehouse.
+    "fuel_pallet_rack": {"class": "pallet_rack", "fuel": "OpenRobotics/Pallet_Rack"},
+    "fuel_pallet": {"class": "pallet", "fuel": "OpenRobotics/Pallet_Standard"},
+    "fuel_forklift": {"class": "forklift", "fuel": "OpenRobotics/Forklift", "yaw": 180},
+    "fuel_pallet_jack": {"class": "pallet_jack", "fuel": "OpenRobotics/Pallet_Jack"},
+    "fuel_storage_rack": {"class": "shelf", "fuel": "OpenRobotics/StorageRack"},
+    "ph_rollershutter_door": {"class": "roller_door", "polyhaven": "rollershutter_door"},
+    "ph_industrial_storage_cart": {"class": "cart", "polyhaven": "industrial_storage_cart"},
+    "ph_fire_extinguisher_01": {
+        "class": "fire_extinguisher",
+        "polyhaven": "korean_fire_extinguisher_01",
+    },
+    "ph_wooden_crate_01": {"class": "crate", "polyhaven": "wooden_crate_01"},
+    "ph_plastic_crate_01": {"class": "crate", "polyhaven": "plastic_crate_01"},
+    "ph_steel_frame_shelves_02": {"class": "shelf", "polyhaven": "steel_frame_shelves_02"},
+    "ph_plastic_monobloc_chair_01": {"class": "chair", "polyhaven": "plastic_monobloc_chair_01"},
 }
 
 # Tiling diffuse maps for floors, walls and the countertop, by Poly Haven id.
@@ -144,6 +194,11 @@ TEXTURES = {
     "tex_concrete_floor": "concrete_floor_worn_001",
     "tex_plaster_wall": "plastered_wall",
     "tex_marble": "marble_01",
+    "tex_wood_floor_worn": "wood_floor_worn",
+    "tex_interior_tiles": "interior_tiles",
+    "tex_painted_plaster_wall": "painted_plaster_wall",
+    "tex_hangar_concrete_floor": "hangar_concrete_floor",
+    "tex_precast_concrete_wall": "precast_concrete_wall",
 }
 
 
@@ -276,17 +331,28 @@ def polyhaven_parts(ph_id, cache):
     for relative, include in sorted(gltf["include"].items()):
         fetch(include["url"], root / relative)
 
-    scene = trimesh.load_scene(path, process=False)
+    return scene_parts(trimesh.load_scene(path, process=False), Y_UP_TO_Z_UP)
+
+
+def scene_parts(scene, to_world):
+    """One part per mesh of a trimesh scene, its vertices mapped by the 3x3 `to_world`.
+
+    The look comes from glTF's PBR base colour or, for an OBJ, its MTL's diffuse map and colour.
+    """
     parts = []
     for node in sorted(scene.graph.nodes_geometry):
         transform, name = scene.graph[node]
         mesh = scene.geometry[name]
-        vertices = trimesh.transform_points(mesh.vertices, transform) @ Y_UP_TO_Z_UP.T
+        vertices = trimesh.transform_points(mesh.vertices, transform) @ to_world.T
         visual = mesh.visual
         material = getattr(visual, "material", None)
         uv = getattr(visual, "uv", None)
         image = getattr(material, "baseColorTexture", None)
+        if image is None:
+            image = getattr(material, "image", None)
         factor = getattr(material, "baseColorFactor", None)
+        if factor is None:
+            factor = getattr(material, "diffuse", None)
         rgba = [1.0, 1.0, 1.0, 1.0] if factor is None else np.asarray(factor) / 255.0
         if image is None or uv is None:
             image, uv = None, None
@@ -320,6 +386,50 @@ def gso_credit(name):
         **SOURCES["gso"],
         "name": name.replace("_", " "),
         "url": f"https://github.com/kevinzakka/mujoco_scanned_objects/tree/main/models/{name}",
+    }
+
+
+def fuel_model(ref, cache):
+    """Downloads and unpacks the Fuel model `<owner>/<name>` once; returns its folder."""
+    owner, name = ref.split("/")
+    quoted = urllib.parse.quote(name)
+    root = cache / "fuel" / owner / name
+    archive = fetch(
+        f"{FUEL_API}/{owner}/models/{quoted}/tip/{quoted}.zip",
+        cache / "fuel" / owner / f"{name}.zip",
+    )
+    if not (root / "model.sdf").exists():
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(root)
+    return root
+
+
+def fuel_parts(ref, cache):
+    """The parts of the mesh the model's first visual draws, at the visual's scale. Gazebo meshes
+    are Z up, glTF ones included, so nothing turns them."""
+    root = fuel_model(ref, cache)
+    mesh = ElementTree.parse(root / "model.sdf").find(".//visual/geometry/mesh")
+    if mesh is None:
+        raise ValueError(f"Fuel model {ref} has no mesh visual")
+    uri = mesh.findtext("uri").strip()
+    # model://<name>/<path> names a file inside the model's own folder.
+    path = root / (uri.split("/", 3)[3] if uri.startswith("model://") else uri)
+    scale = [float(v) for v in (mesh.findtext("scale") or "1 1 1").split()]
+    return scene_parts(trimesh.load_scene(path, process=False), np.diag(scale))
+
+
+def fuel_credit(ref, cache):
+    owner, name = ref.split("/")
+    info = fetch_json(
+        f"{FUEL_API}/{owner}/models/{urllib.parse.quote(name)}",
+        cache / "fuel" / owner / f"{name}.info.json",
+    )
+    return {
+        **SOURCES["fuel"],
+        "name": info["name"],
+        "author": info["owner"],
+        "license": FUEL_LICENSES.get(info["license_name"], info["license_name"]),
+        "url": f"https://app.gazebosim.org/{owner}/fuel/models/{urllib.parse.quote(name)}",
     }
 
 
@@ -414,6 +524,8 @@ def convert_model(asset_id, spec, out, cache):
         credit, _ = polyhaven_credit(spec["polyhaven"], cache)
     elif "gso" in spec:
         parts, credit = gso_parts(spec["gso"], cache), gso_credit(spec["gso"])
+    elif "fuel" in spec:
+        parts, credit = fuel_parts(spec["fuel"], cache), fuel_credit(spec["fuel"], cache)
     else:
         parts, credit = nvidia_parts(spec["nvidia"], cache), nvidia_credit(spec["nvidia"])
 

@@ -7,6 +7,8 @@
 
 #include <behaviortree_cpp/xml_parsing.h>
 
+#include <canopy_behaviors/nodes.hpp>
+#include <optional>
 #include <string>
 
 #include "g1_orchestration/skills/approach_object.hpp"
@@ -45,16 +47,19 @@ void registerSkillNodes(BT::BehaviorTreeFactory& factory, const RosContext& cont
     registerLeaf<ClearOctomap>(factory, "ClearOctomap", context);
     registerLeaf<AcquireArm>(factory, "AcquireArm", context);
     registerLeaf<ReleaseArm>(factory, "ReleaseArm", context);
-    registerLeaf<NextViewpoint>(factory, "NextViewpoint", context);
-    registerLeaf<ReportViewpoint>(factory, "ReportViewpoint", context);
     registerLeaf<ResolveTarget>(factory, "ResolveTarget", context);
-    registerLeaf<SaveWorld>(factory, "SaveWorld", context);
-    registerLeaf<CleanUpWorld>(factory, "CleanUpWorld", context);
     registerLeaf<TurnTo>(factory, "TurnTo", context);
     registerLeaf<DriveStraight>(factory, "DriveStraight", context);
     registerLeaf<TurnBy>(factory, "TurnBy", context);
     registerLeaf<MoveHand>(factory, "MoveHand", context);
     registerLeaf<Wait>(factory, "Wait", context);
+    // NextViewpoint, ReportViewpoint, SaveWorld, CleanUpWorld and canopy's other nodes. A factory
+    // made only for the node models has no node, and makes no trees.
+    canopy_behaviors::registerNodes(
+        factory,
+        context.node != nullptr ? std::optional<canopy_behaviors::RosHandle>(
+                                      canopy_behaviors::RosHandle::of(context.node)) :
+                                  std::nullopt);
 }
 
 std::string nodeModelXml(const BT::BehaviorTreeFactory& factory)

@@ -29,20 +29,6 @@
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
 
-# A name:=value this script reads itself, into TAKEN, taken out of what goes to the bringup
-# launch. Not in a $(...): a subshell would leave LAUNCH_ARGS as it was.
-take_arg() {
-    local name=$1 value=$2 kept="" arg
-    for arg in $LAUNCH_ARGS; do
-        if [[ "$arg" == "$name":=* ]]; then
-            value=${arg#*:=}
-        else
-            kept+=" $arg"
-        fi
-    done
-    LAUNCH_ARGS=$kept
-    TAKEN=$value
-}
 take_arg saved nervros-apartment
 SAVED_NAME=$TAKEN
 take_arg world apartment
@@ -110,6 +96,7 @@ prepare_worlds() {
         echo "no saved world in data/worlds/$SAVED_NAME; map one with: $0 map name:=$SAVED_NAME" >&2
         exit 1
     fi
+    check_world "$saved"
     if [[ "$VARIANT" == map ]]; then
         # A world already mapped is kept: pick another name, or delete it to map it again.
         if [[ -f "$ROOT/data/worlds/$MAP_NAME/world.yaml" ]]; then

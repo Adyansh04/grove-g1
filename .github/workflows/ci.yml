@@ -183,12 +183,35 @@ jobs:
             ccache-main-
             ccache-
 
+      - name: Install ctcache
+        id: ctcache
+        run: |
+          # ctcache (https://github.com/matus-chochlik/ctcache, Boost Software License) skips a file
+          # whose preprocessed source, config and options passed before; a finding is never stored.
+          curl -fsSL -o /usr/local/bin/clang-tidy-cache \
+            https://raw.githubusercontent.com/matus-chochlik/ctcache/2cb1c2bdd86f5e56a9044908f7c36a8a04a30ca2/src/ctcache/clang_tidy_cache.py
+          real=$(command -v clang-tidy)
+          printf '#!/bin/bash\nexec python3 /usr/local/bin/clang-tidy-cache %q "$@"\n' "$real" \
+            > /usr/local/bin/clang-tidy-cached
+          chmod +x /usr/local/bin/clang-tidy-cache /usr/local/bin/clang-tidy-cached
+          echo "CTCACHE_DIR=$GITHUB_WORKSPACE/.ctcache" >> "$GITHUB_ENV"
+          # ctcache does not hash clang-tidy's version: a new one, with new checks, starts empty.
+          echo "version=$("$real" --version | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: .ctcache
+          key: ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-
+            ctcache-${{ steps.ctcache.outputs.version }}-main-
+            ctcache-${{ steps.ctcache.outputs.version }}-
       - name: Build
         working-directory: workspace
         run: |
           source /opt/ros/lyrical/setup.bash
           colcon build --symlink-install \
             --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+              -DG1_CLANG_TIDY_BINARY=/usr/local/bin/clang-tidy-cached \
             --event-handlers console_cohesion+ 2>&1 | tee build.log
           if grep -q "; skipping " build.log; then
             echo "::error::a lint tool is missing from the image, so its check was not built"
@@ -208,8 +231,19 @@ jobs:
           /opt/ros/lyrical/lib/rmw_zenoh_cpp/rmw_zenohd > zenohd.log 2>&1 &
           router=$!
           trap 'kill "$router"' EXIT
+          # canopy's own CI runs its tests on its pull requests: here they run on pushes to main and
+          # on a pull request that moves the submodule or changes the image or this workflow.
+          packages='^(g1_|canopy|sam3_)'
+          base="${{ github.event.pull_request.base.sha }}"
+          if [[ -n "$base" ]]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            git -C .. fetch --quiet --depth=1 origin "$base"
+            if git -C .. diff --quiet "$base" HEAD -- workspace/src/canopy .devcontainer .github; then
+              packages='^(g1_|sam3_)'
+            fi
+          fi
           colcon test \
-            --packages-select-regex '^(g1_|canopy|sam3_)' \
+            --packages-select-regex "$packages" \
             --executor sequential \
             --return-code-on-test-failure \
             --ctest-args -LE simulator
@@ -242,6 +276,8 @@ jobs:
 
   coverage:
     needs: image
+    # Not a required check: measured on main after a merge rather than on every pull request.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     continue-on-error: true
     container:

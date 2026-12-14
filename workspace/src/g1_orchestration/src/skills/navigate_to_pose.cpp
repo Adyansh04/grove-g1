@@ -5,6 +5,7 @@
 
 #include "g1_orchestration/skills/navigate_to_pose.hpp"
 
+#include <cmath>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav2_msgs/action/compute_path_to_pose.hpp>
 #include <nav2_msgs/action/follow_path.hpp>
@@ -74,7 +75,10 @@ NavigateToPose::NavigateToPose(
 BT::PortsList NavigateToPose::providedPorts()
 {
     return providedBasicPorts({
-        BT::InputPort<Station>("goal", "Where to drive to, as 'x;y;yaw'."),
+        BT::InputPort<Station>("goal", "Where to drive to, as 'x;y;yaw'; or pose."),
+        BT::InputPort<geometry_msgs::msg::PoseStamped>(
+            "pose",
+            "Where to drive to, in its own frame, as canopy's NextViewpoint gives it."),
         BT::InputPort<std::string>("frame_id", "map", "Frame the goal is expressed in."),
         BT::InputPort<std::string>(
             "behavior_tree",
@@ -88,16 +92,24 @@ BT::PortsList NavigateToPose::providedPorts()
 
 bool NavigateToPose::fillGoal(Goal& goal)
 {
-    const auto station = getInput<Station>("goal");
-    if (!station)
+    goal.behavior_tree = getInput<std::string>("behavior_tree").value_or("");
+    if (const auto station = getInput<Station>("goal"))
     {
-        RCLCPP_ERROR(node_->get_logger(), "[%s] %s", name().c_str(), station.error().c_str());
+        goal.pose = toPose(*station, getInput<std::string>("frame_id").value_or("map"));
+        setOutput("goal_yaw", station->yaw);
+        return true;
+    }
+    const auto pose = getInput<geometry_msgs::msg::PoseStamped>("pose");
+    if (!pose)
+    {
+        RCLCPP_ERROR(node_->get_logger(), "[%s] needs goal or pose", name().c_str());
         return false;
     }
-    goal.pose          = toPose(*station, getInput<std::string>("frame_id").value_or("map"));
-    goal.behavior_tree = getInput<std::string>("behavior_tree").value_or("");
-
-    setOutput("goal_yaw", station->yaw);
+    goal.pose     = *pose;
+    const auto& q = pose->pose.orientation;
+    setOutput(
+        "goal_yaw",
+        std::atan2(2.0 * ((q.w * q.z) + (q.x * q.y)), 1.0 - (2.0 * ((q.y * q.y) + (q.z * q.z)))));
     return true;
 }
 

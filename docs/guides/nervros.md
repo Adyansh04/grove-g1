@@ -44,7 +44,8 @@ and where things are from the start.
 
 canopy writes into its world, so the demo gives it a copy, `data/worlds/nervros-apartment`, made
 once and kept. Delete it to start again from the committed map. The robot localizes on that map's
-own grid, which the saved world needs to resume.
+own grid, which the saved world needs to resume. A copy saved by an older canopy, in its retired
+`G1WM` format, is refused with the one command that upgrades it in place.
 
 In the container, the demo runs the apartment with AMCL, Nav2 and the arm stack (MoveIt and the
 pick and place skills), canopy on the copy with the mock detector, and the executor. The mock

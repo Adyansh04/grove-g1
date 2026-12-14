@@ -50,6 +50,10 @@ function(_g1_add_clang_format_test)
   )
 endfunction()
 
+# What the clang_tidy tests run as clang-tidy: empty for clang-tidy itself, or a wrapper such as
+# CI's result cache, which skips a file whose preprocessed source and options are unchanged.
+set(G1_CLANG_TIDY_BINARY "" CACHE STRING "clang-tidy, or a wrapper, for the clang_tidy tests")
+
 function(_g1_add_clang_tidy_test)
   file(GLOB_RECURSE _sources "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
   if(NOT _sources)
@@ -76,9 +80,13 @@ function(_g1_add_clang_tidy_test)
 
   # Labelled so `--ctest-args -LE clang_tidy` skips it for a fast local loop. CI runs it. Only the
   # package's own files: the compile database also lists gtest's and gmock's sources.
+  set(_binary)
+  if(G1_CLANG_TIDY_BINARY)
+    set(_binary -clang-tidy-binary ${G1_CLANG_TIDY_BINARY})
+  endif()
   add_test(
     NAME clang_tidy_check_${PROJECT_NAME}
-    COMMAND ${RUN_CLANG_TIDY_EXECUTABLE} -p ${CMAKE_BINARY_DIR} -quiet -j 4 ${_gcc_args}
+    COMMAND ${RUN_CLANG_TIDY_EXECUTABLE} -p ${CMAKE_BINARY_DIR} -quiet -j 4 ${_binary} ${_gcc_args}
             "^${CMAKE_CURRENT_SOURCE_DIR}/"
   )
   # g1_orchestration takes about 9 min on a workstation and over 15 on a CI runner.

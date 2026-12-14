@@ -270,6 +270,25 @@ skills:
     max_duration_s: 1500
     template: ExploreBuilding
 
+  - name: SearchFor
+    description: >-
+      Look for one thing the world model has not found, such as a mug: look at each likely match
+      up close, then search the rooms it is likeliest in and the parts of the building not mapped
+      yet. Succeeds once it is found (find_objects then has it); fails after 10 minutes or once
+      every room is searched without it. Use it when find_objects finds nothing and the rooms are
+      not all well seen. Send it as a mission of its own.
+    args:
+      - name: target
+        type: string
+        description: What to look for, as find_objects is asked, such as "mug".
+    requires: []
+    effects: []
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 600
+    template: SearchFor
+
   - name: ArmTo
     description: >-
       Move one arm to a named pose and hold it there: home (down by the side), ready (raised,

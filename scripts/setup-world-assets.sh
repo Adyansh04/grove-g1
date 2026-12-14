@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# Fetches the apartment world's third-party meshes and textures into workspace/assets/ and
-# converts them for MuJoCo. world:=apartment needs them; every other world runs without.
+# Fetches the third-party meshes and textures of the built worlds into workspace/assets/ and
+# converts them for MuJoCo. world:=apartment, home and warehouse need them; the others run without.
 #
 #   ./scripts/setup-world-assets.sh
 #   ./scripts/setup-world-assets.sh --only ph_sofa_02 --force
 #   WORLDGEN_HOME=/opt/grove-worldgen ./scripts/setup-world-assets.sh
 #
 # Idempotent: converted assets are skipped and downloads are cached in workspace/assets/.downloads,
-# about 0.3 GB, safe to delete once converted. Arguments go to tools/world_assets.py.
+# about 0.4 GB, safe to delete once converted. Arguments go to tools/world_assets.py.
 #
 # Runs on the host, not in the container: the converter needs mujoco, trimesh and pillow, which
 # the dev image lacks. The container sees the result through its workspace mount.

@@ -1,0 +1,30 @@
+# Over canopy's detector.yaml for world_model.launch.py detector:=true world:=warehouse, in place of
+# detector_sam3.yaml: SAM 3.1 in TensorRT asked for what a warehouse holds. Each phrase costs SAM
+# 3.1's decoder about 41 ms a frame, so the household words the warehouse lacks are left out:
+# 0.9 s a frame for these 21.
+/**:
+  ros__parameters:
+    segment_service: "/segment_objects"
+
+    phrases:
+      - pallet
+      - pallet rack
+      - shelving unit
+      - forklift
+      - pallet jack
+      - cardboard box
+      - crate
+      - fire extinguisher
+      - rolling cart
+      - garage door
+      - chair
+      - table
+      - desk
+      - laptop
+      - mug
+      - refrigerator
+      - microwave
+      - kettle
+      - kitchen counter
+      - cabinet
+      - trash can

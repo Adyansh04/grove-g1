@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Builds the apartment world from worlds/apartment.yaml and workspace/assets/manifest.yaml.
+"""Builds a world from its plan, worlds/<world>.yaml, and workspace/assets/manifest.yaml.
 
 Writes, deterministically:
-  mjcf/g1_apartment_scene.xml              the scene, asset paths under @GROVE_ASSETS@/
-  worlds/apartment.truth.yaml              rooms, doorways and objects for scoring
-  config/sim_sensors_apartment.yaml        sim_sensors.yaml tracking every prop
-  g1_navigation/maps/apartment.{pgm,yaml}  the occupancy grid, rasterised from the scene
+  mjcf/g1_<world>_scene.xml              the scene, asset paths under @GROVE_ASSETS@/
+  worlds/<world>.truth.yaml              rooms, doorways and objects for scoring
+  config/sim_sensors_<world>.yaml        sim_sensors.yaml tracking every prop
+  g1_navigation/maps/<world>.{pgm,yaml}  the occupancy grid, rasterised from the scene
 
-Host-side tooling in the worldgen venv, after tools/world_assets.py:
+Host-side tooling in the worldgen venv, after tools/world_assets.py; the plan defaults to the
+apartment's:
 
-    ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py
+    ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py \
+        --plan workspace/src/g1_bringup/worlds/home.yaml
 """
 
 import argparse
@@ -20,7 +22,7 @@ import re
 import mujoco
 import numpy as np
 import yaml
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 BRINGUP = pathlib.Path(__file__).resolve().parents[1]
@@ -146,72 +148,135 @@ class Prop:
         return (self.x, self.y, self.z_base + self.size[2] / 2.0)
 
 
-def wall_segments(plan):
-    """Axis-aligned wall boxes with the doorways cut out, and a lintel over each doorway.
+def outline_corners(plan: dict) -> list[list[float]]:
+    """The outline's corners in order: `outline` is a [[x0, y0], [x1, y1]] rectangle, or a polygon
+    of three or more corners."""
+    outline = plan["outline"]
+    if len(outline) == 2:
+        (x0, y0), (x1, y1) = outline
+        return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    if len(outline) < 3:
+        raise ValueError(f"outline {outline} is neither a rectangle nor a polygon")
+    return outline
 
-    A segment is (horizontal, fixed, start, end, jambs): `fixed` is the coordinate across the
-    wall and `jambs` says which ends face a doorway, the only end faces left exposed.
+
+def outline_bounds(plan: dict) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The outline's bounding box, ((x0, y0), (x1, y1)): the floor's and the map's extent."""
+    xs, ys = zip(*outline_corners(plan), strict=True)
+    return (float(min(xs)), float(min(ys))), (float(max(xs)), float(max(ys)))
+
+
+def canonical(vx: float, vy: float) -> tuple[float, float]:
+    """The one of v and -v that points along +x, or along +y when v is vertical."""
+    return (-vx, -vy) if vx < -1e-12 or (abs(vx) <= 1e-12 and vy < 0.0) else (vx, vy)
+
+
+def wall_frame(a: list[float], b: list[float]) -> tuple:
+    """A wall line's frame, (origin, along, across): the line's point nearest the world origin and
+    unit vectors along and across it. The same for either drawn direction, so a wall along x runs
+    along +x and faces +y, and one along y runs along +y and faces +x."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length < 1e-9:
+        raise ValueError(f"wall {a}-{b} has no length")
+    ux, uy = canonical(dx / length, dy / length)
+    nx, ny = canonical(-uy, ux)
+    s = a[0] * ux + a[1] * uy
+    return (a[0] - s * ux, a[1] - s * uy), (ux, uy), (nx, ny)
+
+
+def wall_point(frame: tuple, along: float, across: float = 0.0) -> tuple[float, float]:
+    """The point `along` the wall's line from its origin and `across` it, in world x-y."""
+    (ox, oy), (ux, uy), (nx, ny) = frame
+    return (ox + along * ux + across * nx, oy + along * uy + across * ny)
+
+
+def wall_segments(plan):
+    """Wall boxes along each centreline, at any angle, with the doorways cut out, and a lintel
+    over each doorway.
+
+    A segment is (frame, start, end, jambs): positions along the line's `wall_frame`, and `jambs`
+    says which ends face a doorway, the only end faces left exposed.
     """
-    (x0, y0), (x1, y1) = plan["outline"]
-    lines = [
-        [[x0, y0], [x1, y0]],
-        [[x1, y0], [x1, y1]],
-        [[x1, y1], [x0, y1]],
-        [[x0, y1], [x0, y0]],
-    ] + plan["walls"]
+    corners = outline_corners(plan)
+    lines = [[corners[i], corners[(i + 1) % len(corners)]] for i in range(len(corners))]
+    lines += plan["walls"]
     thickness = plan["wall"]["thickness"]
     segments, lintels, used = [], [], set()
-    for (ax, ay), (bx, by) in lines:
-        horizontal = abs(ay - by) < 1e-9
-        if not horizontal and abs(ax - bx) > 1e-9:
-            raise ValueError(f"wall {(ax, ay)}-{(bx, by)} is not axis-aligned")
-        fixed, lo, hi = (ay, *sorted((ax, bx))) if horizontal else (ax, *sorted((ay, by)))
+    for a, b in lines:
+        frame = wall_frame(a, b)
+        (ox, oy), (ux, uy), (nx, ny) = frame
+        lo, hi = sorted(((a[0] - ox) * ux + (a[1] - oy) * uy, (b[0] - ox) * ux + (b[1] - oy) * uy))
         # Walls run half a thickness past their ends, so corners and junctions close.
         cuts = [(lo - thickness / 2.0, lo - thickness / 2.0, False)]
         for i, door in enumerate(plan["doorways"]):
-            along, across = door["centre"] if horizontal else door["centre"][::-1]
-            if abs(across - fixed) < 1e-9 and lo < along < hi and i not in used:
+            rx, ry = door["centre"][0] - ox, door["centre"][1] - oy
+            along, across = rx * ux + ry * uy, rx * nx + ry * ny
+            if abs(across) < 1e-6 and lo < along < hi and i not in used:
                 cut = (along - door["width"] / 2.0, along + door["width"] / 2.0)
                 cuts.append((*cut, True))
-                lintels.append((horizontal, fixed, *cut, (False, False)))
+                lintels.append((frame, *cut, (False, False)))
                 used.add(i)
         cuts.append((hi + thickness / 2.0, hi + thickness / 2.0, False))
         cuts.sort()
         for (_, start, door_before), (end, _, door_after) in zip(cuts, cuts[1:], strict=False):
             if end - start > 1e-6:
-                segments.append((horizontal, fixed, start, end, (door_before, door_after)))
+                segments.append((frame, start, end, (door_before, door_after)))
     if len(used) != len(plan["doorways"]):
         missing = [d["centre"] for i, d in enumerate(plan["doorways"]) if i not in used]
         raise ValueError(f"doorways not on any wall: {missing}")
     return segments, lintels
 
 
+def face_xml(x, y, nx, ny, half_w, half_h, zc):
+    # A plane faces its local +z; x = up x normal and y = up give that.
+    return (
+        f'pos="{fmt(x, y, zc)}" xyaxes="{fmt(-ny, nx, 0, 0, 0, 1)}" '
+        f'size="{fmt(half_w, half_h, FACE_GRID_M)}"'
+    )
+
+
 def wall_faces(segment, thickness, z_lo, z_hi):
     """Plane geoms over a wall box's exposed vertical faces: MuJoCo's box texturing smears a 2D
     texture across vertical faces, and a plane maps it by its own x-y."""
-    horizontal, fixed, start, end, jambs = segment
+    frame, start, end, jambs = segment
+    (ux, uy), (nx, ny) = frame[1], frame[2]
     mid, half_len = (start + end) / 2, (end - start) / 2
     half_h, zc = (z_hi - z_lo) / 2, (z_hi + z_lo) / 2
     faces = []  # (centre x, centre y, outward normal x, y, half width)
     for side in (-1.0, 1.0):
-        offset = fixed + side * (thickness / 2 + FACE_OFFSET_M)
-        faces.append(
-            (mid, offset, 0.0, side, half_len) if horizontal else (offset, mid, side, 0.0, half_len)
-        )
+        x, y = wall_point(frame, mid, side * (thickness / 2 + FACE_OFFSET_M))
+        faces.append((x, y, side * nx, side * ny, half_len))
     for jamb, at, side in ((jambs[0], start, -1.0), (jambs[1], end, 1.0)):
         if jamb:
-            along = at + side * FACE_OFFSET_M
-            faces.append(
-                (along, fixed, side, 0.0, thickness / 2)
-                if horizontal
-                else (fixed, along, 0.0, side, thickness / 2)
-            )
-    # A plane faces its local +z; x = up x normal and y = up give that.
-    return [
-        f'pos="{fmt(x, y, zc)}" xyaxes="{fmt(-ny, nx, 0, 0, 0, 1)}" '
-        f'size="{fmt(half_w, half_h, FACE_GRID_M)}"'
-        for x, y, nx, ny, half_w in faces
+            x, y = wall_point(frame, at + side * FACE_OFFSET_M)
+            faces.append((x, y, side * ux, side * uy, thickness / 2))
+    return [face_xml(*face, half_h, zc) for face in faces]
+
+
+def pillar_xml(i, pillar, height):
+    """A free-standing column of the building, drawn like a wall: a group 2 box under textured
+    planes on its four sides. Part of the structure, so not an object in the ground truth."""
+    x, y = pillar["centre"]
+    sx, sy = pillar["size"]
+    yaw = float(pillar.get("yaw", 0.0))
+    quat = "" if yaw % 360 == 0 else f' quat="{fmt(*yaw_quat(yaw))}"'
+    lines = [
+        f'    <geom name="pillar_{i}" class="apt_wall" pos="{fmt(x, y, height / 2)}" '
+        f'size="{fmt(sx / 2, sy / 2, height / 2)}"{quat}/>'
     ]
+    for (nx, ny), offset, half_w in (
+        ((1.0, 0.0), sx / 2, sy / 2),
+        ((-1.0, 0.0), sx / 2, sy / 2),
+        ((0.0, 1.0), sy / 2, sx / 2),
+        ((0.0, -1.0), sy / 2, sx / 2),
+    ):
+        nx, ny = rotate((nx, ny), yaw)
+        at = (x + nx * (offset + FACE_OFFSET_M), y + ny * (offset + FACE_OFFSET_M))
+        lines.append(
+            f'    <geom class="apt_wall_face" {face_xml(*at, nx, ny, half_w, height / 2, height / 2)}/>'
+        )
+    return lines
 
 
 def asset_path(asset_id, file, root):
@@ -320,7 +385,7 @@ def scene_xml(plan, props, manifest, root):
     segments, lintels = wall_segments(plan)
     thickness, height = plan["wall"]["thickness"], plan["wall"]["height"]
     lintel_z = plan["wall"]["lintel"]
-    (x0, y0), (x1, y1) = plan["outline"]
+    (x0, y0), (x1, y1) = outline_bounds(plan)
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     extent = 0.5 * math.hypot(x1 - x0, y1 - y0)
 
@@ -414,16 +479,27 @@ def scene_xml(plan, props, manifest, root):
     out.append("")
     walls = [(s, 0.0, height) for s in segments] + [(s, lintel_z, height) for s in lintels]
     for i, (segment, z_lo, z_hi) in enumerate(walls):
-        horizontal, fixed, start, end, _ = segment
+        frame, start, end, _ = segment
+        (ux, uy) = frame[1]
         mid, half_len = (start + end) / 2.0, (end - start) / 2.0
-        pos = (mid, fixed) if horizontal else (fixed, mid)
-        size = (half_len, thickness / 2) if horizontal else (thickness / 2, half_len)
+        pos = wall_point(frame, mid)
+        # A wall along x or y is an unrotated box; any other turns by its line's angle.
+        quat = ""
+        if abs(uy) < 1e-12:
+            size = (half_len, thickness / 2)
+        elif abs(ux) < 1e-12:
+            size = (thickness / 2, half_len)
+        else:
+            size = (half_len, thickness / 2)
+            quat = f' quat="{fmt(*yaw_quat(math.degrees(math.atan2(uy, ux))))}"'
         out.append(
             f'    <geom name="wall_{i}" class="apt_wall" pos="{fmt(*pos, (z_lo + z_hi) / 2)}" '
-            f'size="{fmt(*size, (z_hi - z_lo) / 2)}"/>'
+            f'size="{fmt(*size, (z_hi - z_lo) / 2)}"{quat}/>'
         )
         for face in wall_faces(segment, thickness, z_lo, z_hi):
             out.append(f'    <geom class="apt_wall_face" {face}/>')
+    for i, pillar in enumerate(plan.get("pillars", [])):
+        out += pillar_xml(i, pillar, height)
     for room in plan["rooms"]:
         room_props = [p for p in props if p.room == room["id"]]
         if room_props:
@@ -527,7 +603,7 @@ def occupancy(model, data, plan):
     Walls, the counter and the prop proxies are all boxes, so this is exact; anything else in
     the LiDAR's group is refused rather than silently left off the map.
     """
-    (x0, y0), (x1, y1) = plan["outline"]
+    (x0, y0), (x1, y1) = outline_bounds(plan)
     origin = (x0 - MAP_MARGIN_M, y0 - MAP_MARGIN_M)
     width = int(round((x1 - x0 + 2 * MAP_MARGIN_M) / MAP_RESOLUTION_M))
     height = int(round((y1 - y0 + 2 * MAP_MARGIN_M) / MAP_RESOLUTION_M))
@@ -590,18 +666,50 @@ def camera_rig():
     }
 
 
-def observable(props, occupied, free, origin, centres, rig):
-    """Whether some camera on the standing robot sees part of each prop, within DEPTH_RANGE_M,
-    from somewhere the robot can stand. The robot turns, so only pitch and the 58 deg vertical
-    field bound a camera: at distance d it sees heights from h - d tan(pitch + 29 deg) to
-    h - d tan(pitch - 29 deg). The head's upper edge is below the horizon; the chest's is above."""
+def reachable(occupied, free, origin):
+    """The cells the standing robot can reach from the spawn point: free, ROBOT_RADIUS_M clear of
+    anything in the scan, and connected to where it spawns."""
     clearance = ndimage.distance_transform_edt(~occupied) * MAP_RESOLUTION_M
     standable, _ = ndimage.label(free & (clearance >= ROBOT_RADIUS_M))
-    cx, cy = centres
     spawn = standable[spawn_cell(origin)]
     if spawn == 0:
         raise ValueError("the robot cannot stand at the spawn point")
-    rows, cols = np.nonzero(standable == spawn)
+    return standable == spawn
+
+
+def reach_by_room(plan, cells, free, origin):
+    """The share of each room's free floor the standing robot can reach (`cells`), by room id. A
+    small share is a room it can only look into, such as an alcove, or one furniture shuts it out
+    of, such as a bed across the door."""
+    shares = {}
+    height, width = cells.shape
+    for room in plan["rooms"]:
+        polygon = room.get("polygon")
+        if polygon is None:
+            (x0, y0), (x1, y1) = room["rect"]
+            polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        mask = Image.new("1", (width, height), 0)
+        ImageDraw.Draw(mask).polygon(
+            [
+                ((x - origin[0]) / MAP_RESOLUTION_M, (y - origin[1]) / MAP_RESOLUTION_M)
+                for x, y in polygon
+            ],
+            fill=1,
+        )
+        inside = np.asarray(mask, bool)
+        floor = np.count_nonzero(free & inside)
+        shares[room["id"]] = np.count_nonzero(cells & inside) / floor if floor else 0.0
+    return shares
+
+
+def observable(props, cells, centres, rig):
+    """Whether some camera on the standing robot sees part of each prop, within DEPTH_RANGE_M,
+    from somewhere the robot can stand (`cells`, the reachable mask). The robot turns, so only
+    pitch and the 58 deg vertical field bound a camera: at distance d it sees heights from
+    h - d tan(pitch + 29 deg) to h - d tan(pitch - 29 deg). The head's upper edge is below the
+    horizon; the chest's is above."""
+    cx, cy = centres
+    rows, cols = np.nonzero(cells)
     stand = np.stack([cx[cols], cy[rows]], 1)
     half = math.radians(CAMERA_FOVY_DEG / 2.0)
     result = {}
@@ -628,14 +736,13 @@ def observable(props, occupied, free, origin, centres, rig):
 def truth_yaml(plan, props, seen, rig):
     rooms = []
     for room in plan["rooms"]:
-        (x0, y0), (x1, y1) = room["rect"]
+        if "polygon" in room:
+            polygon = room["polygon"]
+        else:
+            (x0, y0), (x1, y1) = room["rect"]
+            polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
         rooms.append(
-            {
-                "id": room["id"],
-                "name": room["name"],
-                "type": room["type"],
-                "polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
-            }
+            {"id": room["id"], "name": room["name"], "type": room["type"], "polygon": polygon}
         )
     objects = []
     for prop in props:
@@ -714,14 +821,19 @@ def main():
     write_map(occupied, free, origin, name)
 
     rig = camera_rig()
-    seen = observable(props, occupied, free, origin, centres, rig)
+    cells = reachable(occupied, free, origin)
+    seen = observable(props, cells, centres, rig)
     (BRINGUP / "worlds" / f"{name}.truth.yaml").write_text(truth_yaml(plan, props, seen, rig))
     (BRINGUP / "config" / f"sim_sensors_{name}.yaml").write_text(sensor_yaml(props, name))
 
     print(
         f"{len(props)} props, {model.ngeom} geoms, {model.nmesh} meshes; map "
         f"{occupied.shape[1]}x{occupied.shape[0]}; unobservable: "
-        f"{[b for b, s in seen.items() if not s]}"
+        f"{[b for b, s in seen.items() if not s]}; floor the standing robot reaches: "
+        + ", ".join(
+            f"{room} {share:.0%}"
+            for room, share in reach_by_room(plan, cells, free, origin).items()
+        )
     )
 
 

@@ -363,10 +363,9 @@ std::vector<StepPreview> MissionPreview::preview(
                                                "closes in on what it sees",
                 back);
         }
-        else if (step.macro == "ExploreBuilding")
+        else if (step.macro == "ExploreBuilding" || step.macro == "SearchFor")
         {
-            preview.note =
-                "walks the world model's viewpoints; the route is decided as it explores";
+            preview.note = "walks the world model's viewpoints; the route is decided as it goes";
             at.reset();
         }
         else if (walkers.contains(step.macro))

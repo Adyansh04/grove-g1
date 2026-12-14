@@ -7,6 +7,7 @@
 
 #include <behaviortree_cpp/decorator_node.h>
 
+#include <canopy_behaviors/explained.hpp>
 #include <cctype>
 #include <cstdint>
 #include <format>
@@ -216,6 +217,12 @@ Failure MissionObserver::describe(const BT::TreeNode& node) const
     {
         failure.reason         = report->failureText();
         failure.server_missing = report->serverMissing();
+        return failure;
+    }
+    if (const auto* explained = dynamic_cast<const canopy_behaviors::Explained*>(&node);
+        explained != nullptr && !explained->failureText().empty())
+    {
+        failure.reason = explained->failureText();
         return failure;
     }
     failure.reason = std::format("{} failed", node.name());
