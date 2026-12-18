@@ -87,8 +87,8 @@ walks every room with canopy's `reverify` strategy:
 ./scripts/demos/world-model.sh patrol
 ```
 
-A pane prints canopy's `/canopy/object_events`: a piece seen at its new place, once its old place
-is seen empty, is reported `moved` and keeps its id.
+A pane prints canopy's `/canopy/object_events`: a piece seen at its new place, once two looks at
+its old place have found it gone, is reported `moved` and keeps its id.
 
 Before each walk and each turn the tree runs `StepClear`. Nav2 will not move a robot with furniture
 inside its 0.45 m circle, and the gait's drift can leave it there, so `g1_base_approach` first steps
