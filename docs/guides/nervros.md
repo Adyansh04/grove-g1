@@ -523,9 +523,12 @@ timeouts and retries.
   keeps such runs out of its skills' records and does not count them against the request, and a
   mission it was running when it stopped is kept as interrupted.
 - The skills a plan may use are in `config/catalog.yaml`, as macros in `trees/library/`:
-  `GoToTarget`, `GoToPose`, `WalkStraight`, `TurnInPlace`, `FindInView`, `PickObject`, `PlaceInto`,
-  `PlaceOn`, `TuckForTravel`, `ArmTo`, `HandTo` and `ExploreBuilding`, plus the ones an agent taught
-  (above).
+  `GoToTarget`, `GoToPose`, `WalkStraight`, `TurnInPlace`, `FindInView`, `NoteWhatIsHere`,
+  `PickObject`, `PlaceInto`, `PlaceOn`, `TuckForTravel`, `ArmTo`, `HandTo`, `ExploreBuilding` and
+  `SearchFor`, plus the ones an agent taught (above).
+- The pick and place skills keep the world model true: what a hand carries keeps its id and is shown
+  in the hand, and "where is the mug" knows where the robot put it. `NoteWhatIsHere` has the world
+  model look at what is in view and save it, for a table somebody else changed.
 - NervROS runs some steps itself through Nav2 and MoveIt, beside these: a route through places
   without stopping (`WalkRoute`), a wait, a short straight hand move (`HandLine`) and a grip. For an
   arm step the executor lends NervROS the arms (`~/lend_resources`) and takes them back after it;

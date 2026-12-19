@@ -28,6 +28,7 @@
 #include <behaviortree_cpp/bt_factory.h>
 
 #include <atomic>
+#include <canopy_msgs/srv/report_handling.hpp>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -219,6 +220,9 @@ private:
     /// one whose fingers stand closed. A hand a failed place left in doubt holds nothing once its
     /// fingers read open. Returns whether the arms are still held.
     bool letGoOfArms();
+    /// Tells the world model, if there is one, that the hands of @p arms ("left", "right") no
+    /// longer hold what they were reported to have picked, and nobody knows where it went.
+    void reportLost(const std::vector<std::string>& arms);
     /// StopAll's work, for the service and for the deadman: halt, cancel, wait, hold. @p cause
     /// goes into the stopped mission's result.
     nervros_interfaces::srv::StopAll::Response
@@ -331,8 +335,9 @@ private:
     rclcpp::CallbackGroup::SharedPtr status_group_;
 
     /// The node the leaves use, spun by the mission thread and by nothing else.
-    rclcpp::Node::SharedPtr                   skills_node_;
-    rclcpp::executors::SingleThreadedExecutor skills_executor_;
+    rclcpp::Node::SharedPtr                                     skills_node_;
+    rclcpp::Client<canopy_msgs::srv::ReportHandling>::SharedPtr handling_;
+    rclcpp::executors::SingleThreadedExecutor                   skills_executor_;
 
     std::unique_ptr<ServerFleet> leaf_servers_;
     std::unique_ptr<ServerFleet> arm_controller_;

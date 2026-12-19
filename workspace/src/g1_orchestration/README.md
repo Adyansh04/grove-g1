@@ -186,9 +186,10 @@ keeps them in step (names, ports, limits, resources). The macros are flat: none 
 |---|---|---|
 | `GoToTarget` | Resolves a world-model id (`R2`, `O17`), or plain words for the nearest match (`red mug`), to a pose facing it. Then clears costmaps, steps clear of furniture, walks (three tries) and squares up. Hands on `target_id`, the id it walked to. | `base` |
 | `GoToPose` | The same walk to `x;y;yaw` in the `map` frame. | `base` |
-| `PickObject` | Needs the hand empty. Asks the detector for the object, closes the last stretch, picks, idles the detector, backs off 1.2 m. | `base`, arms |
-| `PlaceInto` | Needs the hand to hold something. Asks the detector for the container and for what the hand holds, closes in, places, backs off. | `base`, arms |
-| `PlaceOn` | Needs the hand to hold something. Asks the detector for the surface and for what the hand holds, closes on the surface's nearest edge, sets the object down where the hand reaches on a surface wider than a container, backs off. | `base`, arms |
+| `PickObject` | Needs the hand empty. Asks the detector for the object, closes the last stretch, picks, tells canopy what the hand took, idles the detector, backs off 1.2 m. | `base`, arms |
+| `PlaceInto` | Needs the hand to hold something. Asks the detector for the container and for what the hand holds, closes in, places, tells canopy, backs off, has canopy look. | `base`, arms |
+| `PlaceOn` | Needs the hand to hold something. Asks the detector for the surface and for what the hand holds, closes on the surface's nearest edge, sets the object down where the hand reaches on a surface wider than a container, tells canopy, backs off, has canopy look. | `base`, arms |
+| `NoteWhatIsHere` | Has canopy look at what is in view now and save it (`LookNow`), for a table that may have changed. Moves nothing. | `base` |
 | `WalkStraight` | Walks forward or backward a distance (0.1 to 2 m) with `DriveStraight`, one try. Nav2 projects the walk on the local costmap and stops it before a collision, which fails the step. | `base` |
 | `TurnInPlace` | Turns by an angle (-180 to 180 degrees, positive left) with `TurnBy`, one try. | `base` |
 | `TuckForTravel` | Tucks each arm whose hand is empty. | arms |
@@ -197,6 +198,11 @@ keeps them in step (names, ports, limits, resources). The macros are flat: none 
 | `FindInView` | Asks the detector for a phrase and waits for it on `/objects`, then idles the detector. Moves nothing. Hands on `object_id`, the name the detector reports it under (`red_mug`). | none |
 | `ExploreBuilding` | The loop of `trees/explore.xml`: frontiers until the map is closed, then canopy's viewpoints until every room is seen, then clean up and save. Explores for up to 23 minutes, since a whole run is longer than a mission may be, and saves. Running out of time is not a failure. A world model that cannot plan is. | `base` |
 | `SearchFor` | The loop of `trees/explore.xml` with canopy's `target_search` for `target`: each match looked at up close, then the rooms the target is likely in, then frontiers, and the rooms it is seldom in last. Succeeds once canopy reports it found; fails after 10 minutes, once every room is searched without it, or when the world model cannot plan. | `base` |
+
+`PickObject`, `PlaceInto` and `PlaceOn` keep canopy's world true: the object they carry keeps its id,
+is shown in the hand on the way, and stands at its new place on disk before the step ends. Without
+canopy running they do the same work and say nothing: each call gives up after 1 s. When a place
+fails with the hand open, the executor reports the object lost (`handling_service`).
 
 An argument with `format: number` takes a decimal from its `min` to its `max`. The validator checks
 the range, and the catalog JSON carries it. In the simulator, a 1 m walk ended within 1 cm and a 90
@@ -530,3 +536,4 @@ and node substitution are PRO-only. The editor itself is unrestricted.
 | `test_mission_observer` | Events at both levels. Halts against resets. The running step. Which failure ends a mission: the last leaf, not a retried one, with the step and the leaf's own words. |
 | `test_nervros_executor` | The node against stand-in skill servers, a detector and costmap services. Refusals with diagnostics (bytes that are not UTF-8 included). Dry runs. One mission at a time. Cancel, watchdog and cap. A tick stuck waiting for a server that a stop, a cancel or the watchdog still ends. What `StopAll` says it did. Arms taken once and kept while a hand holds an object or may. A pick then a place as two missions or one. |
 | `test_nervros_executor_sim` | The node on the simulator with Nav2 and the arm stack: `StopAll` ends a walk and the base stands; a pause holds a walk and a resume carries it on; arms lent, kept alive by heartbeats and given back are taken again by the next mission. |
+| `test_carried_object_sim` | The apartment mission with canopy following it: the mug picked from the dining table and put into the tray in the office is one object with one id, on disk too. |

@@ -1,13 +1,14 @@
 # Pick and place
 
 Pick and place are ROS actions served by `g1_manipulation`, and a BehaviorTree.CPP tree sequences
-them with navigation. There are two versions: one where the object is already at arm's length, and
-the full mission that drives across the facility to reach it.
+them with navigation. There are three versions: one where the object is already at arm's length, the
+full mission that drives across the facility to reach it, and one between two rooms of the apartment
+with the world model following the object.
 
-`./scripts/demos/pick-and-place.sh <in-place|mission|sort>` tears down any stack left running, then
-opens a section's commands at once, in split panes of tilix (a window each in another terminal).
-`stop` ends it, and `--print` lists the commands instead. Arguments after the section, such as
-`rviz:=false`, go to the bringup launch.
+`./scripts/demos/pick-and-place.sh <in-place|mission|sort|apartment>` tears down any stack left
+running, then opens a section's commands at once, in split panes of tilix (a window each in another
+terminal). `stop` ends it, and `--print` lists the commands instead. Arguments after the section,
+such as `rviz:=false`, go to the bringup launch.
 
 Every command here runs inside the development container. Start it and open a shell from the
 repository root; the shell starts in `/root/workspace` with the workspace sourced:
@@ -101,6 +102,33 @@ ros2 launch g1_orchestration mission.launch.py tree:=pick_and_place.xml
 - Nav2 parks anywhere within 0.5 m of a goal, a wider spread than the band the arm reaches from,
   so a base approach skill closes the rest against the measured object rather than against the
   map.
+
+## From one room to another, on the map
+
+In the apartment the robot carries the red mug from the dining table to the tray on the office desk
+with the world model running. `./scripts/demos/pick-and-place.sh apartment` starts five things: the
+simulator with Nav2 and the arm stack, canopy on a world of its own (`data/worlds/pick-and-place`,
+empty the first time), the mission executor, the mission
+(`trees/missions/pick_and_place_apartment.xml`), and a pane with what happens to the objects.
+
+canopy finds the mug when the robot gets to the dining table. RViz then shows it at the hand
+("mug, held"), and in the end on the tray in the office. It is one object all the way: its id stays,
+and the history reads `appeared`, `picked`, `placed`. The skills do this themselves:
+
+1. `PickObject` tells canopy which object the hand took. canopy takes it off the table's map, so
+   nothing looks for it there and the mug in front of the camera is no second mug.
+2. `PlaceInto` and `PlaceOn` tell canopy that the hand let go, which stands the mug there at once.
+3. They back off, so the arm is out of the view, and ask canopy for a look (`LookNow`). A few
+   seconds later the mug has its exact place, in the topics, `world.yaml` and `scene_graph.json`.
+
+Without canopy running the skills do the same work and report nothing. If a place fails with the
+hand open, the executor reports the mug as lost, and canopy finds it again as it finds any moved
+object.
+
+```bash
+ros2 topic echo /canopy/object_events                 # picked, placed, moved, missing, ...
+ros2 service call /canopy/object_history canopy_msgs/srv/ObjectHistory "{query: mug}"
+```
 
 ## Watching the tree
 

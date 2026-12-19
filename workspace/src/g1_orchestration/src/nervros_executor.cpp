@@ -418,6 +418,8 @@ MissionExecutor::MissionExecutor(
         declare_parameter<std::string>("planner_action", "/compute_path_to_pose");
     preview.approach_service =
         declare_parameter<std::string>("approach_service", "/canopy/get_approach_pose");
+    handling_ = create_client<canopy_msgs::srv::ReportHandling>(
+        declare_parameter<std::string>("handling_service", "/canopy/report_handling"));
     preview.clear_costmap_service = declare_parameter<std::string>(
         "clear_costmap_service",
         "/global_costmap/clear_entirely_global_costmap");
@@ -1338,6 +1340,23 @@ void MissionExecutor::awaitRelease(std::unique_lock<std::mutex>& lock)
     released_cv_.wait(lock, [this] { return !releasing_ && !lend_acquiring_; });
 }
 
+void MissionExecutor::reportLost(const std::vector<std::string>& arms)
+{
+    // A robot without a world model has no one to tell.
+    if (arms.empty() || !handling_->service_is_ready())
+    {
+        return;
+    }
+    for (const std::string& arm : arms)
+    {
+        auto request        = std::make_shared<canopy_msgs::srv::ReportHandling::Request>();
+        request->action     = canopy_msgs::srv::ReportHandling::Request::LOST;
+        request->hand_frame = arm + "_hand_palm_link";
+        // Nothing waits for the answer, and a hand the world model knew nothing of is no matter.
+        static_cast<void>(handling_->async_send_request(request));
+    }
+}
+
 bool MissionExecutor::letGoOfArms()
 {
     const auto kept = [this] {
@@ -1362,7 +1381,8 @@ bool MissionExecutor::letGoOfArms()
     // A hand closed by something the executor does not follow, a borrower's grip or a grasp
     // policy, may hold what it closed on, and a released hand drops it. One a failed place left
     // open put its object down or dropped it: it holds nothing either way.
-    const ClosedHands closed = authority_->closedHands();
+    const ClosedHands        closed = authority_->closedHands();
+    std::vector<std::string> emptied;
     {
         const std::lock_guard<std::mutex> lock(live_mutex_);
         for (auto [hand, shut] :
@@ -1371,6 +1391,7 @@ bool MissionExecutor::letGoOfArms()
             if (hand->after_failed_place && !shut)
             {
                 *hand = Held{};
+                emptied.emplace_back(hand == &hands_.left ? "left" : "right");
             }
             hand->after_failed_place = false;
             hand->unknown            = hand->unknown || (shut && hand->id.empty());
@@ -1378,9 +1399,11 @@ bool MissionExecutor::letGoOfArms()
         syncBlackboardLocked();
         if (mayHoldSomethingLocked())
         {
+            reportLost(emptied);
             return kept();
         }
     }
+    reportLost(emptied);
     if (!authority_->release())
     {
         RCLCPP_ERROR(

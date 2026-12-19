@@ -25,7 +25,8 @@
 #   effects         What holds after it succeeds.
 #   resources       Authority the executor takes before the mission starts: base is a name only,
 #                   and both arms are taken together.
-#   risk            motion (the base or the arms move in free space) or manipulation (an object).
+#   risk            motion (the base or the arms move in free space), manipulation (an object) or
+#                   observe (nothing moves).
 #   max_duration_s  The macro's own Timeout. A step's worst case is at most this.
 #
 # Predicates in requires and effects (quoted, since the commas would split a flow list):
@@ -154,6 +155,27 @@ skills:
     risk: observe
     max_duration_s: 60
     template: FindInView
+
+  - name: NoteWhatIsHere
+    description: >-
+      Bring the world model up to date with what the cameras see from where the robot stands, and
+      save it: what is new on the table in front of it, what is gone. Takes a few seconds standing
+      still and moves nothing. Picking up and putting down note themselves; use it where something
+      may have changed, or when asked to update the map.
+    args:
+      - name: also
+        type: string
+        format: phrase
+        description: >-
+          What to look for that the detector may have no name for, in plain words, such as toy
+          robot; or nothing, for only what it knows.
+    requires: []
+    effects: ["still()"]
+    resources: [base]
+    idempotent: true
+    risk: observe
+    max_duration_s: 40
+    template: NoteWhatIsHere
 
   - name: PickObject
     description: >-

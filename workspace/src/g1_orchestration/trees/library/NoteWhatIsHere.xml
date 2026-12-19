@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+  Bring the world model up to date with what the cameras show from where the robot stands: at a
+  table it works at, or wherever something may have changed. Moves nothing. The world model waits
+  for the robot to stand still, takes two or more frames a second apart, until what is new or gone
+  in view is settled, and saves. What a detector has no name for, also names: "toy robot;tea tin".
+  A mission has to give every argument, so "nothing" stands there for no more than its own list.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="NoteWhatIsHere">
+    <Timeout name="give_up_after_the_limit" msec="40000">
+      <Sequence name="look_here">
+        <Script name="nothing_is_no_word" code="words := (also == 'nothing') ? '' : also"/>
+        <LookNow name="look_and_note" also="{words}" timeout_s="30.0" server_timeout_s="5.0"/>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="NoteWhatIsHere">
+      <input_port name="also" default="nothing">Things to look for that the detector may have no name for, such as toy robot; several separated by semicolons; nothing for none.</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>
