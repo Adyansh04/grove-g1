@@ -174,10 +174,13 @@ jobs:
           fi
           exit $fail
 
-      - uses: actions/cache@v6
+      # Restored here and saved at the end: actions/cache saves after a green run only, and a failed
+      # one would leave the next just as cold.
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-${{ github.ref_name }}-${{ github.sha }}
+          key: ccache-${{ github.ref_name }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-${{ github.ref_name }}-
             ccache-main-
@@ -197,14 +200,17 @@ jobs:
           echo "CTCACHE_DIR=$GITHUB_WORKSPACE/.ctcache" >> "$GITHUB_ENV"
           # ctcache does not hash clang-tidy's version: a new one, with new checks, starts empty.
           echo "version=$("$real" --version | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+
+      - name: Restore clang-tidy's results
+        uses: actions/cache/restore@v6
         with:
           path: .ctcache
-          key: ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-${{ github.sha }}
+          key: ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-
             ctcache-${{ steps.ctcache.outputs.version }}-main-
             ctcache-${{ steps.ctcache.outputs.version }}-
+
       - name: Build
         working-directory: workspace
         run: |
@@ -220,9 +226,9 @@ jobs:
 
       - name: Test
         working-directory: workspace
-        # g1_ and canopy (the world model's submodule, which has no CI of its own yet); the
-        # vendored checkouts' lint targets fail by design. Lint for ours runs here as each
-        # package's own ctest target, which is why there is no lint job.
+        # Ours: g1_*, sam3_* and canopy, the world model's submodule; the vendored checkouts' lint
+        # targets fail by design. Lint for ours runs here as each package's own ctest target, which
+        # is why there is no lint job.
         # --return-code-on-test-failure: colcon test otherwise exits 0 over a failing suite.
         run: |
           source /opt/ros/lyrical/setup.bash
@@ -231,28 +237,35 @@ jobs:
           /opt/ros/lyrical/lib/rmw_zenoh_cpp/rmw_zenohd > zenohd.log 2>&1 &
           router=$!
           trap 'kill "$router"' EXIT
+          status=0
+          # $1: which packages, $2: the ctest labels to leave out.
+          run_tests() {
+            colcon test --packages-select-regex "$1" --executor sequential \
+              --return-code-on-test-failure --ctest-args -LE "$2" || status=$?
+          }
+          run_tests '^(g1_|sam3_)' simulator
           # canopy's own CI runs its tests on its pull requests: here they run on pushes to main and
-          # on a pull request that moves the submodule or changes the image or this workflow.
-          packages='^(g1_|canopy|sam3_)'
+          # on a pull request that moves the submodule or changes the image or this workflow. Its
+          # clang-tidy is left to that CI: half an hour here, to say the same again.
+          canopy=true
           base="${{ github.event.pull_request.base.sha }}"
           if [[ -n "$base" ]]; then
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git -C .. fetch --quiet --depth=1 origin "$base"
             if git -C .. diff --quiet "$base" HEAD -- workspace/src/canopy .devcontainer .github; then
-              packages='^(g1_|sam3_)'
+              canopy=false
             fi
           fi
-          colcon test \
-            --packages-select-regex "$packages" \
-            --executor sequential \
-            --return-code-on-test-failure \
-            --ctest-args -LE simulator
+          if $canopy; then
+            run_tests '^canopy' 'simulator|clang_tidy'
+          fi
           # canopy's model server and map editor are not ROS packages; their tests need no GPU.
-          python3 -m unittest src/canopy/servers/test_semantic_server.py
-          python3 -m unittest src/canopy/editor/test_canopy_editor.py
+          python3 -m unittest src/canopy/servers/test_semantic_server.py || status=$?
+          python3 -m unittest src/canopy/editor/test_canopy_editor.py || status=$?
           # Nor is their lint, or the host servers', a package's ctest target.
-          ruff check src/canopy/editor src/canopy/servers ../servers
-          ruff format --check src/canopy/editor src/canopy/servers ../servers
+          ruff check src/canopy/editor src/canopy/servers ../servers || status=$?
+          ruff format --check src/canopy/editor src/canopy/servers ../servers || status=$?
+          exit "$status"
 
       - name: Test results
         if: always()
@@ -273,6 +286,23 @@ jobs:
             workspace/build/*/test_results/**/*.xml
             workspace/build/*/Testing/**/*.xml
           retention-days: 7
+
+      # Not from a run that a newer push replaced: each is a gigabyte of the repository's ten, and
+      # they would push out the one of main that every new branch starts from.
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-${{ github.ref_name }}-${{ github.sha }}-${{ github.run_attempt }}
+
+      # A few kilobytes, so from every run.
+      - name: Save clang-tidy's results
+        if: always() && steps.ctcache.outputs.version
+        uses: actions/cache/save@v6
+        with:
+          path: .ctcache
+          key: ctcache-${{ steps.ctcache.outputs.version }}-${{ github.ref_name }}-${{ github.sha }}-${{ github.run_attempt }}
 
   coverage:
     needs: image
