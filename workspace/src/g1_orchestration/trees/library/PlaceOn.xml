@@ -9,6 +9,10 @@
   then puts the object where the hand reaches on a surface wider than a container. Approach and
   place retry together, as in PlaceInto. The detector is asked for the held object too, so Place
   can confirm where it landed; held_left and held_right name it.
+
+  The world model is told the hand let go, and looks once the robot has backed off and its arm is
+  out of the view: the object then stands there under the id it had, on disk too. A place goes on
+  without a world model.
 -->
 <root BTCPP_format="4">
   <BehaviorTree ID="PlaceOn">
@@ -29,7 +33,16 @@
             <Place name="put_it_down" surface="{seen_as}" arm="{arm}"/>
           </Sequence>
         </RetryUntilSuccessful>
+        <Script name="say_which_hand"
+                code="hand := (arm == 'left') ? 'left_hand_palm_link' : 'right_hand_palm_link'"/>
+        <ForceSuccess name="also_without_a_world_model">
+          <ReportPlaced name="tell_the_world_model" hand_frame="{hand}" server_timeout_s="1.0"
+                        timeout_s="5.0"/>
+        </ForceSuccess>
         <Retreat name="back_off_the_surface" distance="0.5"/>
+        <ForceSuccess name="placed_whether_seen_or_not">
+          <LookNow name="note_where_it_stands" server_timeout_s="1.0" timeout_s="20.0"/>
+        </ForceSuccess>
         <ClearCostmaps name="forget_the_surface"/>
         <StopLooking name="perception_off"/>
       </Sequence>

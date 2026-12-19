@@ -165,6 +165,41 @@ Nav2 stops up to 0.5 m and 0.5 rad off, so a `TurnTo` squares the robot up once 
 A NervROS mission gets this sequence as one skill, `GoToTarget`: it takes an id or plain words
 ("red mug", for the nearest match) and hands on the id it walked to, `target_id`, for a later step.
 
+## Keeping the map true while the robot works
+
+canopy is meant to run all the time, not only while the robot explores. It picks how often it looks:
+
+| | While the robot explores | While it works |
+|---|---|---|
+| A new view | a frame for the detector | the same, at most one every 10 s per camera |
+| The same view | every 5 s | every 60 s |
+| Something new or gone in view | as any view | looked at again at once, until it is settled |
+| LiDAR: what is gone | every second | every 5 s |
+
+The robot explores from the first viewpoint a tree asks for until the exploration is done, or 3
+minutes pass without one. `pace:=explore` or `pace:=routine` on `world_model.launch.py` holds one
+pace instead, as for mapping with a joystick.
+
+When a task knows that something has changed, it asks for a look from where the robot stands:
+
+```bash
+ros2 service call /canopy/look_now canopy_msgs/srv/LookNow "{}"
+ros2 service call /canopy/look_now canopy_msgs/srv/LookNow "{also: ['toy robot']}"
+```
+
+- canopy waits for the robot to stand still, has every camera's view segmented twice, a second
+  apart, and more often while something in it is new or gone. It answers once the topics and the
+  files in `world_dir` have the result, with what changed and the objects it saw.
+- `also` names what the detector has no word for yet. What a word finds is remembered with the
+  world.
+- In a tree that is `LookNow`, and for a NervROS mission the skill `NoteWhatIsHere`. `PickObject`,
+  `PlaceInto` and `PlaceOn` need neither: they tell canopy what they picked up and where they put it
+  (see [Pick and place](pick-and-place.md#from-one-room-to-another-on-the-map)).
+- `WithPace` around part of a tree holds a pace for that part.
+
+A mug that someone else takes off a table the robot stands at is noticed within a minute, sooner
+after a look. One taken while the robot is elsewhere is noticed the next time it passes.
+
 ## With real models
 
 Detection is SAM 3.1 in TensorRT, which the launch starts beside the world model; the host

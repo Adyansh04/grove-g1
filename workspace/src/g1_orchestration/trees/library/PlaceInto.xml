@@ -13,6 +13,10 @@
 
   Approach and place retry together: reaching with a load moves the base, and past about 0.1 m only
   a new approach brings the target back into reach.
+
+  The world model is told the hand let go, and looks once the robot has backed off and its arm is
+  out of the view: the object then stands there under the id it had, on disk too. A place goes on
+  without a world model.
 -->
 <root BTCPP_format="4">
   <BehaviorTree ID="PlaceInto">
@@ -33,7 +37,16 @@
             <Place name="put_it_in" surface="{seen_as}" arm="{arm}"/>
           </Sequence>
         </RetryUntilSuccessful>
+        <Script name="say_which_hand"
+                code="hand := (arm == 'left') ? 'left_hand_palm_link' : 'right_hand_palm_link'"/>
+        <ForceSuccess name="also_without_a_world_model">
+          <ReportPlaced name="tell_the_world_model" hand_frame="{hand}" server_timeout_s="1.0"
+                        timeout_s="5.0"/>
+        </ForceSuccess>
         <Retreat name="back_off_the_container" distance="0.8"/>
+        <ForceSuccess name="placed_whether_seen_or_not">
+          <LookNow name="note_where_it_stands" server_timeout_s="1.0" timeout_s="20.0"/>
+        </ForceSuccess>
         <ClearCostmaps name="forget_the_container"/>
         <StopLooking name="perception_off"/>
       </Sequence>

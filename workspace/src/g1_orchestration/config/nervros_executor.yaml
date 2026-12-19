@@ -119,6 +119,9 @@ nervros_executor:
     # pose, chained from the robot's pose in the map. A refused plan is asked again after a clear.
     planner_action: /compute_path_to_pose
     approach_service: /canopy/get_approach_pose
+    # Where the world model hears that a place failed with the hand open: the object it was told of
+    # when it was picked is lost. The pick and place macros report the rest.
+    handling_service: /canopy/report_handling
     clear_costmap_service: /global_costmap/clear_entirely_global_costmap
     # One update of the global costmap (1 Hz in g1_navigation's nav2_params.yaml).
     clear_wait_s: 1.5

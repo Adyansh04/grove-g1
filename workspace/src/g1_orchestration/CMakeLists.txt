@@ -242,6 +242,12 @@ if(BUILD_TESTING)
     LABELS simulator
     # The Dex3: these suites' thresholds were set with it.
     ENVIRONMENT "G1_HAND_MODEL=dex3" RESOURCE_LOCK mujoco_sim COST 95)
+  # A mug carried from one room to another with the world model following it.
+  add_launch_test(test/test_carried_object_sim.launch.py TARGET test_carried_object_sim
+    TIMEOUT 1200)
+  set_tests_properties(test_carried_object_sim PROPERTIES
+    LABELS simulator
+    ENVIRONMENT "G1_HAND_MODEL=dex3" RESOURCE_LOCK mujoco_sim COST 400)
 
   g1_add_lint_tests()
 endif()

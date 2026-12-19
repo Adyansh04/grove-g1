@@ -203,6 +203,7 @@ TEST(CatalogDrift, ResourcesCoverWhatTheMacroLeavesNeed)
     const std::set<std::string> quiet = {
         "LookFor",         "StopLooking",   "ClearCostmaps", "ClearOctomap", "NextViewpoint",
         "ReportViewpoint", "ResolveTarget", "SaveWorld",     "CleanUpWorld", "Wait",
+        "LookNow",         "ReportPicked",  "ReportPlaced",  "WithPace",
     };
     const BT::BehaviorTreeFactory builtin;
     const Catalog                 catalog = Catalog::load(kCatalogFile);
@@ -282,6 +283,41 @@ TEST(CatalogDrift, EveryMacroLoadsWithEveryLeafItUsesRegistered)
                 factory.createTreeFromText(g1_orchestration::withDecimalNumbers(mission, catalog));
         }) << skill.macro;
     }
+}
+
+TEST(CatalogDrift, ALookToldNothingLooksForNoMoreThanItsList)
+{
+    const MacroLibrary library = MacroLibrary::load(kLibraryDir);
+    const Macro*       macro   = library.find("NoteWhatIsHere");
+    ASSERT_NE(macro, nullptr);
+    std::vector<std::string> asked;
+    BT::BehaviorTreeFactory  factory;
+    factory.registerSimpleAction(
+        "LookNow",
+        [&asked](BT::TreeNode& self) {
+            asked = self.getInput<std::vector<std::string>>("also").value();
+            std::erase(asked, std::string());  // As the real one does.
+            return BT::NodeStatus::SUCCESS;
+        },
+        { BT::InputPort<std::vector<std::string>>("also"),
+          BT::InputPort<double>("timeout_s"),
+          BT::InputPort<double>("server_timeout_s") });
+    factory.registerBehaviorTreeFromText(macro->xml);
+    const auto run = [&](const std::string& argument) {
+        BT::Tree tree = factory.createTreeFromText(
+            R"(<root BTCPP_format="4" main_tree_to_execute="Mission"><BehaviorTree ID="Mission">
+                 <SubTree ID="NoteWhatIsHere" )" +
+            argument + R"(/></BehaviorTree></root>)");
+        return tree.tickWhileRunning();
+    };
+    ASSERT_EQ(run(R"(also="toy robot;tea tin")"), BT::NodeStatus::SUCCESS);
+    EXPECT_THAT(asked, ::testing::ElementsAre("toy robot", "tea tin"));
+    // A mission has to give every argument, and an empty one is refused.
+    ASSERT_EQ(run(R"(also="nothing")"), BT::NodeStatus::SUCCESS);
+    EXPECT_THAT(asked, ::testing::IsEmpty());
+    asked = { "left over" };
+    ASSERT_EQ(run(""), BT::NodeStatus::SUCCESS);
+    EXPECT_THAT(asked, ::testing::IsEmpty());
 }
 
 TEST(CatalogDrift, EveryMacroSubtreeIsInThePaletteWithItsPorts)
@@ -405,7 +441,7 @@ TEST(CatalogDrift, StopAllCoversEveryActionServerALeafUses)
 TEST(CatalogDrift, EveryPredicateIsOneOfTheFewTheAgentUnderstandsAboutItsOwnArguments)
 {
     const std::set<std::string> vocabulary = { "at",     "near", "holding", "hand_empty",
-                                               "inside", "on",   "arm_at" };
+                                               "inside", "on",   "arm_at",  "still" };
     const Catalog               catalog    = Catalog::load(kCatalogFile);
 
     for (const Skill& skill : catalog.skills())

@@ -15,6 +15,8 @@
   the retry starts clean; the approach can fall short and is safe to run again. The detector is
   idled for the carry because left on it tracks the object in the hand as several objects. The
   arm stays where the lift left it: every arm move with the object in hand risks dropping it.
+  The world model is told what the hand took, so it neither misses the object where it stood nor
+  takes it for a new one in the hand; a pick goes on without a world model.
   Retreat is straight back, 1.2 m, so the next walk starts outside the surface's inflated
   footprint even when the approach ended at an angle; it stops short of anything behind.
 -->
@@ -35,6 +37,12 @@
         <RetryUntilSuccessful name="pick_with_one_retry" num_attempts="2">
           <Pick name="pick_the_object" object_id="{seen_as}" arm="{arm}"/>
         </RetryUntilSuccessful>
+        <Script name="say_which_hand"
+                code="hand := (arm == 'left') ? 'left_hand_palm_link' : 'right_hand_palm_link'"/>
+        <ForceSuccess name="also_without_a_world_model">
+          <ReportPicked name="tell_the_world_model" hand_frame="{hand}" object_id="{object_id}"
+                        words="{phrase}" server_timeout_s="1.0" timeout_s="5.0"/>
+        </ForceSuccess>
         <StopLooking name="perception_off_for_the_carry"/>
         <Retreat name="back_off_the_surface" distance="1.2"/>
         <ClearCostmaps name="forget_the_surface"/>
