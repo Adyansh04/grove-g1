@@ -311,9 +311,14 @@ collision_monitor:
     # Moves every source's points with the robot from their stamp to now, so each command waits
     # for odometry that new: with FAST-LIO's 10 Hz odometry the lab PCs got Nav2's stop about 1 s
     # late, turning 60 deg past every heading. One switch for all sources: nav2.launch.py turns it
-    # on when MoveIt's /filtered_cloud, 1.2 to 1.7 s late, is the high band, and the late stop
-    # comes back with it.
+    # on when MoveIt's /filtered_cloud, 1.2 to 1.7 s late, is the high band.
     base_shift_correction: false
+    # With the correction on, commands come in faster than the odometry each one waits for. Queued,
+    # they reached the gait up to 1.1 s late; only the newest counts.
+    qos_overrides:
+      /cmd_vel_raw:
+        subscription:
+          depth: 1
     stop_pub_timeout: 2.0
     enable_stamped_cmd_vel: false
     # nervros_slow and nervros_stop take their shapes from NervROS (its collision_monitor tool), off
