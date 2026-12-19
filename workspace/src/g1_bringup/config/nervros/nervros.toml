@@ -74,6 +74,8 @@ image = "/chest_camera/color/image_raw"
 detections = { topic = "/detector_chest/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
 detection_image = "/canopy/chest/still_image"
 max_age = "12s"
+# While the robot works, canopy has a view segmented once a minute: an older one is looked at anew.
+refresh = "/canopy/look_now"
 about = "The chest camera is about 1 m up and points 20 degrees down: it sees the floor from about 1 m out to the far wall, and walls, furniture and shelves up to about 1.5 m high, not the floor at the robot's feet or anything higher."
 
 [look.cameras.head]
