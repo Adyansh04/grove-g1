@@ -8,10 +8,12 @@
 cameras takes bringup's names: head is the RealSense driver's /camera, any other name
 /<name>_camera, as the relay publishes them. detector:=true asks canopy's semantic server on the
 host; detector:=mock cuts the masks from the simulator's ground truth instead, for every label in
-worlds/<world>.truth.yaml. segmenter:=true adds canopy's segmenter, a service that segments one
-camera's newest frame by a text prompt against the same server. camera_transport:=compressed
-has canopy read each camera's JPEG color and lossless PNG depth instead of the raw images and
-decode them here, for a link too slow for raw images, such as WiFi to the robot.
+worlds/<world>.truth.yaml, on the cameras' streams or, with mock_still_frames:=true, on the
+keyframes canopy asks about, as the real one does. segmenter:=true adds canopy's segmenter, a
+service that segments one camera's newest frame by a text prompt against the same server.
+camera_transport:=compressed has canopy read each camera's JPEG color and lossless PNG depth instead
+of the raw images and decode them here, for a link too slow for raw images, such as WiFi to the
+robot.
 
 lidar_mock_labels:=dining table,bed,chair adds a LiDAR-like ground-truth stand-in for those
 classes, as canopy's lidar_objects source: it reports a labelled box only while enough of the
@@ -36,7 +38,7 @@ def namespace_of(camera):
     return "/camera" if camera == "head" else f"/{camera}_camera"
 
 
-def mock_detectors(cameras, world):
+def mock_detectors(cameras, world, still_frames):
     """A mock per camera, named as canopy names that camera's detector so canopy reads its masks."""
     with open(os.path.join(SHARE, "worlds", f"{world}.truth.yaml")) as handle:
         truth = yaml.safe_load(handle)
@@ -53,9 +55,10 @@ def mock_detectors(cameras, world):
                     get_package_share_directory("canopy_perception"), "config", "mock_detector.yaml"
                 ),
                 os.path.join(SHARE, "config", "mock_detector.yaml"),
-                {"phrases": phrases},
+                {"phrases": phrases, "still_frames": still_frames},
             ],
             remappings=[
+                ("still_request", f"/canopy/{camera}/still_request"),
                 (
                     "object_poses",
                     "/g1_sensor_relay/object_poses"
@@ -134,6 +137,7 @@ def canopy(context):
                 "detector_params": LaunchConfiguration("detector_params"),
                 "describe": LaunchConfiguration("describe"),
                 "strategy": LaunchConfiguration("strategy"),
+                "pace": LaunchConfiguration("pace"),
                 "overrides_file": LaunchConfiguration("canopy_params"),
                 "observation_sources": "lidar_objects=/lidar_objects/observations_3d"
                 if lidar_labels
@@ -146,7 +150,11 @@ def canopy(context):
         )
     ]
     if mock:
-        actions += mock_detectors(cameras, LaunchConfiguration("world").perform(context))
+        actions += mock_detectors(
+            cameras,
+            LaunchConfiguration("world").perform(context),
+            LaunchConfiguration("mock_still_frames").perform(context).lower() in ("true", "1"),
+        )
     if lidar_labels:
         actions.append(lidar_mock(lidar_labels))
     segmenter = LaunchConfiguration("segmenter").perform(context).lower() in ("true", "1")
@@ -232,6 +240,19 @@ def generate_launch_description():
                 default_value="",
                 description="canopy's exploration strategy when a tree names none: room_by_room, "
                 "two_pass, frontier or coverage. Empty keeps canopy's default, room_by_room.",
+            ),
+            DeclareLaunchArgument(
+                "pace",
+                default_value="",
+                description="How often canopy looks: auto, closely while the robot explores and now "
+                "and then while it works; explore or routine for one throughout. Empty keeps "
+                "canopy's default, auto.",
+            ),
+            DeclareLaunchArgument(
+                "mock_still_frames",
+                default_value="false",
+                description="true: the mock answers canopy's keyframes, as the real detector does; "
+                "false: it masks the cameras' streams twice a second.",
             ),
             DeclareLaunchArgument(
                 "lidar_mock_labels",

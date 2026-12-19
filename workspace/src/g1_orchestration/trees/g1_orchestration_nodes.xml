@@ -12,6 +12,7 @@
             <input_port name="working_yaw" type="double">Heading to hold while approaching, usually NavigateToPose's goal_yaw; unused with use_current_heading.</input_port>
         </Action>
         <Action ID="CleanUpWorld">
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/clean_up">The service to call.</input_port>
             <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
             <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
@@ -38,6 +39,7 @@
             <input_port name="relation" type="std::string" default="">on, in or under, with relation_object_id; empty for none.</input_port>
             <input_port name="relation_object_id" type="std::string" default="">The object the relation is to, such as O9.</input_port>
             <input_port name="room" type="std::string" default="">A room's id or name to keep to; empty for any.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/find_objects">The service to call.</input_port>
             <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
             <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
@@ -46,6 +48,7 @@
         </Action>
         <Action ID="GetApproachPose">
             <input_port name="room" type="std::string" default="">A room to keep to; empty for any.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/get_approach_pose">The service to call.</input_port>
             <input_port name="standoff" type="double" default="0.000000">From the object's edge, m; 0 for canopy's.</input_port>
             <input_port name="target" type="std::string">An object's id or name, or a room's, such as O12, mug or kitchen.</input_port>
@@ -73,6 +76,20 @@
             <input_port name="timeout_s" type="double" default="20.000000">Seconds to wait for the objects once the phrases are written. The write gets up to 5 s of its own.</input_port>
             <output_port name="first_id" type="std::string">The id the first entry of `objects` appears under on /objects: the slug of its id half, such as o17 for O17. For the leaves that follow, which look it up there.</output_port>
         </Action>
+        <Action ID="LookNow">
+            <input_port name="also" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;" default="">Words to look for besides the detector's own list, such as toy robot;tea tin.</input_port>
+            <input_port name="cameras" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;" default="">The cameras to look through, such as head;chest; empty for all.</input_port>
+            <input_port name="robot" type="std::string" default="">The robot that looks when canopy serves several; empty with one.</input_port>
+            <input_port name="save" type="bool" default="true">Write the world to disk once it has looked.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/look_now">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="appeared" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">Those new to the world.</output_port>
+            <output_port name="gone" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">Those no longer where they were: missing or removed.</output_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="moved" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">Those found somewhere else.</output_port>
+            <output_port name="object_ids" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">The objects it saw.</output_port>
+        </Action>
         <Action ID="MoveHand">
             <input_port name="arm" type="std::string" default="right">'left' or 'right'.</input_port>
             <input_port name="find_service" type="std::string" default="/canopy/find_objects">The world model's object search.</input_port>
@@ -98,6 +115,7 @@
             <input_port name="keep_to_room" type="std::string" default="">A room id for strategies that keep to one room.</input_port>
             <input_port name="retry_s" type="double" default="1.000000">How long to wait before asking again while canopy cannot plan, s.</input_port>
             <input_port name="robot" type="std::string" default="">The robot to plan for when canopy serves several; empty with one.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/next_viewpoint">The service to call.</input_port>
             <input_port name="strategy" type="std::string" default="">canopy's strategy, such as room_by_room; empty for its default.</input_port>
             <input_port name="target" type="std::string" default="">What target_search looks for, such as mug; empty to explore.</input_port>
@@ -126,8 +144,30 @@
         <Action ID="ReleaseArm">
             <input_port name="timeout_s" type="double" default="15.000000">Per-step service budget.</input_port>
         </Action>
+        <Action ID="ReportPicked">
+            <input_port name="hand_frame" type="std::string">The hand's TF frame, such as left_palm.</input_port>
+            <input_port name="object_id" type="std::string" default="">Its id in the world, such as O12.</input_port>
+            <input_port name="robot" type="std::string" default="">The robot when canopy serves several; empty with one.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/report_handling">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <input_port name="words" type="std::string" default="">What it is, such as toy robot, for when the world has no such id.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="world_id" type="std::string">Its id in the world.</output_port>
+        </Action>
+        <Action ID="ReportPlaced">
+            <input_port name="hand_frame" type="std::string">The hand's TF frame, such as left_palm.</input_port>
+            <input_port name="lost" type="bool" default="false">The hand no longer holds it and nobody knows where it went.</input_port>
+            <input_port name="robot" type="std::string" default="">The robot when canopy serves several; empty with one.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/report_handling">The service to call.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
+            <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
+            <output_port name="world_id" type="std::string">Its id in the world.</output_port>
+        </Action>
         <Action ID="ReportViewpoint">
             <input_port name="reached" type="bool">Whether the robot stood there and looked.</input_port>
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/report_viewpoint">The service to call.</input_port>
             <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
             <input_port name="viewpoint_id" type="int">NextViewpoint's viewpoint_id.</input_port>
@@ -149,6 +189,7 @@
             <input_port name="timeout_s" type="double" default="0.000000">0 uses the server's own default.</input_port>
         </Action>
         <Action ID="SaveWorld">
+            <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/save">The service to call.</input_port>
             <input_port name="timeout_s" type="double" default="30.000000">How long to wait for the server, its answer and any retries, s; the node fails then.</input_port>
             <output_port name="message" type="std::string">The answer's text, or why there was none.</output_port>
@@ -184,5 +225,11 @@
         <Action ID="Wait">
             <input_port name="seconds" type="double">How long, 0 to 60 s.</input_port>
         </Action>
+        <Decorator ID="WithPace">
+            <input_port name="hold_s" type="double" default="30.000000">How long canopy holds it after the tree last asked, s.</input_port>
+            <input_port name="pace" type="std::string">How often canopy looks meanwhile: explore for closely, routine for now and then.</input_port>
+            <input_port name="robot" type="std::string" default="">The robot it is for when canopy serves several; empty with one.</input_port>
+            <input_port name="service_name" type="std::string" default="/canopy/set_pace">The service to call.</input_port>
+        </Decorator>
     </TreeNodesModel>
 </root>
