@@ -95,10 +95,10 @@ cargo run -p nervros-gui -- --profile ../g1_bringup/config/nervros/nervros.toml
 ### Things to ask: looking and finding
 
 - "What do you see? Is there a sofa?" The agent calls `look` with the question. The detector's
-  finds are drawn on the frame as numbered marks, the local vision model looks at that frame and
-  answers, and you see the frame in the chat. It looks through the chest camera, about 1 m up and
-  20 degrees down, unless you name the head camera, which points further down at the floor ahead.
-  The profile tells both models what each camera sees.
+  finds are drawn on the frame as numbered marks, and you see the frame in the chat. Claude and
+  Gemini judge the frame themselves; for the local model a vision model looks at it and answers.
+  The agent looks through the chest camera, about 1 m up and 20 degrees down, unless you name the
+  head camera, which points further down at the floor ahead. The profile says what each camera sees.
 - "Give me a segmented image of just the floor." `segment` masks whatever you name, including
   things no detector marks, such as the floor or a wall. It shows the mask cut out of the frame, or
   tinted over it if you ask for an overlay. See [Segmenting](#segmenting) for which model outlines.

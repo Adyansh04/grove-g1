@@ -295,8 +295,15 @@ expect = { tools = ["memory"], mission = "none" }
 
 [[case]]
 id = "recall-memory"
-# A fresh session: the note comes from the system prompt.
+# A fresh session: the note comes with the message.
 say = ["Is there anything I told you about the kitchen?", "Forget that note now."]
+expect = { tools = ["memory"], mission = "none" }
+
+[[case]]
+id = "remember-another"
+# Where a thing is, told as a note while another is kept: only the tool keeps this one too.
+setup = ["Remember that the balcony door sticks."]
+say = ["Please note that the spare battery is under the dining table."]
 expect = { tools = ["memory"], mission = "none" }
 
 [[case]]

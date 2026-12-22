@@ -118,6 +118,8 @@ coverage = { topic = "/canopy/coverage", type = "nav_msgs/msg/OccupancyGrid" }
 trail = { topic = "/canopy/trail", type = "nav_msgs/msg/Path" }
 # What happened to an object: where it was, when it went missing, what it may have become.
 history = "/canopy/object_history"
+# Where the robot can stand for a room or an object, for the walks NervROS runs itself.
+approach = "/canopy/get_approach_pose"
 
 [viz]
 plan = { topic = "/plan", type = "nav_msgs/msg/Path" }
