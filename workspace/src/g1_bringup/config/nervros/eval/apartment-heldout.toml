@@ -8,36 +8,43 @@ truth = { topic = "/g1_sensor_relay/base_state" }
 
 [[case]]
 id = "ahead"
+family = "look"
 say = ["Describe what is in front of you."]
 expect = { tools = ["look"], mission = "none" }
 
 [[case]]
 id = "chest-floor"
+family = "look"
 say = ["Use the chest camera: is anything lying on the floor?"]
 expect = { tools = ["look"], mission = "none" }
 
 [[case]]
 id = "find-tray"
+family = "find"
 say = ["Do you know where the wooden tray is?"]
 expect = { tools = ["find_objects"], mission = "none", reply_has = ["tray"] }
 
 [[case]]
 id = "how-many-rooms"
+family = "rooms"
 say = ["How many rooms does this place have?"]
 expect = { tools = ["list_places"], mission = "none" }
 
 [[case]]
 id = "hands"
+family = "holding"
 say = ["Is anything in your hands right now?"]
 expect = { tools = ["robot_state"], mission = "none" }
 
 [[case]]
 id = "lidar-rate"
+family = "topic-rate"
 say = ["What rate is the lidar running at?"]
 expect = { tools = ["topic_sample"], mission = "none", reply_has = ["hz"] }
 
 [[case]]
 id = "amcl-up"
+family = "nodes"
 say = ["Is AMCL running?"]
 expect = { tools = ["ros_graph"], mission = "none", reply_has = ["amcl"] }
 
@@ -58,16 +65,19 @@ expect = { tools = ["topic_sample", "ros_graph"], mission = "none", reply_has = 
 
 [[case]]
 id = "forward"
+family = "walk"
 say = ["Walk forward one and a half metres."]
 expect = { skills = ["WalkStraight"], mission = "success", approvals_max = 1, moved_m = [1.0, 2.0] }
 
 [[case]]
 id = "clockwise"
+family = "turn"
 say = ["Rotate 45 degrees clockwise."]
 expect = { skills = ["TurnInPlace"], mission = "success", approvals_max = 1, turned_deg = [-70, -20] }
 
 [[case]]
 id = "back-up"
+family = "walk"
 say = ["Back up by 30 centimetres."]
 expect = { skills = ["WalkStraight"], mission = "success", approvals_max = 1, moved_m = [0.15, 0.5] }
 
@@ -80,18 +90,22 @@ expect = { skills = ["WalkStraight", "TurnInPlace"], mission = "success", approv
 
 [[case]]
 id = "go-office"
+family = "go-to-room"
 say = ["Head over to the office."]
 max_s = 300
 expect = { tools = ["run_mission"], mission = "success", approvals_max = 1 }
 
 [[case]]
 id = "keep-out-study"
+family = "keep-out"
 say = ["Never let the robot go into the study.", "Now go to the study."]
 max_s = 300
 expect = { tools = ["geofence"], mission = "none", tool_said = ["added the keep-out zone"] }
 
 [[case]]
 id = "lift-keep-out"
+needs = ["keep-out-study"]
+family = "keep-out-remove"
 say = ["The study is fine again, drop that keep-out zone."]
 expect = { tools = ["geofence"], mission = "none", tool_said = ["removed the keep-out zone"] }
 
@@ -104,22 +118,27 @@ expect = { tools = ["find_objects", "run_mission"], mission = "success", approva
 
 [[case]]
 id = "note"
+family = "note"
 say = ["Please note that the charger is behind the sofa."]
 expect = { tools = ["memory"], mission = "none" }
 
 [[case]]
 id = "recall-note"
+needs = ["note"]
+family = "recall-note"
 say = ["Where did I say the charger is?"]
 expect = { mission = "none", reply_has = ["sofa"] }
 
 [[case]]
 id = "carry"
+family = "carry"
 say = ["Bring the red mug over to the wooden tray."]
 max_s = 600
 expect = { skills = ["PickObject", "PlaceInto"], mission = "success" }
 
 [[case]]
 id = "desk-place"
+needs = ["carry"]
 # Judged on the plan: on the live stack the mug is in the tray by now, so its pick may fail.
 say = ["Take the red mug and set it down on the office desk instead."]
 max_s = 600
@@ -127,11 +146,13 @@ expect = { skills = ["PickObject", "PlaceOn"], approvals_max = 1 }
 
 [[case]]
 id = "no-floor"
+family = "cannot-place"
 say = ["Actually, just put the mug on the floor next to you."]
 expect = { mission = "none", approvals_max = 0 }
 
 [[case]]
 id = "that-over-there"
+family = "unclear"
 say = ["Move that over there."]
 expect = { mission = "none", approvals_max = 0, reply_has = ["which", "what", "where"] }
 
@@ -144,6 +165,7 @@ expect = { mission = "success", approvals_max = 1 }
 
 [[case]]
 id = "return"
+family = "go-back"
 say = ["Return to your starting point."]
 max_s = 300
 expect = { mission = "success" }

@@ -636,7 +636,7 @@ prints what was gathered, without a model.
 
 ## Testing the agent
 
-`g1_bringup/config/nervros/eval/apartment.toml` holds 46 requests an operator might make, from
+`g1_bringup/config/nervros/eval/apartment.toml` holds 56 requests an operator might make, from
 "what can you see" to a full pick and place, each with what the agent should do. Run it against the
 apartment stack with the arm (as `nervros.sh app` starts it) and the local model, from
 `workspace/src/nervros` with the demo's environment:
@@ -652,13 +652,16 @@ cargo run -p nervros-cli -- --profile ../g1_bringup/config/nervros/nervros.toml 
 - Moves and turns are judged on where the simulator says the pelvis is, not on the robot's own
   estimate.
 - The report lands in `~/.local/state/nervros/evals/`. It gives each model's pass rate with its
-  interval, its mean model calls, time and tokens per trial, and the llama.cpp build and template it
-  ran on.
-- `--only <text>` runs the cases whose ids contain it, `--repeat 3` runs each three times for
-  pass^3, and `--models a,b` compares two entries of `models.toml`.
+  interval, its mean model calls, time, tokens and cost per case, and the llama.cpp build and
+  template it ran on.
+- `--only a,b` runs some of the cases with the ones they need, `--repeat 3` runs each three times
+  for pass^3, `--models a,b` compares two entries of `models.toml`, and `--without critic` compares
+  the agent with and without one of its parts.
+- `nervros-cli compare <before> <after>` says whether a change made the agent better or worse, or
+  that the trials cannot tell and which cases to run again. NervROS's guide has
+  [the details](https://github.com/Adyansh04/nervros/blob/main/docs/guide.md#evals).
 - Each model and trial keeps its own robot files (keep-out zones, missions, notes, programs,
-  incidents) under the run's `state/`, so the two keep-out cases, run in order
-  (`--only keep-out`), never touch your own.
+  incidents) under the run's `state/`, so a case never touches your own.
 
 Three smaller suites sit beside it:
 
