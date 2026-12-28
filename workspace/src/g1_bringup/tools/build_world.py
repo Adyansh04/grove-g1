@@ -600,7 +600,7 @@ def rest_on_supports(props, plan, manifest):
 
 
 def occupancy(model, data, plan):
-    """What the 2D scan can see: the footprint of every group 2 box reaching into the scan band.
+    """What the 2D scan can see: the outline of every group 2 box reaching into the scan band.
 
     Walls, the counter and the prop proxies are all boxes, so this is exact; anything else in
     the LiDAR's group is refused rather than silently left off the map.
@@ -630,7 +630,10 @@ def occupancy(model, data, plan):
     # would in a scanned map.
     labels, _ = ndimage.label(~occupied)
     free = labels == labels[spawn_cell(origin)]
-    return occupied, free, origin, (centres_x, centres_y)
+    # So does what is behind a surface. Drawn solid, furniture is as good a match for a pose that
+    # puts the scan inside it as for the right one, and AMCL drifts into it.
+    outline = occupied & ndimage.binary_dilation(free, np.ones((3, 3), bool))
+    return outline, free, origin, (centres_x, centres_y)
 
 
 def spawn_cell(origin):
