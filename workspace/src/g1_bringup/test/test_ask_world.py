@@ -8,7 +8,15 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-from ask_world import Mapped, Question, parse_moves, questions, right, tally  # noqa: E402
+from ask_world import (  # noqa: E402
+    Mapped,
+    Question,
+    parse_moves,
+    questions,
+    right,
+    rooms_of,
+    tally,
+)
 
 ROOMS = [
     {"id": "kitchen", "type": "kitchen", "polygon": [[0, 0], [4, 0], [4, 4], [0, 4]]},
@@ -65,6 +73,18 @@ def test_a_count_allows_for_what_goes_by_the_same_word():
     found = [Mapped(f"O{i}", 0, 0, "", "") for i in range(3)]
     assert answer(mugs, found[:2]) and answer(mugs, found)
     assert not answer(mugs, found[:1])
+
+
+def test_a_room_goes_by_every_word_for_it():
+    rooms = [
+        {"id": "a", "type": "living_room", "uses": [{"type": "kitchen", "rect": [[0, 0], [2, 2]]}]},
+        {"id": "b", "type": "storage"},
+    ]
+    truth = {"rooms": rooms}
+    sofa, stove = ({"room": "a", "centre": [x, 1, 0]} for x in (5, 1))
+    assert rooms_of(truth, sofa) == ("living room",)
+    assert rooms_of(truth, stove) == ("living room", "kitchen")
+    assert "storage room" in rooms_of(truth, {"room": "b", "centre": [0, 0, 0]})
 
 
 def test_a_moved_thing_is_looked_for_in_its_new_place_and_room():

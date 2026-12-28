@@ -748,6 +748,8 @@ def truth_yaml(plan, props, seen, rig):
             polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
         rooms.append(
             {"id": room["id"], "name": room["name"], "type": room["type"], "polygon": polygon}
+            # Parts of an open room that go by a type of their own too, such as its kitchen corner.
+            | ({"uses": room["uses"]} if "uses" in room else {})
         )
     objects = []
     for prop in props:

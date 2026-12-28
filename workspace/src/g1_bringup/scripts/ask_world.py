@@ -29,6 +29,10 @@ MARGIN_M = 0.4
 MOST = {"exists": 12, "absent": 8, "count": 8, "room": 8, "where": 8, "on": 6}
 
 
+# What a room of the truth's type may be called besides that.
+ALSO_CALLED = {"storage": ("storage room", "warehouse"), "study": ("office",)}
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class Question:
     """A question, and what the truth answers.
@@ -79,12 +83,28 @@ def footprint(thing: dict) -> tuple:
     return (*thing["centre"][:2], *thing["size"][:2], math.radians(thing["yaw"]))
 
 
+def rooms_of(truth: dict, thing: dict) -> tuple[str, ...]:
+    """The words that say rightly which room a thing is in.
+
+    Its room's type, other words for that, and in an open room the type of the part it stands in.
+    """
+    room = next(room for room in truth["rooms"] if room["id"] == thing["room"])
+    x, y = thing["centre"][:2]
+    types = [room["type"]]
+    for use in room.get("uses", []):
+        (x0, y0), (x1, y1) = use["rect"]
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            types.append(use["type"])
+    words = [word for type_ in types for word in (type_, *ALSO_CALLED.get(type_, ()))]
+    return tuple(dict.fromkeys(word.replace("_", " ") for word in words))
+
+
 def parse_moves(text: str) -> dict[str, tuple[float, float]]:
-    """``name:dx,dy;...``, as sim.launch.py's move_bodies takes it, in metres."""
+    """``name:dx,dy[,dz];...``, as sim.launch.py's move_bodies takes it, in metres."""
     moves = {}
     for entry in filter(None, (part.strip() for part in text.split(";"))):
         name, _, offset = entry.partition(":")
-        dx, dy = (float(v) for v in offset.split(","))
+        dx, dy, *_ = (float(v) for v in offset.split(","))
         moves[name.strip()] = (dx, dy)
     return moves
 
@@ -129,7 +149,6 @@ def questions(
     words = {w for thing in truth["objects"] for w in (thing["label"], *thing["synonyms"])}
     of_label = {label: [t for t in here if t["label"] == label] for label in labels}
     alone = [things[0] for things in of_label.values() if len(things) == 1]
-    types = {room["id"]: room["type"] for room in truth["rooms"]}
     names = {t["body"]: (t["label"], *t["synonyms"]) for t in truth["objects"]}
 
     asked = {
@@ -149,7 +168,7 @@ def questions(
             for label, things in of_label.items()
         ],
         "room": [
-            Question("room", f"Which room is the {t['label']} in?", t["label"], (types[t["room"]],))
+            Question("room", f"Which room is the {t['label']} in?", t["label"], rooms_of(truth, t))
             for t in alone
         ],
         "where": [
@@ -213,7 +232,7 @@ def right(
     if best is None:
         return False, "not found"
     if kind == "room":
-        said = room_types.get(best.room, "") or "no type"
+        said = room_types.get(best.room, "").replace("_", " ") or "no type"
         return said in question.answer, said
     if kind == "where":
         return near(question.answer, best.x, best.y), f"({best.x:.1f}, {best.y:.1f})"
