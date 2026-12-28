@@ -5,9 +5,11 @@ camera-coverage exploration:
 
 | World | Size | What it tests |
 |---|---|---|
+| `studio` | 9.6 by 6.4 m, three rooms | A small flat for quick runs, explored in about five minutes: a living room and a kitchen in one open space, a bedroom through a door, a laden table with free floor to move it to, twin mugs, chairs and nightstands, and a box behind the wardrobe. |
 | `apartment` | 20 by 12 m, six rooms | Five furnished rooms off a hallway, all of them rectangles. |
 | `home` | 14 by 10 m, seven rooms, about 130 m² | An irregular flat: an L-shaped living room with its kitchen in the arm, a 45° bay wall, a corridor bent round a cut corner, a study alcove behind a 2 m opening, a bathroom seen from its door and an L-shaped office. |
 | `warehouse` | 24 by 19 m and 5 m high, three rooms | A hall of shelving and pallet racks with 2.2 to 4 m aisles, pallets of boxes, a forklift, a pallet jack, columns, a loading dock, and a walled office and break room. Many objects look alike, the hall's zones have no walls between them, and the top shelves are above the cameras. |
+| `house_097`, `house_185`, `house_186`, `house_187`, `house_189` | 44 to 62 m², two or three rooms | Homes and a practice from SceneSmith's example scenes: 38 to 54 things in each that nobody here chose or placed, pictures and mirrors on the walls among them. |
 
 ```bash
 ./scripts/setup-world-assets.sh    # on the host, once
@@ -31,7 +33,9 @@ creates if missing.
 
 The models come from Poly Haven, Google Scanned Objects, NVIDIA's kitchen set and, for the
 warehouse's racks, pallets and vehicles and the home's toilet and sinks, OpenRobotics' models on
-Gazebo Fuel. Every model becomes one OBJ per material and 1K diffuse PNGs:
+Gazebo Fuel. The houses' furniture is SceneSmith's, and is fetched only with
+`setup-world-assets.sh --houses`: 0.9 GB, read straight out of the houses' archives of 6 GB. Every
+model becomes one OBJ per material and 1K diffuse PNGs:
 
 - In metres, Z up.
 - Origin at the centre of its footprint on the floor.
@@ -48,6 +52,16 @@ After editing a plan or an asset, for the apartment (the default plan) and the o
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --plan workspace/src/g1_bringup/worlds/home.yaml
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --plan workspace/src/g1_bringup/worlds/warehouse.yaml
+```
+
+A house's plan is itself generated, by `tools/import_house.py` from the house's archive
+(`House/scene_<number>.tar` of the
+[example scenes](https://huggingface.co/datasets/nepfaff/scenesmith-example-scenes)). It keeps the
+furniture as it stands, enlarges the rooms so that the robot can walk between it, and leaves the
+walls and doors to the builder:
+
+```bash
+python3 workspace/src/g1_bringup/tools/import_house.py scene_185.tar --name house_185
 ```
 
 The output is deterministic, so an unchanged plan gives byte-identical files. Commit a world's five
@@ -107,7 +121,10 @@ into, such as the home's study alcove, shows 0%, and a low share flags furniture
 ## Credits
 
 Poly Haven assets are CC0. NVIDIA's kitchen set, Google Scanned Objects and OpenRobotics' Gazebo
-Fuel models are CC BY 4.0.
+Fuel models are CC BY 4.0. The houses are houses 97, 185, 186, 187 and 189 of
+[SceneSmith](https://scenesmith.github.io/)'s
+[example scenes](https://huggingface.co/datasets/nepfaff/scenesmith-example-scenes) by Nicholas
+Pfaff et al., Apache 2.0.
 
 | Asset | Author | Source | Licence |
 |---|---|---|---|

@@ -1,0 +1,327 @@
+# House 186 of SceneSmith's example scenes (Apache 2.0): bedroom, bathroom.
+# It tests the semantic map on things and rooms nobody here arranged. Written by
+# tools/import_house.py: the furniture stands as the house has it, in rooms 1.25 times as large
+# each way and behind wider doors, for the robot. tools/build_world.py --plan worlds/house_186.yaml
+# turns this into the world's other files.
+#
+# Metres and degrees, as in apartment.yaml; the robot spawns standing at the origin. A prop with a z
+# and no support hangs on a wall. `assets` says where in the house's archive each mesh and texture
+# is, as [file, first byte, length], which tools/world_assets.py fetches.
+
+name: house_186
+wall: {thickness: 0.1, height: 2.6, lintel: 2.1}
+outline: [[-5.2, 2.7], [1.3, 2.7], [1.3, 1.7], [4.3, 1.7], [4.3, -1.55], [1.3, -1.55], [1.3, -2.55],
+          [-5.2, -2.55]]
+rooms:
+  - {id: bedroom, name: bedroom, type: bedroom, rect: [[-5.2, -2.55], [1.3, 2.7]]}
+  - {id: bathroom, name: bathroom, type: bathroom, rect: [[1.3, -1.55], [4.3, 1.7]]}
+walls: [[[1.3, -1.55], [1.3, 1.7]]]
+doorways:
+  - {between: [bedroom, bathroom], centre: [1.3, -0.054], width: 1.3}
+floor: tex_laminate_floor
+floor_patches:
+  - {texture: tex_interior_tiles, rect: [[1.3, -1.55], [4.3, 1.7]]}
+walls_texture: tex_painted_plaster_wall
+lights:
+  - {name: sun, directional: true, dir: [-0.35, 0.25, -0.9], diffuse: 0.4, shadow: true}
+  - {name: bedroom, pos: [-1.95, 0.075, 2.5], diffuse: 0.35}
+  - {name: bathroom, pos: [2.8, 0.075, 2.5], diffuse: 0.35}
+synonyms: {art_print: [picture, framed picture, painting, poster, artwork, print],
+           bathroom_vanity: [vanity, sink, cabinet, washbasin], bed: [double bed],
+           business_laptop: [laptop, notebook computer, computer], canvas_artwork: [picture,
+           framed picture, painting, poster, artwork, print], canvas_print: [picture,
+           framed picture, painting, poster, artwork, print], desk: [writing desk, table],
+           desk_chair: [office chair, chair], digital_alarm_clock: [alarm clock, clock],
+           dresser: [chest of drawers, cabinet, drawers], floor_lamp: [lamp, standing lamp, light],
+           line_art_print: [picture, framed picture, painting, poster, artwork, print],
+           lounge_chair: [armchair, chair], luggage_bench: [bench, luggage rack],
+           nightstand: [bedside table, night table, side table], photograph_print: [picture,
+           framed picture, painting, poster, artwork, print], print: [picture, framed picture,
+           painting, poster, artwork, print], shower_screen: [glass panel, shower door],
+           shower_tray: [shower, shower base], side_table: [end table, table], toilet: [wc,
+           lavatory], towel_ladder_rack: [towel rack, ladder, rack]}
+
+props:
+  bedroom:
+    - {body: nightstand_1, asset: ss186_nightstand, pose: [-3.388, 2.388, 180.0]}
+    - {body: nightstand_2, asset: ss186_nightstand, pose: [-0.513, 2.388, 180.0]}
+    - {body: desk_1, asset: ss186_desk, pose: [-0.323, -2.111, 0.0]}
+    - {body: desk_chair_1, asset: ss186_desk_chair, pose: [-0.323, -1.924, 180.0]}
+    - {body: dresser_1, asset: ss186_dresser, pose: [-4.853, -1.05, -90.0]}
+    - {body: luggage_bench_1, asset: ss186_luggage_bench, pose: [-1.95, -0.614, 179.7]}
+    - {body: lounge_chair_1, asset: ss186_lounge_chair, pose: [-3.639, -0.736, -35.5]}
+    - {body: side_table_1, asset: ss186_side_table, pose: [-2.636, -1.113, -0.0]}
+    - {body: floor_lamp_1, asset: ss186_floor_lamp, pose: [-4.325, -2.112, -0.1]}
+    - {body: bed_1, asset: ss186_bed, pose: [-1.95, 1.378, -179.9]}
+    - {body: canvas_print_1, asset: ss186_canvas_print, pose: [-4.458, 2.632, 180.0], z: 1.173}
+    - {body: canvas_print_2, asset: ss186_canvas_print, pose: [0.042, 2.632, 180.0], z: 1.174}
+    - {body: mirror_1, asset: ss186_mirror, pose: [-0.471, -2.466, 0.0], z: 1.1}
+    - {body: art_print_1, asset: ss186_art_print, pose: [-4.449, -2.479, 0.0], z: 1.134}
+    - {body: photograph_print_1, asset: ss186_photograph_print, pose: [1.228, 1.604, 90.0],
+       z: 1.334}
+    - {body: photograph_print_2, asset: ss186_photograph_print, pose: [1.228, -1.583, 90.0],
+       z: 1.334}
+    - {body: canvas_artwork_1, asset: ss186_canvas_artwork, pose: [-5.123, -1.111, -90.0], z: 1.076}
+    - {body: art_print_2, asset: ss186_art_print, pose: [-5.129, 2.137, -90.0], z: 1.132}
+    - {body: round_cork_coaster_1, asset: ss186_round_cork_coaster, pose: [-3.278, 2.416, 180.0],
+       support: nightstand_1, z: 0.501}
+    - {body: water_tumbler_1, asset: ss186_water_tumbler, pose: [-3.278, 2.416, 180.0],
+       support: nightstand_1, z: 0.506}
+    - {body: tv_remote_control_1, asset: ss186_tv_remote_control, pose: [-3.352, 2.267, -111.0],
+       support: nightstand_1, z: 0.501}
+    - {body: digital_alarm_clock_1, asset: ss186_digital_alarm_clock, pose: [-3.458, 2.434, -156.6],
+       support: nightstand_1, z: 0.5}
+    - {body: round_cork_coaster_2, asset: ss186_round_cork_coaster, pose: [-0.633, 2.306, -172.0],
+       support: nightstand_2, z: 0.501}
+    - {body: water_tumbler_2, asset: ss186_water_tumbler, pose: [-0.633, 2.306, -172.0],
+       support: nightstand_2, z: 0.507}
+    - {body: tv_remote_control_2, asset: ss186_tv_remote_control_2, pose: [-0.62, 2.453, -86.5],
+       support: nightstand_2, z: 0.5}
+    - {body: notepad_1, asset: ss186_notepad, pose: [-0.554, 2.426, -87.7], support: nightstand_2,
+       z: 0.15}
+    - {body: business_laptop_1, asset: ss186_business_laptop, pose: [-0.322, -2.134, 0.1],
+       support: desk_chair_1, z: 0.801}
+    - {body: notepad_2, asset: ss186_notepad, pose: [-0.701, -2.173, -0.2], support: desk_1,
+       z: 0.796}
+    - {body: round_cork_coaster_3, asset: ss186_round_cork_coaster, pose: [0.178, -2.172, -0.1],
+       support: desk_1, z: 0.8}
+    - {body: water_tumbler_3, asset: ss186_water_tumbler, pose: [0.178, -2.172, -0.1],
+       support: desk_1, z: 0.806}
+    - {body: bud_vase_1, asset: ss186_bud_vase, pose: [-4.926, -1.592, -97.9], support: dresser_1,
+       z: 0.638}
+    - {body: tv_remote_control_3, asset: ss186_tv_remote_control_3, pose: [-4.784, -1.036, 175.8],
+       support: dresser_1, z: 0.637}
+    - {body: bud_vase_2, asset: ss186_bud_vase, pose: [-2.565, -1.114, -0.0], support: side_table_1,
+       z: 0.51}
+    - {body: round_cork_coaster_4, asset: ss186_round_cork_coaster, pose: [-2.707, -1.112, -0.0],
+       support: side_table_1, z: 0.51}
+    - {body: water_tumbler_4, asset: ss186_water_tumbler, pose: [-2.707, -1.112, -0.0],
+       support: side_table_1, z: 0.515}
+  bathroom:
+    - {body: bathroom_vanity_1, asset: ss186_bathroom_vanity, pose: [2.798, 1.302, -180.0]}
+    - {body: shower_tray_1, asset: ss186_shower_tray, pose: [3.675, -0.923, 0.0]}
+    - {body: toilet_1, asset: ss186_toilet, pose: [2.486, -1.123, 0.0]}
+    - {body: shower_screen_1, asset: ss186_shower_screen, pose: [3.072, -0.787, 89.9]}
+    - {body: towel_ladder_rack_1, asset: ss186_towel_ladder_rack, pose: [3.944, -0.114, 0.0]}
+    - {body: mirror_2, asset: ss186_mirror_2, pose: [2.799, 1.617, 180.0], z: 1.05}
+    - {body: wall_sconce_1, asset: ss186_wall_sconce, pose: [1.523, 1.6, 180.0], z: 1.393}
+    - {body: wall_sconce_2, asset: ss186_wall_sconce, pose: [4.076, 1.6, 180.0], z: 1.392}
+    - {body: print_1, asset: ss186_print, pose: [2.612, -1.469, 0.0], z: 1.129}
+    - {body: towel_bar_1, asset: ss186_towel_bar, pose: [4.161, -0.984, 90.0], z: 1.163}
+    - {body: line_art_print_1, asset: ss186_line_art_print, pose: [1.374, 1.137, -90.0], z: 1.242}
+    - {body: tissue_box_1, asset: ss186_tissue_box, pose: [2.639, 1.286, 179.9],
+       support: bathroom_vanity_1, z: 0.784}
+    - {body: soap_dish_1, asset: ss186_soap_dish, pose: [2.978, 1.286, -180.0],
+       support: bathroom_vanity_1, z: 0.785}
+    - {body: bar_of_soap_1, asset: ss186_bar_of_soap, pose: [2.978, 1.286, -179.9],
+       support: bathroom_vanity_1, z: 0.794}
+    - {body: shampoo_bottle_1, asset: ss186_shampoo_bottle, pose: [3.347, -0.634, 10.2],
+       support: shower_tray_1, z: 0.062}
+    - {body: conditioner_bottle_1, asset: ss186_conditioner_bottle, pose: [3.435, -0.625, 1.4],
+       support: shower_tray_1, z: 0.06}
+    - {body: body_wash_bottle_1, asset: ss186_body_wash_bottle, pose: [3.35, -0.729, -2.1],
+       support: shower_tray_1, z: 0.057}
+    - {body: soap_dish_2, asset: ss186_soap_dish, pose: [3.512, -0.738, 13.4],
+       support: shower_tray_1, z: 0.058}
+    - {body: bar_of_soap_2, asset: ss186_bar_of_soap_2, pose: [3.512, -0.739, 13.4],
+       support: shower_tray_1, z: 0.065}
+
+assets:
+  ss186_nightstand: {class: nightstand, scenesmith: 186,
+                     parts: [{mesh: [bedroom_nightstand_1767928412_nightstand.obj, 287625216,
+                     5238186], texture: [bedroom_nightstand_1767928412_nightstand_texture.png,
+                     96311808, 1001685], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_desk: {class: desk, scenesmith: 186, parts: [{mesh: [bedroom_desk_1767928010_desk.obj,
+               135569408, 2382026], texture: [bedroom_desk_1767928010_desk_texture.png, 89226240,
+               1039016], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_desk_chair: {class: desk_chair, scenesmith: 186,
+                     parts: [{mesh: [bedroom_desk_chair_1767928010_desk_chair.obj, 292894208,
+                     2786139], texture: [bedroom_desk_chair_1767928010_desk_chair_texture.png,
+                     177381888, 1126073], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_dresser: {class: dresser, scenesmith: 186,
+                  parts: [{mesh: [bedroom_dresser_1767928084_dresser.obj, 109310464, 1338017],
+                  texture: [bedroom_dresser_1767928084_dresser_texture.png, 219625472, 990861],
+                  pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_luggage_bench: {class: luggage_bench, scenesmith: 186,
+                        parts: [{mesh: [bedroom_luggage_bench_1767928010_luggage_bench.obj,
+                        241993728, 1539831],
+                        texture: [bedroom_luggage_bench_1767928010_luggage_bench_texture.png,
+                        273544704, 1036261], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_lounge_chair: {class: lounge_chair, scenesmith: 186,
+                       parts: [{mesh: [bedroom_lounge_chair_1767928010_lounge_chair.obj, 220619264,
+                       3257748], texture: [bedroom_lounge_chair_1767928010_lounge_chair_texture.png,
+                       117650432, 1056394], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_side_table: {class: side_table, scenesmith: 186,
+                     parts: [{mesh: [bedroom_side_table_1767928010_side_table.obj, 174927360,
+                     2443570], texture: [bedroom_side_table_1767928010_side_table_texture.png,
+                     162275840, 943850], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_floor_lamp: {class: floor_lamp, scenesmith: 186,
+                     parts: [{mesh: [bedroom_floor_lamp_1767928010_floor_lamp.obj, 138007552,
+                     646226], texture: [bedroom_floor_lamp_1767928010_floor_lamp_texture.png,
+                     255587840, 894142], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_bed: {class: bed, scenesmith: 186,
+              parts: [{mesh: [bedroom_bed_1767929946_bed_s1.22_1.22_1.22.obj, 298854912, 8862417],
+              texture: [bedroom_bed_1767929946_bed_s1.22_1.22_1.22_texture.png, 210874368, 875057],
+              pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_canvas_print: {class: canvas_print, scenesmith: 186,
+                       parts: [{mesh: [bedroom_canvas_print_1767938026_canvas_print.obj, 91228672,
+                       2209138], texture: [bedroom_canvas_print_1767938026_canvas_print_texture.png,
+                       241048064, 894805], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_mirror: {class: mirror, scenesmith: 186,
+                 parts: [{mesh: [bedroom_mirror_1767938109_mirror.obj, 270712320, 1765741],
+                 texture: [bedroom_mirror_1767938109_mirror_texture.png, 132206080, 941506],
+                 pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_art_print: {class: art_print, scenesmith: 186,
+                    parts: [{mesh: [bedroom_art_print_1767938026_art_print.obj, 133187072, 1872783],
+                    texture: [bedroom_art_print_1767938026_art_print_texture.png, 240164864,
+                    777190], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_photograph_print: {class: photograph_print, scenesmith: 186,
+                           parts: [{mesh: [bedroom_photograph_print_1767938026_photograph_print.obj,
+                           172957184, 1886584],
+                           texture: [bedroom_photograph_print_1767938026_photograph_print_texture.png,
+                           128777216, 896099], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_canvas_artwork: {class: canvas_artwork, scenesmith: 186,
+                         parts: [{mesh: [bedroom_canvas_artwork_1767938361_canvas_artwork.obj,
+                         118747136, 2023226],
+                         texture: [bedroom_canvas_artwork_1767938361_canvas_artwork_texture.png,
+                         185081856, 925639], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_round_cork_coaster: {class: round_cork_coaster, scenesmith: 186,
+                             parts: [{mesh: [bedroom_round_cork_coaster_1767940027_round_cork_coaster.obj,
+                             111831552, 1488059],
+                             texture: [bedroom_round_cork_coaster_1767940027_round_cork_coaster_texture.png,
+                             223888384, 1152819], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0,
+                             0.0]}]}
+  ss186_water_tumbler: {class: water_tumbler, scenesmith: 186,
+                        parts: [{mesh: [bedroom_water_tumbler_1767939829_water_tumbler.obj,
+                        275384320, 6879700],
+                        texture: [bedroom_water_tumbler_1767939829_water_tumbler_texture.png,
+                        251771904, 969444], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_tv_remote_control: {class: tv_remote_control, scenesmith: 186,
+                            parts: [{mesh: [bedroom_tv_remote_control_1767940027_tv_remote_control.obj,
+                            284491264, 739868],
+                            texture: [bedroom_tv_remote_control_1767940027_tv_remote_control_texture.png,
+                            231830528, 713345], pos: [0.0, 0.0, 0.0], quat: [0.16902, 0.68898,
+                            0.16793, -0.6845]}]}
+  ss186_digital_alarm_clock: {class: digital_alarm_clock, scenesmith: 186,
+                              parts: [{mesh: [bedroom_digital_alarm_clock_1767939829_digital_alarm_clock_s0.85_0.85_0.85.obj,
+                              110724608, 1090393],
+                              texture: [bedroom_digital_alarm_clock_1767939829_digital_alarm_clock_s0.85_0.85_0.85_texture.png,
+                              160526848, 735109], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0,
+                              0.0]}]}
+  ss186_tv_remote_control_2: {class: tv_remote_control, scenesmith: 186,
+                              parts: [{mesh: [bedroom_tv_remote_control_1767940027_tv_remote_control.obj,
+                              284491264, 739868],
+                              texture: [bedroom_tv_remote_control_1767940027_tv_remote_control_texture.png,
+                              231830528, 713345], pos: [0.0, 0.0, 0.0], quat: [0.03636, 0.70873,
+                              0.0361, -0.70362]}]}
+  ss186_notepad: {class: notepad, scenesmith: 186,
+                  parts: [{mesh: [bedroom_notepad_1767939955_notepad_s0.8_0.8_0.8.obj, 193670144,
+                  3523829], texture: [bedroom_notepad_1767939955_notepad_s0.8_0.8_0.8_texture.png,
+                  208749568, 1112432], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_business_laptop: {class: business_laptop, scenesmith: 186,
+                          parts: [{mesh: [bedroom_business_laptop_1767941435_business_laptop.obj,
+                          265971712, 3726234],
+                          texture: [bedroom_business_laptop_1767941435_business_laptop_texture.png,
+                          211799552, 889687], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_bud_vase: {class: bud_vase, scenesmith: 186,
+                   parts: [{mesh: [bedroom_bud_vase_1767942660_bud_vase.obj, 225109504, 6697057],
+                   texture: [bedroom_bud_vase_1767942660_bud_vase_texture.png, 212733952, 799543],
+                   pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_tv_remote_control_3: {class: tv_remote_control, scenesmith: 186,
+                              parts: [{mesh: [bedroom_tv_remote_control_1767940027_tv_remote_control.obj,
+                              284491264, 739868],
+                              texture: [bedroom_tv_remote_control_1767940027_tv_remote_control_texture.png,
+                              231830528, 713345], pos: [0.0, 0.0, 0.0], quat: [0.44992, -0.55429,
+                              0.44131, 0.54368]}]}
+  ss186_bathroom_vanity: {class: bathroom_vanity, scenesmith: 186,
+                          parts: [{mesh: [bathroom_bathroom_vanity_1767944100_E_body_1_combined.obj,
+                          163236352, 2570735],
+                          texture: [bathroom_bathroom_vanity_1767944100_E_body_1_combined_texture.png,
+                          117624320, 98], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_bathroom_vanity_1767944100_E_door_3_11_combined.obj,
+                          282278912, 2142419],
+                          texture: [bathroom_bathroom_vanity_1767944100_E_door_3_11_combined_texture.png,
+                          264393728, 103], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_bathroom_vanity_1767944100_E_door_4_14_combined.obj,
+                          296671744, 2171546],
+                          texture: [bathroom_bathroom_vanity_1767944100_E_door_4_14_combined_texture.png,
+                          193633792, 103], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_bathroom_vanity_1767944100_E_drawer_1_17_combined.obj,
+                          181683712, 3362357],
+                          texture: [bathroom_bathroom_vanity_1767944100_E_drawer_1_17_combined_texture.png,
+                          111830528, 109], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_bathroom_vanity_1767944100_E_drawer_2_24_combined.obj,
+                          99869696, 3406267],
+                          texture: [bathroom_bathroom_vanity_1767944100_E_drawer_2_24_combined_texture.png,
+                          117617152, 109], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_shower_tray: {class: shower_tray, scenesmith: 186,
+                      parts: [{mesh: [bathroom_shower_tray_1767945083_shower_tray.obj, 103832064,
+                      2938874], texture: [bathroom_shower_tray_1767945083_shower_tray_texture.png,
+                      243545600, 945994], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_toilet: {class: toilet, scenesmith: 186,
+                 parts: [{mesh: [bathroom_toilet_1767945743_toilet.obj, 198670848, 3090379],
+                 texture: [bathroom_toilet_1767945743_toilet_texture.png, 123394560, 948233],
+                 pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_shower_screen: {class: shower_screen, scenesmith: 186,
+                        parts: [{mesh: [bathroom_shower_screen_1767949170_shower_screen_s1.38_1.38_1.38.obj,
+                        244500992, 1602964],
+                        texture: [bathroom_shower_screen_1767949170_shower_screen_s1.38_1.38_1.38_texture.png,
+                        274646528, 645152], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_towel_ladder_rack: {class: towel_ladder_rack, scenesmith: 186,
+                            parts: [{mesh: [bathroom_towel_ladder_rack_1767949941_towel_ladder_rack.obj,
+                            135094784, 418813],
+                            texture: [bathroom_towel_ladder_rack_1767949941_towel_ladder_rack_texture.png,
+                            98722816, 1139871], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_mirror_2: {class: mirror, scenesmith: 186,
+                   parts: [{mesh: [bathroom_mirror_1767950850_mirror.obj, 158583296, 1922291],
+                   texture: [bathroom_mirror_1767950850_mirror_texture.png, 113348608, 789912],
+                   pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_wall_sconce: {class: wall_sconce, scenesmith: 186,
+                      parts: [{mesh: [bathroom_wall_sconce_1767950553_wall_sconce.obj, 295682048,
+                      972514], texture: [bathroom_wall_sconce_1767950553_wall_sconce_texture.png,
+                      272513536, 904391], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_print: {class: print, scenesmith: 186, parts: [{mesh: [bathroom_print_1767950553_print.obj,
+                114175488, 2331095], texture: [bathroom_print_1767950553_print_texture.png,
+                209909760, 963625], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_towel_bar: {class: towel_bar, scenesmith: 186,
+                    parts: [{mesh: [bathroom_towel_bar_1767950553_towel_bar.obj, 108987904, 313235],
+                    texture: [bathroom_towel_bar_1767950553_towel_bar_texture.png, 122846208,
+                    542974], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_line_art_print: {class: line_art_print, scenesmith: 186,
+                         parts: [{mesh: [bathroom_line_art_print_1767950553_line_art_print.obj,
+                         145278464, 2556596],
+                         texture: [bathroom_line_art_print_1767950553_line_art_print_texture.png,
+                         143612416, 836237], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_tissue_box: {class: tissue_box, scenesmith: 186,
+                     parts: [{mesh: [bathroom_tissue_box_1767952197_tissue_box.obj, 127014400,
+                     1734686], texture: [bathroom_tissue_box_1767952197_tissue_box_texture.png,
+                     186066432, 832835], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_soap_dish: {class: soap_dish, scenesmith: 186,
+                    parts: [{mesh: [bathroom_soap_dish_1767952964_soap_dish.obj, 256512512,
+                    2285025], texture: [bathroom_soap_dish_1767952964_soap_dish_texture.png,
+                    90289152, 880494], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_bar_of_soap: {class: bar_of_soap, scenesmith: 186,
+                      parts: [{mesh: [bathroom_bar_of_soap_1767952964_bar_of_soap.obj, 316314624,
+                      2276156], texture: [bathroom_bar_of_soap_1767952964_bar_of_soap_texture.png,
+                      144472064, 783243], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_shampoo_bottle: {class: shampoo_bottle, scenesmith: 186,
+                         parts: [{mesh: [bathroom_shampoo_bottle_1767953351_shampoo_bottle.obj,
+                         197283328, 1373912],
+                         texture: [bathroom_shampoo_bottle_1767953351_shampoo_bottle_texture.png,
+                         120812032, 937533], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_conditioner_bottle: {class: conditioner_bottle, scenesmith: 186,
+                             parts: [{mesh: [bathroom_conditioner_bottle_1767953351_conditioner_bottle.obj,
+                             264437760, 1397737],
+                             texture: [bathroom_conditioner_bottle_1767953351_conditioner_bottle_texture.png,
+                             139750400, 946201], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss186_body_wash_bottle: {class: body_wash_bottle, scenesmith: 186,
+                           parts: [{mesh: [bathroom_body_wash_bottle_1767953351_body_wash_bottle.obj,
+                           218141184, 1454022],
+                           texture: [bathroom_body_wash_bottle_1767953351_body_wash_bottle_texture.png,
+                           171972096, 918235], pos: [0.0, 0.0, 0.0], quat: [0.99795, 0.06303,
+                           0.01075, -0.00068]}]}
+  ss186_bar_of_soap_2: {class: bar_of_soap, scenesmith: 186,
+                        parts: [{mesh: [bathroom_bar_of_soap_1767952964_bar_of_soap.obj, 316314624,
+                        2276156], texture: [bathroom_bar_of_soap_1767952964_bar_of_soap_texture.png,
+                        144472064, 783243], pos: [0.0, 0.0, 0.0], quat: [0.99957, 0.02171, -0.01962,
+                        0.00043]}]}

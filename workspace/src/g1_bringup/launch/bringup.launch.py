@@ -528,7 +528,8 @@ def generate_launch_description():
                 "world",
                 default_value="navigation",
                 description="Which scene to stage. 'navigation' is the facility, 'apartment' "
-                "five furnished rooms, 'home' an irregular flat and 'warehouse' a hall of racks; "
+                "five furnished rooms, 'home' an irregular flat, 'studio' a small one for quick "
+                "runs, 'warehouse' a hall of racks, and the rest are in worlds/README.md; "
                 "each has a committed map, which localization picks by world, and against any "
                 "other world it will not converge. 'manipulation' is one "
                 "object at arm's length, for a pick without navigating to the workbench first; "

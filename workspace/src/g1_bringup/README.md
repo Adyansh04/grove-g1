@@ -76,9 +76,9 @@ Values of `world`:
 | `grasp_eval` | Eight shapes on a table, four in reach of each hand: a cube, a can, a ball, a turned tall box, a tuna can, a bottle, a small cube and an L-shaped block. For measuring grasps with `contact_log` and `g1_manipulation`'s `grasp_eval`. |
 | `grasp_single` | `grasp_eval`'s eight shapes and the apartment's six props (a mug, a serum box, toys and figures), each in front of either hand (`<name>` on the right, `<name>_left` on the left), to stage one at a time with `props`. |
 | `lio` | A walled room for scoring odometry. |
-| `apartment` | Five furnished rooms off a hallway, see [worlds/README.md](worlds/README.md). |
+| `studio`, `apartment`, `home`, `warehouse`, `house_*` | Furnished buildings with a ground-truth file, see [worlds/README.md](worlds/README.md). |
 
-Localization has a committed map for `navigation` and `apartment` only.
+Localization has a committed map for `navigation` and the furnished buildings only.
 
 `bringup.launch.py`, manipulation, perception and VLA:
 
@@ -256,7 +256,7 @@ and `g1_vla` by path lookup. `package.xml` declares none of them. Each already d
 | Path | Contents |
 |---|---|
 | `config/sim_sensors.yaml` | LiDAR, IMU and camera parameters read by the patched simulator (the cameras by name and MJCF camera, mounted from `g1_description`'s `config/cameras.yaml`). The bodies that publish ground-truth poses. The grasp weld for scenes that declare one. |
-| `config/sim_sensors_apartment.yaml` | The apartment's `sim_sensors.yaml`, tracking every prop. Generated. `sim.launch.py` takes `sim_sensors_<world>.yaml` when one exists. |
+| `config/sim_sensors_<world>.yaml` | A furnished building's `sim_sensors.yaml`, tracking every prop. Generated. |
 | `config/world_model.yaml` | The G1's values for canopy: the planner's radius, clearances, speeds and dwell time, and the approach standoff and margin. |
 | `config/detector_sam3.yaml` | SAM 3.1 over canopy's `detector.yaml` for `world_model.launch.py detector:=true`: the segmentation service and the G1's 47 phrases (canopy's 34 plus what its lab holds). |
 | `config/mock_detector.yaml` | The mock detector's rate (`mock_rate_hz: 2.0`) for `world_model.launch.py detector:=mock`. |
@@ -265,7 +265,8 @@ and `g1_vla` by path lookup. `package.xml` declares none of them. Each already d
 | `config/g1_sensors.rviz` | RViz without navigation. Fixed frame `odom`. |
 | `config/world_model.rviz` | canopy's world-model view plus the chest camera's picture. |
 | `mjcf/*.xml` | One scene per world and a pinned variant of each (`lio` and `apartment` have none), plus the flat, walk and pinned overlays. Staged next to the vendored model at launch and removed on shutdown. |
-| `worlds/` | The apartment's floor plan and ground truth. [worlds/README.md](worlds/README.md) says how they are generated. |
+| `worlds/` | The furnished buildings' floor plans and ground truth. [worlds/README.md](worlds/README.md) says how they are generated. |
+| `scripts/ask_world.py` | Asks canopy up to 50 questions about a furnished building and counts the right answers (see the [world model guide](../../../docs/guides/world-model.md)). |
 
 Controller configuration lives in `g1_controllers/config/lowcmd_controllers.yaml`, which
 `control.launch.py` loads.

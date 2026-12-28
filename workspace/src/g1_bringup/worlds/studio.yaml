@@ -1,0 +1,123 @@
+# The studio: a small flat for quick runs of the semantic map, minutes where the other worlds take
+# half an hour. tools/build_world.py --plan worlds/studio.yaml turns this into
+# mjcf/g1_studio_scene.xml, the ground-truth sidecar studio.truth.yaml,
+# config/sim_sensors_studio.yaml and g1_navigation's maps/studio.
+#
+# A living room and a kitchen in one open space, with only the floor changing between them, and a
+# bedroom through one door: 61 m2 inside. It holds one of each thing the map finds hard: a laden table with
+# free floor to move it to, identical mugs, chairs and nightstands, a third mug that is only alike,
+# and a box in the corner behind the wardrobe.
+#
+# Metres and degrees, as in apartment.yaml: x is east, y is north, and the robot spawns standing at
+# the origin, where the living room meets the kitchen.
+
+name: studio
+wall: {thickness: 0.12, height: 2.6, lintel: 2.1}
+outline: [[-4.6, -3.2], [5.0, 3.2]]
+
+rooms:
+  - {id: living, name: living room, type: living_room, rect: [[-4.6, -3.2], [1.4, 0.4]]}
+  - {id: kitchen, name: kitchen, type: kitchen, rect: [[-4.6, 0.4], [1.4, 3.2]]}
+  - {id: bedroom, name: bedroom, type: bedroom, rect: [[1.4, -3.2], [5.0, 3.2]]}
+
+walls:
+  - [[1.4, -3.2], [1.4, 3.2]]
+
+doorways:
+  - {between: [living, bedroom], centre: [1.4, -0.6], width: 1.3}
+
+# Visual only, 2 mm above the floor; physics and the LiDAR see the plain floor.
+floor: tex_laminate_floor
+floor_patches:
+  - {texture: tex_floor_tiles, rect: [[-4.54, 0.4], [1.34, 3.14]]}
+  - {texture: tex_wood_floor_worn, rect: [[1.46, -3.14], [4.94, 3.14]]}
+walls_texture: tex_painted_plaster_wall
+
+# Under the renderer's limit of seven lights beside the headlight; two cast shadows.
+lights:
+  - {name: sun, directional: true, dir: [-0.35, 0.25, -0.9], diffuse: 0.4, shadow: true}
+  - {name: lounge, pos: [-2.4, -1.4, 2.5], diffuse: 0.35}
+  - {name: kitchen, pos: [-2.4, 1.8, 2.5], diffuse: 0.35, shadow: true}
+  - {name: hall, pos: [0.4, 0.4, 2.5], diffuse: 0.3}
+  - {name: bedroom_north, pos: [3.2, 1.6, 2.5], diffuse: 0.35}
+  - {name: bedroom_south, pos: [3.2, -1.6, 2.5], diffuse: 0.3}
+
+# Label synonyms for scoring open-vocabulary answers, by class.
+synonyms:
+  sofa: [couch, settee]
+  armchair: [chair, lounge chair]
+  coffee_table: [table, low table]
+  cabinet: [tv stand, sideboard, media console, chest of drawers]
+  television: [tv, tv set]
+  bookshelf: [bookcase, shelf, shelves]
+  potted_plant: [plant, houseplant, flower pot]
+  fridge: [refrigerator]
+  counter: [kitchen counter, countertop, worktop]
+  stove: [cooker, range, oven]
+  microwave: [microwave oven]
+  kettle: [electric kettle]
+  dining_table: [table, kitchen table, round table]
+  chair: [seat, dining chair]
+  dustbin: [trash can, waste bin, wastebasket, garbage can, bin]
+  bed: [double bed]
+  nightstand: [bedside table, night table]
+  wardrobe: [closet, armoire, cupboard]
+  desk: [office desk, writing desk, table]
+  cardboard_box: [box, carton, package]
+  crate: [box, storage crate]
+  basket: [wicker basket, hamper]
+  mug: [cup, coffee mug]
+  bowl: [dish]
+  book: [novel, paperback]
+  laptop: [notebook computer, computer]
+  clock: [alarm clock]
+  toy_robot: [robot toy, toy, figurine]
+
+props:
+  living:
+    - {body: cabinet_1, asset: ph_modern_wooden_cabinet, pose: [-2.4, -2.88, 180]}
+    - {body: television_1, asset: ph_television_01, pose: [-2.4, -2.88, 180], support: cabinet_1}
+    - {body: toy_robot_1, asset: gso_toy_robot, pose: [-1.5, -2.85, 180], support: cabinet_1}
+    - {body: coffee_table_1, asset: ph_modern_coffee_table_01, pose: [-2.4, -1.95, 0]}
+    # The twin of mug_2, across the open space from it.
+    - {body: mug_1, asset: gso_mug_ace, pose: [-2.7, -1.9, 30], support: coffee_table_1}
+    - {body: sofa_1, asset: ph_sofa_02, pose: [-2.4, -0.9, 0]}
+    - {body: bookshelf_1, asset: ph_wooden_display_shelves_01, pose: [-4.35, -1.9, 90]}
+    - {body: potted_plant_1, asset: ph_potted_plant_02, pose: [0.95, -2.75, 0]}
+    - {body: basket_1, asset: ph_wicker_basket_01, pose: [-0.55, -2.9, 0]}
+  kitchen:
+    - {body: fridge_1, asset: nv_refrigerator_040, pose: [-4.08, 2.65, 0]}
+    # Built here, as in the home: a painted carcass with a stone top and NVIDIA door fronts.
+    - body: counter_1
+      pose: [-2.6, 2.81, 0]
+      boxes:
+        - {size: [2.0, 0.6, 0.86], pos: [0.0, 0.02, 0.43], rgba: [0.9, 0.9, 0.88, 1]}
+        - {size: [2.0, 0.64, 0.04], pos: [0.0, 0.0, 0.88], texture: tex_marble}
+      meshes:
+        - {asset: nv_cabinet_door_002, pos: [-0.5, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.0, -0.294, 0.1]}
+        - {asset: nv_cabinet_door_002, pos: [0.5, -0.294, 0.1]}
+    - {body: microwave_1, asset: nv_microwave_043, pose: [-3.2, 2.86, 0], support: counter_1}
+    - {body: kettle_1, asset: nv_kettle_005, pose: [-2.0, 2.75, 20], support: counter_1}
+    - {body: stove_1, asset: nv_stove_066, pose: [-1.2, 2.78, 0]}
+    # Laden, and free to move: nothing stands between x = -0.7 and the bedroom's wall.
+    - {body: dining_table_1, asset: ph_round_wooden_table_01, pose: [-2.5, 1.25, 0]}
+    - {body: mug_2, asset: gso_mug_ace, pose: [-2.75, 1.4, 0], support: dining_table_1}
+    - {body: bowl_1, asset: gso_bowl_threshold, pose: [-2.3, 1.45, 0], support: dining_table_1}
+    - {body: book_1, asset: gso_book, pose: [-2.65, 1.0, 0], support: dining_table_1}
+    - {body: laptop_1, asset: gso_laptop, pose: [-2.25, 1.05, 0], support: dining_table_1}
+    - {body: chair_1, asset: ph_dining_chair_02, pose: [-3.4, 1.25, 90]}
+    - {body: chair_2, asset: ph_dining_chair_02, pose: [-1.6, 1.25, -90]}
+    - {body: dustbin_1, asset: gso_wastebasket, pose: [-0.55, 2.95, 0]}
+  bedroom:
+    - {body: bed_1, asset: ph_gothic_bed_01, pose: [3.6, 2.1, 0]}
+    - {body: nightstand_1, asset: ph_classic_nightstand_01, pose: [2.5, 2.9, 0]}
+    - {body: nightstand_2, asset: ph_classic_nightstand_01, pose: [4.65, 2.9, 0]}
+    - {body: clock_1, asset: gso_alarm_clock, pose: [2.5, 2.88, 0], support: nightstand_1}
+    - {body: desk_1, asset: ph_metal_office_desk, pose: [4.45, -0.9, -90]}
+    # Like the twins in shape, not in colour.
+    - {body: mug_3, asset: gso_mug_cole, pose: [4.35, -0.3, 0], support: desk_1}
+    - {body: chair_3, asset: ph_school_chair_01, pose: [3.65, -0.9, 90]}
+    - {body: wardrobe_1, asset: ph_gothic_cabinet_01, pose: [2.55, -2.56, 180]}
+    # Behind the wardrobe from the door: seen only from the far side of the room.
+    - {body: cardboard_box_1, asset: ph_cardboard_box_01, pose: [3.75, -2.8, 0]}

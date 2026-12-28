@@ -11,6 +11,7 @@ install(DIRECTORY config launch mjcf worlds DESTINATION share/${PROJECT_NAME})
 install(
   PROGRAMS
     scripts/activate_arm
+    scripts/ask_world.py
     scripts/deactivate_arm
     scripts/compare_truth.py
     scripts/run_summary.py
@@ -31,6 +32,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_control_launch_hardware test/test_control_launch_hardware.py
     ENV "G1_CONTROL_LAUNCH=${CMAKE_CURRENT_SOURCE_DIR}/launch/control.launch.py")
   ament_add_pytest_test(test_hand_parts test/test_hand_parts.py)
+  ament_add_pytest_test(test_ask_world test/test_ask_world.py)
 
   # MuJoCo syncs to CPU time and the policy runs on wall timers, so the simulator suites are load
   # sensitive: RESOURCE_LOCK serialises them within this ctest run and COST starts the heavy ones

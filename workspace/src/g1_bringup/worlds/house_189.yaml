@@ -1,0 +1,346 @@
+# House 189 of SceneSmith's example scenes (Apache 2.0): bathroom, reception, office.
+# It tests the semantic map on things and rooms nobody here arranged. Written by
+# tools/import_house.py: the furniture stands as the house has it, in rooms 1.25 times as large
+# each way and behind wider doors, for the robot. tools/build_world.py --plan worlds/house_189.yaml
+# turns this into the world's other files.
+#
+# Metres and degrees, as in apartment.yaml; the robot spawns standing at the origin. A prop with a z
+# and no support hangs on a wall. `assets` says where in the house's archive each mesh and texture
+# is, as [file, first byte, length], which tools/world_assets.py fetches.
+
+name: house_189
+wall: {thickness: 0.1, height: 2.6, lintel: 2.1}
+outline: [[-10.12, 1.875], [-7.62, 1.875], [-7.62, 3.0], [2.38, 3.0], [2.38, -2.0], [-7.62, -2.0],
+          [-7.62, -0.875], [-10.12, -0.875]]
+rooms:
+  - {id: bathroom, name: bathroom, type: bathroom, rect: [[-10.12, -0.875], [-7.62, 1.875]]}
+  - {id: reception, name: reception, type: reception, rect: [[-7.62, -2.0], [-1.995, 3.0]]}
+  - {id: office, name: office, type: office, rect: [[-1.995, -2.0], [2.38, 3.0]]}
+walls: [[[-7.62, -0.875], [-7.62, 1.875]], [[-1.995, -2.0], [-1.995, 3.0]]]
+doorways:
+  - {between: [bathroom, reception], centre: [-7.62, 0.306], width: 1.3}
+  - {between: [reception, office], centre: [-1.995, 0.405], width: 1.3}
+floor: tex_laminate_floor
+floor_patches:
+  - {texture: tex_interior_tiles, rect: [[-10.12, -0.875], [-7.62, 1.875]]}
+walls_texture: tex_painted_plaster_wall
+lights:
+  - {name: sun, directional: true, dir: [-0.35, 0.25, -0.9], diffuse: 0.4, shadow: true}
+  - {name: bathroom, pos: [-8.87, 0.5, 2.5], diffuse: 0.35}
+  - {name: reception, pos: [-4.808, 0.5, 2.5], diffuse: 0.35}
+  - {name: office, pos: [0.192, 0.5, 2.5], diffuse: 0.35}
+synonyms: {all_in_one_desktop_computer: [computer, monitor, desktop computer], art_print: [picture,
+           framed picture, painting, poster, artwork, print], canvas_artwork: [picture,
+           framed picture, painting, poster, artwork, print], canvas_print: [picture,
+           framed picture, painting, poster, artwork, print], certificate: [picture, framed picture,
+           painting, poster, artwork, print], filing_cabinet: [file cabinet, cabinet, drawers],
+           literature_rack: [magazine rack, brochure stand, rack, shelf], office_chair: [desk chair,
+           chair, swivel chair], office_desk: [desk, table], photo_print: [picture, framed picture,
+           painting, poster, artwork, print], photograph_print: [picture, framed picture, painting,
+           poster, artwork, print], poster: [picture, framed picture, painting, poster, artwork,
+           print], potted_succulent_plant: [plant, potted plant, succulent], print: [picture,
+           framed picture, painting, poster, artwork, print], quote_print: [picture, framed picture,
+           painting, poster, artwork, print], reception_counter: [reception desk, counter, desk],
+           side_chair: [chair, visitor chair], sink_vanity: [vanity, sink, cabinet, washbasin],
+           smartphone: [picture, framed picture, painting, poster, artwork, print],
+           storage_cabinet: [cabinet, cupboard], toilet: [wc, lavatory], visitor_chair: [chair,
+           side chair], wall_sign: [picture, framed picture, painting, poster, artwork, print]}
+
+props:
+  bathroom:
+    - {body: toilet_1, asset: ss189_toilet, pose: [-8.868, 1.41, 180.0]}
+    - {body: sink_vanity_1, asset: ss189_sink_vanity, pose: [-9.848, 0.688, -90.0]}
+    - {body: storage_cabinet_1, asset: ss189_storage_cabinet, pose: [-9.716, -0.649, 0.0]}
+    - {body: art_print_1, asset: ss189_art_print, pose: [-8.87, 1.805, 180.0], z: 1.258}
+    - {body: wall_sconce_1, asset: ss189_wall_sconce, pose: [-10.02, -0.564, -90.0], z: 1.585}
+    - {body: wall_sconce_2, asset: ss189_wall_sconce, pose: [-10.02, 0.938, -90.0], z: 1.586}
+    - {body: towel_bar_1, asset: ss189_towel_bar, pose: [-8.87, -0.764, 0.0], z: 1.186}
+    - {body: robe_hook_1, asset: ss189_robe_hook, pose: [-7.72, -0.562, 90.0], z: 1.232}
+    - {body: toothbrush_cup_1, asset: ss189_toothbrush_cup, pose: [-9.773, 0.616, -90.1],
+       support: sink_vanity_1, z: 0.784}
+    - {body: soap_dispenser_1, asset: ss189_soap_dispenser, pose: [-9.772, 0.525, -89.9],
+       support: sink_vanity_1, z: 0.785}
+  reception:
+    - {body: reception_counter_1, asset: ss189_reception_counter, pose: [-4.808, 1.751, -179.8]}
+    - {body: visitor_chair_1, asset: ss189_visitor_chair, pose: [-5.25, 0.539, -0.1]}
+    - {body: visitor_chair_2, asset: ss189_visitor_chair, pose: [-4.369, 0.536, -0.1]}
+    - {body: literature_rack_1, asset: ss189_literature_rack, pose: [-2.402, -1.063, 89.7]}
+    - {body: wall_sign_1, asset: ss189_wall_sign, pose: [-4.832, 2.92, 180.0], z: 1.5}
+    - {body: canvas_print_1, asset: ss189_canvas_print, pose: [-3.368, -1.921, 0.0], z: 1.099}
+    - {body: clock_1, asset: ss189_clock, pose: [-6.806, -1.915, 0.0], z: 1.525}
+    - {body: print_1, asset: ss189_print, pose: [-2.072, 2.375, 90.0], z: 1.145}
+    - {body: print_2, asset: ss189_print, pose: [-2.072, 1.563, 90.0], z: 1.145}
+    - {body: mirror_1, asset: ss189_mirror, pose: [-7.549, 1.938, -90.0], z: 1.001}
+    - {body: poster_1, asset: ss189_poster, pose: [-7.511, -1.126, -90.0], z: 1.0}
+    - {body: photo_print_1, asset: ss189_photo_print, pose: [-2.134, -1.076, 90.0],
+       support: literature_rack_1, z: 1.249}
+    - {body: all_in_one_desktop_computer_1, asset: ss189_all_in_one_desktop_computer, pose: [-4.778,
+       2.1, 1.7], support: reception_counter_1, z: 0.833}
+    - {body: wireless_keyboard_1, asset: ss189_wireless_keyboard, pose: [-4.84, 2.039, 0.1],
+       support: reception_counter_1, z: 0.836}
+    - {body: computer_mouse_1, asset: ss189_computer_mouse, pose: [-5.08, 2.038, 0.2],
+       support: reception_counter_1, z: 0.837}
+    - {body: reception_desk_bell_1, asset: ss189_reception_desk_bell, pose: [-5.452, 1.524, 180.0],
+       support: reception_counter_1, z: 1.03}
+  office:
+    - {body: office_desk_1, asset: ss189_office_desk, pose: [0.192, 2.509, 180.0]}
+    - {body: office_chair_1, asset: ss189_office_chair, pose: [0.192, 2.239, -0.0]}
+    - {body: filing_cabinet_1, asset: ss189_filing_cabinet, pose: [1.766, 1.876, 90.0]}
+    - {body: side_chair_1, asset: ss189_side_chair, pose: [-1.307, 2.513, -89.7]}
+    - {body: canvas_artwork_1, asset: ss189_canvas_artwork, pose: [0.192, -1.919, 0.0], z: 0.999}
+    - {body: clock_2, asset: ss189_clock_2, pose: [-1.658, -1.924, 0.0], z: 1.41}
+    - {body: print_3, asset: ss189_print_2, pose: [-0.871, 2.919, 180.0], z: 1.121}
+    - {body: photograph_print_1, asset: ss189_photograph_print, pose: [2.298, 1.7, 90.0], z: 1.094}
+    - {body: photograph_print_2, asset: ss189_photograph_print, pose: [2.298, -1.438, 90.0],
+       z: 1.094}
+    - {body: quote_print_1, asset: ss189_quote_print, pose: [-1.909, 2.313, -90.0], z: 1.079}
+    - {body: certificate_1, asset: ss189_certificate, pose: [-1.917, -1.061, -90.0], z: 0.856}
+    - {body: certificate_2, asset: ss189_certificate, pose: [-1.917, -1.064, -90.0], z: 1.556}
+    - {body: notepad_1, asset: ss189_notepad, pose: [0.663, 2.465, 179.9], support: office_desk_1,
+       z: 0.728}
+    - {body: wireless_mouse_1, asset: ss189_wireless_mouse, pose: [-0.018, 2.284, -179.7],
+       support: office_chair_1, z: 0.728}
+    - {body: laptop_1, asset: ss189_laptop, pose: [0.192, 2.315, 179.8], support: office_chair_1,
+       z: 0.728}
+    - {body: wireless_charging_dock_1, asset: ss189_wireless_charging_dock, pose: [-0.392, 2.362,
+       -180.0], support: office_desk_1, z: 0.728}
+    - {body: smartphone_1, asset: ss189_smartphone, pose: [-0.392, 2.362, -180.0],
+       support: office_desk_1, z: 0.743}
+    - {body: potted_succulent_plant_1, asset: ss189_potted_succulent_plant, pose: [1.961, 1.682,
+       73.6], support: filing_cabinet_1, z: 1.001}
+    - {body: file_folder_1, asset: ss189_file_folder, pose: [1.605, 1.982, 100.6],
+       support: filing_cabinet_1, z: 1.002}
+
+assets:
+  ss189_reception_counter: {class: reception_counter, scenesmith: 189,
+                            parts: [{mesh: [reception_reception_counter_1767928046_reception_counter.obj,
+                            526521344, 2907264],
+                            texture: [reception_reception_counter_1767928046_reception_counter_texture.png,
+                            575064064, 896019], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_visitor_chair: {class: visitor_chair, scenesmith: 189,
+                        parts: [{mesh: [reception_visitor_chair_1767928143_visitor_chair.obj,
+                        400879616, 1609982],
+                        texture: [reception_visitor_chair_1767928143_visitor_chair_texture.png,
+                        455655936, 1114168], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_literature_rack: {class: literature_rack, scenesmith: 189,
+                          parts: [{mesh: [reception_literature_rack_1767928775_literature_rack.obj,
+                          308513280, 1464384],
+                          texture: [reception_literature_rack_1767928775_literature_rack_texture.png,
+                          535651840, 976425], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_wall_sign: {class: wall_sign, scenesmith: 189,
+                    parts: [{mesh: [reception_wall_sign_1767929449_wall_sign.obj, 384136192,
+                    1918602], texture: [reception_wall_sign_1767929449_wall_sign_texture.png,
+                    488436224, 903641], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_canvas_print: {class: canvas_print, scenesmith: 189,
+                       parts: [{mesh: [reception_canvas_print_1767929449_canvas_print.obj,
+                       191119872, 1695064],
+                       texture: [reception_canvas_print_1767929449_canvas_print_texture.png,
+                       346703360, 937255], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_clock: {class: clock, scenesmith: 189, parts: [{mesh: [reception_clock_1767929325_clock.obj,
+                192857088, 2955108], texture: [reception_clock_1767929325_clock_texture.png,
+                462826496, 1118345], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_print: {class: print, scenesmith: 189, parts: [{mesh: [reception_print_1767929325_print.obj,
+                432730624, 2348698], texture: [reception_print_1767929325_print_texture.png,
+                557467648, 1025586], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_mirror: {class: mirror, scenesmith: 189,
+                 parts: [{mesh: [reception_mirror_1767929449_mirror.obj, 332772352, 2416728],
+                 texture: [reception_mirror_1767929449_mirror_texture.png, 320644096, 1014798],
+                 pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_poster: {class: poster, scenesmith: 189,
+                 parts: [{mesh: [reception_poster_1767929630_poster.obj, 381694976, 2376905],
+                 texture: [reception_poster_1767929630_poster_texture.png, 534573568, 1010248],
+                 pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_photo_print: {class: photo_print, scenesmith: 189,
+                      parts: [{mesh: [reception_photo_print_1767929782_photo_print.obj, 471167488,
+                      2203884], texture: [reception_photo_print_1767929782_photo_print_texture.png,
+                      314442752, 773924], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_all_in_one_desktop_computer: {class: all_in_one_desktop_computer, scenesmith: 189,
+                                      parts: [{mesh: [reception_all_in_one_desktop_computer_1767931203_all_in_one_desktop_computer.obj,
+                                      552353792, 1916180],
+                                      texture: [reception_all_in_one_desktop_computer_1767931203_all_in_one_desktop_computer_texture.png,
+                                      460839936, 873337], pos: [0.0, 0.0, 0.0], quat: [0.71571,
+                                      -0.6984, 0.00031, 0.0003]}]}
+  ss189_wireless_keyboard: {class: wireless_keyboard, scenesmith: 189,
+                            parts: [{mesh: [reception_wireless_keyboard_1767931203_wireless_keyboard.obj,
+                            599439360, 1662263],
+                            texture: [reception_wireless_keyboard_1767931203_wireless_keyboard_texture.png,
+                            569515520, 997640], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_computer_mouse: {class: computer_mouse, scenesmith: 189,
+                         parts: [{mesh: [reception_computer_mouse_1767931203_computer_mouse.obj,
+                         389120512, 1532991],
+                         texture: [reception_computer_mouse_1767931203_computer_mouse_texture.png,
+                         497849856, 895273], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_reception_desk_bell: {class: reception_desk_bell, scenesmith: 189,
+                              parts: [{mesh: [reception_reception_desk_bell_1767931717_reception_desk_bell.obj,
+                              554352128, 3084569],
+                              texture: [reception_reception_desk_bell_1767931717_reception_desk_bell_texture.png,
+                              203279360, 1081100], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0,
+                              0.0]}]}
+  ss189_office_desk: {class: office_desk, scenesmith: 189,
+                      parts: [{mesh: [office_office_desk_1767932165_office_desk.obj, 539988480,
+                      1830344], texture: [office_office_desk_1767932165_office_desk_texture.png,
+                      310061568, 1013777], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_office_chair: {class: office_chair, scenesmith: 189,
+                       parts: [{mesh: [office_office_chair_1767932165_office_chair.obj, 347689472,
+                       2553718], texture: [office_office_chair_1767932165_office_chair_texture.png,
+                       470074880, 1032880], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_filing_cabinet: {class: filing_cabinet, scenesmith: 189,
+                         parts: [{mesh: [office_filing_cabinet_1767932172_E_body_1_combined_s1.3_1.3_1.3.obj,
+                         213169152, 88824164],
+                         texture: [office_filing_cabinet_1767932172_E_body_1_combined_s1.3_1.3_1.3_texture.png,
+                         466974720, 162], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                         {mesh: [office_filing_cabinet_1767932172_E_drawer_2_61_combined_s1.3_1.3_1.3.obj,
+                         584617472, 1778587],
+                         texture: [office_filing_cabinet_1767932172_E_drawer_2_61_combined_s1.3_1.3_1.3_texture.png,
+                         520612864, 5759539], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                         {mesh: [office_filing_cabinet_1767932172_E_drawer_1_72_combined_s1.3_1.3_1.3.obj,
+                         405910528, 1778587],
+                         texture: [office_filing_cabinet_1767932172_E_drawer_1_72_combined_s1.3_1.3_1.3_texture.png,
+                         375896064, 5759539], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                         {mesh: [office_filing_cabinet_1767932172_E_drawer_3_86_combined_s1.3_1.3_1.3.obj,
+                         465025536, 1782099],
+                         texture: [office_filing_cabinet_1767932172_E_drawer_3_86_combined_s1.3_1.3_1.3_texture.png,
+                         207393792, 5759539], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_side_chair: {class: side_chair, scenesmith: 189,
+                     parts: [{mesh: [office_side_chair_1767933191_side_chair.obj, 344421888,
+                     2224994], texture: [office_side_chair_1767933191_side_chair_texture.png,
+                     456772608, 1117087], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_canvas_artwork: {class: canvas_artwork, scenesmith: 189,
+                         parts: [{mesh: [office_canvas_artwork_1767935074_canvas_artwork.obj,
+                         408599040, 1342163],
+                         texture: [office_canvas_artwork_1767935074_canvas_artwork_texture.png,
+                         489359360, 986887], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_clock_2: {class: clock, scenesmith: 189,
+                  parts: [{mesh: [office_clock_1767935018_clock_s0.8_0.8_0.8.obj, 386337280,
+                  2758893], texture: [office_clock_1767935018_clock_s0.8_0.8_0.8_texture.png,
+                  204370944, 1208998], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_print_2: {class: print, scenesmith: 189, parts: [{mesh: [office_print_1767935018_print.obj,
+                  402587648, 2243802], texture: [office_print_1767935018_print_texture.png,
+                  542753792, 1007892], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_photograph_print: {class: photograph_print, scenesmith: 189,
+                           parts: [{mesh: [office_photograph_print_1767935062_photograph_print_s1_1_1.obj,
+                           372225536, 2320853],
+                           texture: [office_photograph_print_1767935062_photograph_print_s1_1_1_texture.png,
+                           390655488, 1033250], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_quote_print: {class: quote_print, scenesmith: 189,
+                      parts: [{mesh: [office_quote_print_1767935018_quote_print.obj, 572317184,
+                      2683213], texture: [office_quote_print_1767935018_quote_print_texture.png,
+                      563978240, 829359], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_certificate: {class: certificate, scenesmith: 189,
+                      parts: [{mesh: [office_certificate_1767935018_certificate.obj, 561416192,
+                      2542940], texture: [office_certificate_1767935018_certificate_texture.png,
+                      493327360, 1039952], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_notepad: {class: notepad, scenesmith: 189,
+                  parts: [{mesh: [office_notepad_1767936969_notepad.obj, 323440128, 1914209],
+                  texture: [office_notepad_1767936969_notepad_texture.png, 431059456, 951689],
+                  pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_wireless_mouse: {class: wireless_mouse, scenesmith: 189,
+                         parts: [{mesh: [office_wireless_mouse_1767937222_wireless_mouse.obj,
+                         195873280, 1670131],
+                         texture: [office_wireless_mouse_1767937222_wireless_mouse_texture.png,
+                         458864640, 967637], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_laptop: {class: laptop, scenesmith: 189,
+                 parts: [{mesh: [office_laptop_1767936735_laptop_s0.7_0.7_0.7.obj, 311096832,
+                 3320726], texture: [office_laptop_1767936735_laptop_s0.7_0.7_0.7_texture.png,
+                 591499264, 959068], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_wireless_charging_dock: {class: wireless_charging_dock, scenesmith: 189,
+                                 parts: [{mesh: [office_wireless_charging_dock_1767936735_wireless_charging_dock.obj,
+                                 304583168, 2716411],
+                                 texture: [office_wireless_charging_dock_1767936735_wireless_charging_dock_texture.png,
+                                 399813120, 1049643], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0,
+                                 0.0]}]}
+  ss189_smartphone: {class: smartphone, scenesmith: 189,
+                     parts: [{mesh: [office_smartphone_1767938165_smartphone.obj, 453476352,
+                     1354748], texture: [office_smartphone_1767938165_smartphone_texture.png,
+                     492512768, 812948], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_potted_succulent_plant: {class: potted_succulent_plant, scenesmith: 189,
+                                 parts: [{mesh: [office_potted_succulent_plant_1767938996_potted_succulent_plant.obj,
+                                 409960960, 2450824],
+                                 texture: [office_potted_succulent_plant_1767938996_potted_succulent_plant_texture.png,
+                                 361873408, 1181107], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0,
+                                 0.0]}]}
+  ss189_file_folder: {class: file_folder, scenesmith: 189,
+                      parts: [{mesh: [office_file_folder_1767938996_file_folder.obj, 186322432,
+                      1841160], texture: [office_file_folder_1767938996_file_folder_texture.png,
+                      303723520, 854316], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_toilet: {class: toilet, scenesmith: 189,
+                 parts: [{mesh: [bathroom_toilet_1767939565_toilet.obj, 420456960, 10588174],
+                 texture: [bathroom_toilet_1767939565_toilet_texture.png, 457970688, 868772],
+                 pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_sink_vanity: {class: sink_vanity, scenesmith: 189,
+                      parts: [{mesh: [bathroom_sink_vanity_1767939463_E_body_1_combined.obj,
+                      543851008, 2570735],
+                      texture: [bathroom_sink_vanity_1767939463_E_body_1_combined_texture.png,
+                      581038592, 98], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                      {mesh: [bathroom_sink_vanity_1767939463_E_door_3_11_combined.obj, 490354688,
+                      2142419],
+                      texture: [bathroom_sink_vanity_1767939463_E_door_3_11_combined_texture.png,
+                      569514496, 103], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                      {mesh: [bathroom_sink_vanity_1767939463_E_door_4_14_combined.obj, 473372160,
+                      2171546],
+                      texture: [bathroom_sink_vanity_1767939463_E_door_4_14_combined_texture.png,
+                      303682048, 103], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                      {mesh: [bathroom_sink_vanity_1767939463_E_drawer_1_17_combined.obj, 315223552,
+                      3362357],
+                      texture: [bathroom_sink_vanity_1767939463_E_drawer_1_17_combined_texture.png,
+                      461722112, 109], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                      {mesh: [bathroom_sink_vanity_1767939463_E_drawer_2_24_combined.obj, 564929024,
+                      3406267],
+                      texture: [bathroom_sink_vanity_1767939463_E_drawer_2_24_combined_texture.png,
+                      471118848, 109], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_storage_cabinet: {class: storage_cabinet, scenesmith: 189,
+                          parts: [{mesh: [bathroom_storage_cabinet_1767940011_E_body_1_combined_s0.7_0.7_0.7.obj,
+                          475574272, 2865536],
+                          texture: [bathroom_storage_cabinet_1767940011_E_body_1_combined_s0.7_0.7_0.7_texture.png,
+                          457965568, 97], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_door_1_12_combined_s0.7_0.7_0.7.obj,
+                          505769984, 2233784],
+                          texture: [bathroom_storage_cabinet_1767940011_E_door_1_12_combined_s0.7_0.7_0.7_texture.png,
+                          188164608, 111], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_door_2_15_combined_s0.7_0.7_0.7.obj,
+                          494528512, 2263006],
+                          texture: [bathroom_storage_cabinet_1767940011_E_door_2_15_combined_s0.7_0.7_0.7_texture.png,
+                          308455424, 111], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_door_3_18_combined_s0.7_0.7_0.7.obj,
+                          589306880, 2142289],
+                          texture: [bathroom_storage_cabinet_1767940011_E_door_3_18_combined_s0.7_0.7_0.7_texture.png,
+                          207254016, 101], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_door_4_21_combined_s0.7_0.7_0.7.obj,
+                          508019712, 2171540],
+                          texture: [bathroom_storage_cabinet_1767940011_E_door_4_21_combined_s0.7_0.7_0.7_texture.png,
+                          557458944, 101], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_drawer_2_24_combined_s0.7_0.7_0.7.obj,
+                          442957312, 3425613],
+                          texture: [bathroom_storage_cabinet_1767940011_E_drawer_2_24_combined_s0.7_0.7_0.7_texture.png,
+                          320625664, 106], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]},
+                          {mesh: [bathroom_storage_cabinet_1767940011_E_drawer_1_31_combined_s0.7_0.7_0.7.obj,
+                          325356032, 3379608],
+                          texture: [bathroom_storage_cabinet_1767940011_E_drawer_1_31_combined_s0.7_0.7_0.7_texture.png,
+                          446475264, 106], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_art_print: {class: art_print, scenesmith: 189,
+                    parts: [{mesh: [bathroom_art_print_1767941573_art_print.obj, 518281728,
+                    2308534], texture: [bathroom_art_print_1767941573_art_print_texture.png,
+                    496809472, 1036948], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_wall_sconce: {class: wall_sconce, scenesmith: 189,
+                      parts: [{mesh: [bathroom_wall_sconce_1767941428_wall_sconce.obj, 358419456,
+                      569421], texture: [bathroom_wall_sconce_1767941428_wall_sconce_texture.png,
+                      321730048, 550117], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_towel_bar: {class: towel_bar, scenesmith: 189,
+                    parts: [{mesh: [bathroom_towel_bar_1767942001_towel_bar.obj, 322311680, 211202],
+                    texture: [bathroom_towel_bar_1767942001_towel_bar_texture.png, 206646784,
+                    589711], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_robe_hook: {class: robe_hook, scenesmith: 189,
+                    parts: [{mesh: [bathroom_robe_hook_1767942496_robe_hook_s0.75_0.75_0.75.obj,
+                    374637568, 1194728],
+                    texture: [bathroom_robe_hook_1767942496_robe_hook_s0.75_0.75_0.75_texture.png,
+                    583796224, 816404], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_toothbrush_cup: {class: toothbrush_cup, scenesmith: 189,
+                         parts: [{mesh: [bathroom_toothbrush_cup_1767943447_toothbrush_cup.obj,
+                         546441216, 5901088],
+                         texture: [bathroom_toothbrush_cup_1767943447_toothbrush_cup_texture.png,
+                         541823488, 927491], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}
+  ss189_soap_dispenser: {class: soap_dispenser, scenesmith: 189,
+                         parts: [{mesh: [bathroom_soap_dispenser_1767943447_soap_dispenser_s0.92_0.92_0.92.obj,
+                         536641536, 3297880],
+                         texture: [bathroom_soap_dispenser_1767943447_soap_dispenser_s0.92_0.92_0.92_texture.png,
+                         412499968, 901538], pos: [0.0, 0.0, 0.0], quat: [1.0, 0.0, 0.0, 0.0]}]}

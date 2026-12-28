@@ -552,6 +552,8 @@ def rest_on_supports(props, plan, manifest):
     by_body = {p.body: p for p in props}
     for prop in props:
         if not prop.on:
+            # A height and nothing under it: it hangs on a wall.
+            prop.z_base = float(prop.z_override or 0.0)
             continue
         support = by_body[prop.on]
         if support.on:

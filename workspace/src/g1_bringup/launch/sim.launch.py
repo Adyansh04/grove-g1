@@ -65,6 +65,14 @@ SIM_START_DELAY_S = 2.0
 # after spawn, it bakes in a wrong gravity and diverges.
 FASTLIO_EXTRA_DELAY_S = 10.0
 
+# The furnished worlds, each built from worlds/<world>.yaml by tools/build_world.py.
+BUILT_WORLDS = tuple(
+    sorted(
+        file.removesuffix(".truth.yaml")
+        for file in os.listdir(os.path.join(BRINGUP_SHARE, "worlds"))
+        if file.endswith(".truth.yaml")
+    )
+)
 WORLDS = (
     "navigation",
     "perception",
@@ -73,9 +81,7 @@ WORLDS = (
     "grasp_eval",
     "grasp_single",
     "lio",
-    "apartment",
-    "home",
-    "warehouse",
+    *BUILT_WORLDS,
 )
 # The world's staged copy of its sensor config, when `props` leaves some objects out.
 STAGED_SENSOR_CONFIG = "g1_sensors.staged.yaml"
@@ -244,6 +250,12 @@ def _stage_file(source, target, hand_model, keep=(), moves=None):
                 "scripts/setup-world-assets.sh on the host."
             )
         scene = scene.replace(ASSETS_PLACEHOLDER, ASSETS_DIR)
+        files = re.findall(rf'file="({re.escape(ASSETS_DIR)}/[^"]+)"', scene)
+        if missing := next((file for file in files if not os.path.isfile(file)), None):
+            raise RuntimeError(
+                f"{os.path.basename(source)} needs {missing}: run scripts/setup-world-assets.sh "
+                "on the host, with --houses for a house_* world."
+            )
     with open(target, "w", encoding="utf-8") as handle:
         handle.write(scene)
 
@@ -441,10 +453,8 @@ def _launch_setup(context, *args, **kwargs):
             "'manipulation' (one object on a pedestal at arm's length, for the skill tests), "
             "'tabletop' (several objects on a table, for perception), 'grasp_eval' (eight "
             "shapes on a table, four in reach of each hand, for measuring grasps), 'lio' (the walled, "
-            "asymmetric room for scoring LiDAR-inertial odometry), 'apartment' (five "
-            "furnished rooms off a hallway, for the semantic map and exploration), 'home' (an "
-            "irregular flat: L-shaped and angled rooms, a bent corridor) or 'warehouse' (a hall "
-            "of racks and pallets with an office)."
+            "asymmetric room for scoring LiDAR-inertial odometry), or a furnished world for the "
+            f"semantic map and exploration: {', '.join(BUILT_WORLDS)}."
         )
     pinned = os.path.join(BRINGUP_SHARE, "mjcf", f"g1_{world}_pinned_scene.xml")
     if pin_pelvis and sensors and not os.path.isfile(pinned):
@@ -540,10 +550,9 @@ def generate_launch_description():
                 "objects on a pedestal, for perception; 'grasp_eval' is eight shapes on a table, four "
                 "in reach of each hand, for measuring grasps; 'grasp_single' is fifteen objects, "
                 "the shapes and the apartment's props, each in front of either hand, to stage one "
-                "at a time with props; 'lio' is the walled room for scoring "
-                "odometry; 'apartment' is five furnished rooms off a hallway, 'home' an irregular "
-                "flat with L-shaped and angled rooms and 'warehouse' a hall of racks and pallets, "
-                "all three built from fetched assets (scripts/setup-world-assets.sh).",
+                "at a time with props; 'lio' is the walled room for scoring odometry; "
+                f"{', '.join(BUILT_WORLDS)} are furnished worlds (worlds/README.md), built from "
+                "fetched assets (scripts/setup-world-assets.sh).",
             ),
             DeclareLaunchArgument(
                 "hand_model",

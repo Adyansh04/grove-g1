@@ -8,26 +8,29 @@ targets ("the dustbin in the office") instead of carrying coordinates.
 
 `./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left
 running, then opens a section's commands at once, in split panes of tilix (a window each in
-another terminal). `world:=home` or `world:=warehouse` picks another building than the apartment;
-each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an older canopy
+another terminal). `world:=home`, or any world of the table below, picks another building than the
+apartment; each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an older canopy
 saved is refused with the command that upgrades it). `stop` ends it, and
 `--print` lists the commands instead. Other arguments after the section, such as `rviz:=false`
 or `strategy:=two_pass`, go to both launches.
 
 ## In simulation, with ground-truth masks
 
-Three worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
+These worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
 
 | World | Rooms | Objects | What it tests |
 |---|---|---|---|
+| `studio` | 3 | 31 | a small flat for quick runs, explored in five minutes: a living room and kitchen in one open space, a laden table with room to move it, twins, things that hide others |
 | `apartment` | 6 | 52 | rooms off one hallway, furnished |
 | `home` | 7 | 57 | an irregular flat: L-shaped and angled rooms, an open kitchen, a bent corridor |
 | `warehouse` | 3 | 83 | a hall of racks and pallets with a loading dock, a break room and an office |
+| `house_097`, `house_185`, `house_186`, `house_187`, `house_189` | 2 or 3 | 38 to 54 | homes and a practice from SceneSmith's example scenes, which nobody here furnished |
 
-Fetch their assets once on the host (about 0.4 GB; nothing is committed):
+Fetch their assets once on the host (about 0.4 GB, and 0.9 GB more with `--houses`; nothing is
+committed):
 
 ```bash
-./scripts/setup-world-assets.sh
+./scripts/setup-world-assets.sh --houses
 ```
 
 Then, inside the container:
@@ -63,6 +66,19 @@ after another, in the order of canopy's default strategy, `room_by_room`:
 
 `world_model.launch.py strategy:=two_pass` sees the whole building in one camera pass instead of
 room by room.
+
+`ask_world.py` scores the map by what it is for: up to 50 questions made from the world's truth (is
+there a mug, how many chairs, which room is the sofa in, where is it, what stands on the table),
+answered through canopy's services and counted by kind. It needs a run on the world's committed map
+(`mode:=localization`), which shares the truth's frame:
+
+```bash
+ros2 run g1_bringup ask_world.py studio
+ros2 run g1_bringup ask_world.py studio --moved 'coffee_table_1:1.5,0'   # a run with move_bodies
+```
+
+With `--moved` it also asks where the moved things are, and whether they are still known as the same
+ones.
 
 To look for one thing rather than map everything, the `SearchFor` skill uses canopy's
 `target_search`: it looks at each likely match up close, then searches the rooms the thing is

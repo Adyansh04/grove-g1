@@ -88,8 +88,8 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "world",
                 default_value="navigation",
-                description="Which g1_bringup scene to stage. Only 'navigation', 'apartment', "
-                "'home' and 'warehouse' have a committed map to localize against.",
+                description="Which g1_bringup scene to stage. 'navigation' and the furnished "
+                "worlds of g1_bringup/worlds have a committed map to localize against.",
             ),
             DeclareLaunchArgument(
                 "rviz",
