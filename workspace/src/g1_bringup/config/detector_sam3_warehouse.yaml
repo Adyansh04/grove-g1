@@ -1,7 +1,7 @@
 # Over canopy's detector.yaml for world_model.launch.py detector:=true world:=warehouse, in place of
-# detector_sam3.yaml: SAM 3.1 in TensorRT asked for what a warehouse holds. Each phrase costs SAM
-# 3.1's decoder about 41 ms a frame, so the household words the warehouse lacks are left out:
-# 0.9 s a frame for these 21.
+# detector_sam3.yaml: SAM 3.1 in TensorRT asked for what a warehouse holds. Each phrase costs time on
+# every frame, so the household words the warehouse lacks are left out: about 0.1 s a frame for
+# these 21 on an RTX 5080.
 /**:
   ros__parameters:
     segment_service: "/segment_objects"

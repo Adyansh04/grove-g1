@@ -4,13 +4,15 @@
     # the first start on a GPU (minutes), and again when a graph or the TensorRT version changes.
     model_dir: "/root/data/models/sam3"
     engine_dir: "/root/data/models/sam3/engines"
-    # Must equal export_sam3.py's --suffix (".bf16" with --bf16 --suffix .bf16); empty for
-    # unsuffixed fp32 graphs.
-    precision_suffix: ".bf16"
+    # The graphs' precision, as in their file names (export_sam3.py --precision).
+    precision: "fp16"
     # Scratch memory TensorRT's builder may use when it builds an engine, MiB.
     engine_workspace_mb: 2048
     # Distinct prompts whose text features stay on the GPU; the cache is emptied beyond this.
     max_cached_prompts: 64
+    # Prompts the detector takes in one run, each for about 70 MB of GPU memory. On an RTX 5080 one
+    # alone takes 4.1 ms, and each of four or more 2.8 ms. A change builds that engine again.
+    phrases_at_once: 4
     # Empty: the package's copy of CLIP's vocabulary.
     vocabulary: ""
     # Camera topic for requests without an image; empty (the default) subscribes to nothing, so a

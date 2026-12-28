@@ -15,7 +15,6 @@
 #include <fstream>
 #include <ios>
 #include <iostream>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <opencv2/imgproc.hpp>
@@ -30,6 +29,7 @@
 #include <vector>
 
 #include "sam3_inference/clip_tokenizer.hpp"
+#include "sam3_inference/cut_out.hpp"
 #include "sam3_inference/tensor_types.hpp"
 
 namespace sam3_inference
@@ -95,6 +95,8 @@ ElementType elementType(nvinfer1::DataType type, const std::string& tensor)
     {
         case nvinfer1::DataType::kFLOAT:
             return ElementType::kFloat32;
+        case nvinfer1::DataType::kHALF:
+            return ElementType::kFloat16;
         case nvinfer1::DataType::kBF16:
             return ElementType::kBfloat16;
         case nvinfer1::DataType::kINT32:
@@ -211,6 +213,32 @@ private:
     cudaStream_t stream_{ nullptr };
 };
 
+// A point in the stream the host waits for while later work is already queued.
+class CudaEvent
+{
+public:
+    CudaEvent() { check(cudaEventCreate(&event_), "cudaEventCreate"); }
+    CudaEvent(const CudaEvent&)            = delete;
+    CudaEvent& operator=(const CudaEvent&) = delete;
+    CudaEvent(CudaEvent&&)                 = delete;
+    CudaEvent& operator=(CudaEvent&&)      = delete;
+    ~CudaEvent()
+    {
+        if (event_ != nullptr && cudaEventDestroy(event_) != cudaSuccess)
+        {
+            std::cerr << "[sam3] cudaEventDestroy failed\n";
+        }
+    }
+    void record(const CudaStream& stream) const
+    {
+        check(cudaEventRecord(event_, stream.get()), "cudaEventRecord");
+    }
+    void wait(std::string_view what) const { check(cudaEventSynchronize(event_), what); }
+
+private:
+    cudaEvent_t event_{ nullptr };
+};
+
 std::vector<char> readFile(const std::filesystem::path& path)
 {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -224,14 +252,16 @@ std::vector<char> readFile(const std::filesystem::path& path)
     return data;
 }
 
-// What an engine is built from: its graph's size and time and the TensorRT version.
-std::string sourceStamp(const std::filesystem::path& onnx)
+// What an engine is built from: its graph's size and time, the TensorRT version and, for a graph
+// that takes a batch, the largest one.
+std::string sourceStamp(const std::filesystem::path& onnx, std::size_t max_batch)
 {
     return std::format(
-        "{} bytes, written {}, TensorRT {}",
+        "{} bytes, written {}, TensorRT {}{}",
         std::filesystem::file_size(onnx),
         std::filesystem::last_write_time(onnx).time_since_epoch().count(),
-        getInferLibVersion());
+        getInferLibVersion(),
+        max_batch > 1 ? std::format(", batches up to {}", max_batch) : "");
 }
 
 std::filesystem::path sourcePath(const std::filesystem::path& engine_path)
@@ -247,9 +277,45 @@ std::string readSource(const std::filesystem::path& engine_path)
     return stamp;
 }
 
+// Declares the sizes, 1 to max_batch, of the first axis where the graph leaves it open.
+void openBatches(
+    nvinfer1::IBuilder& builder, nvinfer1::IBuilderConfig& build_config,
+    const nvinfer1::INetworkDefinition& network, std::size_t max_batch)
+{
+    nvinfer1::IOptimizationProfile* profile = nullptr;
+    for (int i = 0; i < network.getNbInputs(); ++i)
+    {
+        const nvinfer1::ITensor& input = *network.getInput(i);
+        nvinfer1::Dims           dims  = input.getDimensions();
+        if (dims.nbDims == 0 || dims.d[0] != -1)
+        {
+            continue;
+        }
+        if (profile == nullptr)
+        {
+            profile = nonNull(builder.createOptimizationProfile(), "createOptimizationProfile");
+        }
+        bool set  = true;
+        dims.d[0] = 1;
+        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kMIN, dims);
+        dims.d[0] = static_cast<std::int64_t>(max_batch);
+        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kOPT, dims);
+        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kMAX, dims);
+        if (!set)
+        {
+            throw std::runtime_error(
+                std::format("TensorRT refused batches of {} for {}", max_batch, input.getName()));
+        }
+    }
+    if (profile != nullptr && build_config.addOptimizationProfile(profile) < 0)
+    {
+        throw std::runtime_error("TensorRT refused the batch sizes");
+    }
+}
+
 void buildEngine(
     Logger& logger, const EngineConfig& config, const std::filesystem::path& onnx,
-    const std::filesystem::path& engine_path)
+    const std::filesystem::path& engine_path, std::size_t max_batch)
 {
     std::cerr << std::format(
         "[sam3] building {} from {} (minutes, once per GPU)\n",
@@ -259,7 +325,7 @@ void buildEngine(
         nonNull(nvinfer1::createInferBuilder(logger), "createInferBuilder"));
 #if NV_TENSORRT_MAJOR < 11
     // TensorRT 10 (JetPack 6) builds a weakly typed network unless told, and would recast the
-    // graphs' bf16 layers as it saw fit; 11 keeps the types the graph has.
+    // graphs' layers as it saw fit; 11 keeps the types the graph has.
     constexpr std::uint32_t kNetworkFlags =
         1U << static_cast<std::uint32_t>(nvinfer1::NetworkDefinitionCreationFlag::kSTRONGLY_TYPED);
 #else
@@ -281,6 +347,7 @@ void buildEngine(
     const std::unique_ptr<nvinfer1::IBuilderConfig> build_config(
         nonNull(builder->createBuilderConfig(), "createBuilderConfig"));
     build_config->setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, config.workspace_bytes);
+    openBatches(*builder, *build_config, *network, max_batch);
     const std::unique_ptr<nvinfer1::IHostMemory> serialized(
         builder->buildSerializedNetwork(*network, *build_config));
     if (!serialized)
@@ -305,16 +372,48 @@ void buildEngine(
     }
     std::filesystem::rename(partial, engine_path);
     // Without it the next start builds again, which is slow but correct.
-    std::ofstream(sourcePath(engine_path)) << sourceStamp(onnx) << '\n';
+    std::ofstream(sourcePath(engine_path)) << sourceStamp(onnx, max_batch) << '\n';
 }
 
-// One engine with its context and the buffers it owns, by tensor name.
+// One engine with its context and the buffers it owns, by tensor name. A tensor's first axis is a
+// batch where the graph leaves it open; buffers are sized for the largest one.
 struct Graph
 {
     std::string                                  name;
     std::unique_ptr<nvinfer1::ICudaEngine>       engine;
     std::unique_ptr<nvinfer1::IExecutionContext> context;
     std::map<std::string, DeviceBuffer>          owned;
+    std::vector<std::string>                     batched_inputs;
+    std::size_t                                  max_batch{ 1 };
+
+    // Reads from the engine which inputs take a batch, and the largest one it was built for.
+    void findBatch()
+    {
+        for (const std::string& tensor : names())
+        {
+            if (engine->getTensorIOMode(tensor.c_str()) == nvinfer1::TensorIOMode::kINPUT &&
+                engine->getTensorShape(tensor.c_str()).d[0] == -1)
+            {
+                batched_inputs.push_back(tensor);
+                max_batch = static_cast<std::size_t>(
+                    engine->getProfileShape(tensor.c_str(), 0, nvinfer1::OptProfileSelector::kMAX)
+                        .d[0]);
+            }
+        }
+    }
+
+    void setBatch(std::size_t size) const
+    {
+        for (const std::string& tensor : batched_inputs)
+        {
+            nvinfer1::Dims dims = engine->getTensorShape(tensor.c_str());
+            dims.d[0]           = static_cast<std::int64_t>(size);
+            if (!context->setInputShape(tensor.c_str(), dims))
+            {
+                throw std::runtime_error(std::format("{} does not take a batch of {}", name, size));
+            }
+        }
+    }
 
     [[nodiscard]] bool has(const std::string& tensor) const
     {
@@ -322,15 +421,23 @@ struct Graph
         return std::ranges::find(all, tensor) != all.end();
     }
 
-    [[nodiscard]] std::size_t count(const std::string& tensor) const
+    // Elements of one entry along the first axis.
+    [[nodiscard]] std::size_t entryCount(const std::string& tensor) const
     {
         const nvinfer1::Dims dims = engine->getTensorShape(tensor.c_str());
         std::size_t          n    = 1;
-        for (int i = 0; i < dims.nbDims; ++i)
+        for (int i = 1; i < dims.nbDims; ++i)
         {
             n *= static_cast<std::size_t>(std::max<std::int64_t>(dims.d[i], 1));
         }
         return n;
+    }
+
+    // Entries along the first axis: the largest batch where it is one.
+    [[nodiscard]] std::size_t entries(const std::string& tensor) const
+    {
+        const nvinfer1::Dims dims = engine->getTensorShape(tensor.c_str());
+        return dims.d[0] == -1 ? max_batch : static_cast<std::size_t>(dims.d[0]);
     }
 
     [[nodiscard]] ElementType type(const std::string& tensor) const
@@ -338,9 +445,14 @@ struct Graph
         return elementType(engine->getTensorDataType(tensor.c_str()), tensor);
     }
 
+    [[nodiscard]] std::size_t entryBytes(const std::string& tensor) const
+    {
+        return entryCount(tensor) * elementSize(type(tensor));
+    }
+
     [[nodiscard]] std::size_t bytes(const std::string& tensor) const
     {
-        return count(tensor) * elementSize(type(tensor));
+        return entries(tensor) * entryBytes(tensor);
     }
 
     [[nodiscard]] std::vector<std::string> names() const
@@ -377,14 +489,15 @@ struct Graph
         }
     }
 
-    [[nodiscard]] void* at(const std::string& tensor) const
+    // Address of an owned tensor's entry along its first axis.
+    [[nodiscard]] std::byte* at(const std::string& tensor, std::size_t entry = 0) const
     {
         const auto it = owned.find(tensor);
         if (it == owned.end())
         {
             throw std::runtime_error(std::format("No buffer for tensor {}/{}", name, tensor));
         }
-        return it->second.get();
+        return static_cast<std::byte*>(it->second.get()) + (entry * entryBytes(tensor));
     }
 
     void run(cudaStream_t stream) const
@@ -405,11 +518,12 @@ deserialize(nvinfer1::IRuntime& runtime, const std::filesystem::path& engine_pat
 }
 
 Graph loadGraph(
-    nvinfer1::IRuntime& runtime, Logger& logger, const EngineConfig& config, const std::string& name)
+    nvinfer1::IRuntime& runtime, Logger& logger, const EngineConfig& config,
+    const std::string& name, std::size_t max_batch = 1)
 {
-    const std::filesystem::path engine_path =
-        config.engine_dir / (name + config.suffix + ".engine");
-    const std::filesystem::path onnx = config.model_dir / (name + config.suffix + ".onnx");
+    const std::string           file        = name + "." + config.precision;
+    const std::filesystem::path engine_path = config.engine_dir / (file + ".engine");
+    const std::filesystem::path onnx        = config.model_dir / (file + ".onnx");
     std::error_code             ignored;
     std::filesystem::remove(engine_path.string() + ".tmp", ignored);  // an interrupted build
     const bool have_onnx   = std::filesystem::exists(onnx);
@@ -422,18 +536,9 @@ Graph loadGraph(
     bool built = false;
     if (have_onnx)
     {
-        const std::string recorded = have_engine ? readSource(engine_path) : std::string{};
-        // An engine from before the record was kept is adopted unless its graph is newer.
-        const bool adopt =
-            have_engine && recorded.empty() &&
-            std::filesystem::last_write_time(onnx) <= std::filesystem::last_write_time(engine_path);
-        if (adopt)
+        if (!have_engine || readSource(engine_path) != sourceStamp(onnx, max_batch))
         {
-            std::ofstream(sourcePath(engine_path)) << sourceStamp(onnx) << '\n';
-        }
-        else if (!have_engine || recorded != sourceStamp(onnx))
-        {
-            buildEngine(logger, config, onnx, engine_path);
+            buildEngine(logger, config, onnx, engine_path, max_batch);
             built = true;
         }
     }
@@ -443,7 +548,7 @@ Graph loadGraph(
     if (!graph.engine && have_onnx && !built)
     {
         // Built for another GPU or TensorRT: the graph is here, so build it for this one.
-        buildEngine(logger, config, onnx, engine_path);
+        buildEngine(logger, config, onnx, engine_path, max_batch);
         graph.engine = deserialize(runtime, engine_path);
     }
     if (!graph.engine)
@@ -452,7 +557,7 @@ Graph loadGraph(
             "Cannot load {}: built for another GPU or TensorRT? Delete it to rebuild from ONNX",
             engine_path.string()));
     }
-    // The three graphs run one after another, so they share one block of activation memory.
+    // The graphs run one after another, so they share one block of activation memory.
     graph.context.reset(graph.engine->createExecutionContext(
         nvinfer1::ExecutionContextAllocationStrategy::kUSER_MANAGED));
     if (!graph.context)
@@ -460,78 +565,81 @@ Graph loadGraph(
         throw std::runtime_error(
             std::format("No execution context for {} (GPU memory?)", engine_path.string()));
     }
+    graph.findBatch();
     return graph;
 }
 
 void expectTensor(const Graph& graph, const std::string& tensor, ElementType type, std::size_t count)
 {
-    if (!graph.has(tensor) || graph.type(tensor) != type || graph.count(tensor) != count)
+    if (!graph.has(tensor) || graph.type(tensor) != type || graph.entryCount(tensor) != count)
     {
         throw std::runtime_error(std::format(
             "{}/{} is not the tensor the engine expects ({} elements of the exported type): "
-            "export all three graphs again in one run",
+            "export all graphs again in one run",
             graph.name,
             tensor,
             count));
     }
 }
 
-// A tensor one graph writes and the next reads must agree in type and size.
+// A tensor one graph writes and the next reads must agree in type and in the size of an entry.
 void expectSame(const Graph& producer, const Graph& consumer, const std::string& tensor)
 {
     if (!producer.has(tensor) || !consumer.has(tensor) ||
         producer.type(tensor) != consumer.type(tensor) ||
-        producer.count(tensor) != consumer.count(tensor))
+        producer.entryCount(tensor) != consumer.entryCount(tensor))
     {
         throw std::runtime_error(std::format(
-            "{} differs between {} and {}: export all three graphs again in one run",
+            "{} differs between {} and {}: export all graphs again in one run",
             tensor,
             producer.name,
             consumer.name));
     }
 }
 
+// The tensors the graphs hand on, by who writes and who reads them.
+constexpr std::array<const char*, 2> kImageForDetector{ "image_tokens", "geometry_token" };
+constexpr std::array<const char*, 2> kImageForMasks{ "mask_level1", "mask_level0" };
+constexpr std::array<const char*, 2> kText{ "language_mask", "language_features" };
+constexpr std::array<const char*, 2> kDetectorForMasks{ "pixel_features", "mask_embeds" };
+
 }  // namespace
 
 struct Sam3Engine::Impl
 {
-    struct Prompt
+    // An instance whose mask is on its way to `host_masks`.
+    struct Find
     {
-        DeviceBuffer mask;
-        DeviceBuffer features;
-        // Only when the decoder reads the embeddings too.
-        DeviceBuffer embeds;
+        std::size_t phrase;
+        float       score;
     };
 
     Logger                              logger;
-    std::size_t                         max_cached_prompts{ 64 };
     std::unique_ptr<nvinfer1::IRuntime> runtime;
     Graph                               image;
     Graph                               text;
-    Graph                               decoder;
+    Graph                               detector;
+    Graph                               mask_decoder;
     ClipTokenizer                       tokenizer;
     CudaStream                          stream;
+    CudaEvent                           scores_ready;
+    CudaEvent                           masks_ready;
     DeviceBuffer                        activation;
     PinnedBuffer                        host_image;
+    PinnedBuffer                        host_scores;
     PinnedBuffer                        host_masks;
-    // The text encoder's embeddings when the decoder does not read them: every output needs an
-    // address.
-    DeviceBuffer                  scratch_embeds;
-    bool                          decoder_reads_embeds{ false };
-    std::map<std::string, Prompt> prompts;
-    std::vector<unsigned char>    host_scores;
-    std::vector<float>            scores;
-    std::size_t                   queries{ 0 };
-    int                           mask_size_px{ 0 };
-    std::size_t                   mask_bytes{ 0 };
-    // Reused between calls: the image at the model's size, as uint8 and as float.
-    cv::Mat resized;
-    cv::Mat normalised;
-    Timing  timing;
+    // Text features of the phrases asked for last, one slot each in a buffer per tensor of kText.
+    std::array<DeviceBuffer, kText.size()> text_cache;
+    std::map<std::string, std::size_t>     text_slots;
+    std::size_t                            max_cached_prompts;
+    std::size_t                            queries{ 0 };
+    int                                    mask_side{ 0 };
+    std::vector<Find>                      finds;
+    Timing                                 timing;
 
     explicit Impl(const EngineConfig& config)
-      : max_cached_prompts(std::max<std::size_t>(1, config.max_cached_prompts))
-      , tokenizer(config.vocabulary_path)
+      : tokenizer(config.vocabulary_path)
+      , max_cached_prompts(std::max<std::size_t>(1, config.max_cached_prompts))
     {
         int devices = 0;
         check(cudaGetDeviceCount(&devices), "cudaGetDeviceCount");
@@ -540,74 +648,84 @@ struct Sam3Engine::Impl
             throw std::runtime_error("No CUDA device");
         }
         runtime.reset(nonNull(nvinfer1::createInferRuntime(logger), "createInferRuntime"));
-        image   = loadGraph(*runtime, logger, config, "sam3_image_encoder");
-        text    = loadGraph(*runtime, logger, config, "sam3_text_encoder");
-        decoder = loadGraph(*runtime, logger, config, "sam3_decoder");
+        image    = loadGraph(*runtime, logger, config, "sam3_image_encoder");
+        text     = loadGraph(*runtime, logger, config, "sam3_text_encoder");
+        detector = loadGraph(
+            *runtime,
+            logger,
+            config,
+            "sam3_detector",
+            std::max<std::size_t>(1, config.phrases_at_once));
+        mask_decoder = loadGraph(*runtime, logger, config, "sam3_mask_decoder");
         checkTensors();
         shareActivationMemory();
 
         image.allocate({});
-        // The decoder reads the image encoder's outputs and a prompt's cached text features.
-        const std::vector<std::string> from_image{ "fpn0", "fpn1", "fpn2", "pos2" };
-        std::vector<std::string>       from_text{ "language_mask", "language_features" };
-        decoder_reads_embeds = decoder.has("language_embeds");
-        if (decoder_reads_embeds)
+        text.allocate({});
+        detector.allocate({ kImageForDetector.begin(), kImageForDetector.end() });
+        std::vector<std::string> read{ kImageForMasks.begin(), kImageForMasks.end() };
+        read.insert(read.end(), kDetectorForMasks.begin(), kDetectorForMasks.end());
+        mask_decoder.allocate(read);
+        for (const char* tensor : kImageForDetector)
         {
-            expectSame(text, decoder, "language_embeds");
-            from_text.emplace_back("language_embeds");
+            detector.bind(tensor, image.at(tensor));
         }
-        std::vector<std::string> shared = from_image;
-        shared.insert(shared.end(), from_text.begin(), from_text.end());
-        decoder.allocate(shared);
-        for (const std::string& name : from_image)
+        for (const char* tensor : kImageForMasks)
         {
-            decoder.bind(name, image.at(name));
+            mask_decoder.bind(tensor, image.at(tensor));
         }
-        text.allocate({ "language_mask", "language_features", "language_embeds" });
-        if (!decoder_reads_embeds)
+        for (std::size_t i = 0; i < kText.size(); ++i)
         {
-            scratch_embeds = DeviceBuffer(text.bytes("language_embeds"), "text/language_embeds");
-            text.bind("language_embeds", scratch_embeds.get());
+            text_cache[i] = DeviceBuffer(max_cached_prompts * text.entryBytes(kText[i]), kText[i]);
         }
-        host_image = PinnedBuffer(image.bytes("image"), "image/image (host)");
-        host_scores.resize(decoder.bytes("scores"));
-        const nvinfer1::Dims mask_dims = decoder.engine->getTensorShape("mask_logits");
-        queries                        = static_cast<std::size_t>(mask_dims.d[1]);
-        mask_size_px                   = static_cast<int>(mask_dims.d[2]);
-        mask_bytes                     = static_cast<std::size_t>(mask_size_px) *
-                     static_cast<std::size_t>(mask_size_px) *
-                     elementSize(decoder.type("mask_logits"));
-        host_masks = PinnedBuffer(queries * mask_bytes, "decoder/mask_logits (host)");
-        scores.resize(queries);
+
+        const nvinfer1::Dims masks = mask_decoder.engine->getTensorShape("mask_logits");
+        queries                    = static_cast<std::size_t>(masks.d[1]);
+        mask_side                  = static_cast<int>(masks.d[2]);
+        host_image                 = PinnedBuffer(image.bytes("image"), "image/image (host)");
+        host_scores = PinnedBuffer(detector.bytes("scores"), "detector/scores (host)");
+        host_masks  = PinnedBuffer(
+            detector.max_batch * mask_decoder.bytes("mask_logits"),
+            "mask_decoder/mask_logits (host)");
+        finds.reserve(detector.max_batch * queries);
     }
 
-    // The engines must be the three graphs of one export: the buffers are sized from them.
+    // The engines must be the graphs of one export: the buffers are sized from them.
     void checkTensors() const
     {
         expectTensor(
             image,
             "image",
-            ElementType::kFloat32,
+            ElementType::kUint8,
             std::size_t{ 3 } * kInputSizePx * kInputSizePx);
         expectTensor(text, "tokens", ElementType::kInt64, kContextLength);
-        for (const char* tensor : { "fpn0", "fpn1", "fpn2", "pos2" })
+        for (const char* tensor : kImageForDetector)
         {
-            expectSame(image, decoder, tensor);
+            expectSame(image, detector, tensor);
         }
-        for (const char* tensor : { "language_mask", "language_features" })
+        for (const char* tensor : kImageForMasks)
         {
-            expectSame(text, decoder, tensor);
+            expectSame(image, mask_decoder, tensor);
         }
-        if (!text.has("language_embeds") || !decoder.has("scores") || !decoder.has("mask_logits"))
+        for (const char* tensor : kText)
         {
-            throw std::runtime_error(
-                "The text encoder or decoder lacks an output the engine reads: export again");
+            expectSame(text, detector, tensor);
         }
+        for (const char* tensor : kDetectorForMasks)
+        {
+            expectSame(detector, mask_decoder, tensor);
+        }
+        // What the host reads.
+        const std::size_t best = detector.has("scores") ? detector.entryCount("scores") : 0;
+        expectTensor(detector, "scores", ElementType::kFloat32, best);
+        const std::size_t pixels =
+            mask_decoder.has("mask_logits") ? mask_decoder.entryCount("mask_logits") : 0;
+        expectTensor(mask_decoder, "mask_logits", ElementType::kFloat32, pixels);
     }
 
     void shareActivationMemory()
     {
-        const std::array<const Graph*, 3> graphs{ &image, &text, &decoder };
+        const std::array<const Graph*, 4> graphs{ &image, &text, &detector, &mask_decoder };
         std::int64_t                      largest = 0;
         std::string                       sizes;
         for (const Graph* g : graphs)
@@ -625,42 +743,163 @@ struct Sam3Engine::Impl
             << std::format("[sam3] activation memory:{}, shared block of the largest\n", sizes);
     }
 
-    // Text features of a prompt, computed on first use.
-    const Prompt& prompt(const std::string& phrase)
+    // Stretched to the model's size, as SAM 3's processor does; the graph scales the colours.
+    void encodeImage(const cv::Mat& rgb)
     {
-        const auto it = prompts.find(phrase);
-        if (it != prompts.end())
+        auto    start = Clock::now();
+        cv::Mat staged(kInputSizePx, kInputSizePx, CV_8UC3, host_image.get());
+        cv::resize(rgb, staged, staged.size(), 0.0, 0.0, cv::INTER_LINEAR);
+        copy(image.at("image"), host_image.get(), host_image.bytes(), cudaMemcpyHostToDevice);
+        timing.preprocess_ms = millisecondsSince(start);
+        start                = Clock::now();
+        image.run(stream.get());
+        check(cudaStreamSynchronize(stream.get()), "image encoder");
+        timing.image_encoder_ms = millisecondsSince(start);
+    }
+
+    // The cache slot of a phrase's text features, computed on first use.
+    std::size_t textSlot(const std::string& phrase)
+    {
+        if (const auto it = text_slots.find(phrase); it != text_slots.end())
         {
             return it->second;
         }
-        if (prompts.size() >= max_cached_prompts)
+        const auto start = Clock::now();
+        if (text_slots.size() >= max_cached_prompts)
         {
-            prompts.clear();
+            // Copies out of the old slots are already queued ahead of what overwrites them.
+            text_slots.clear();
         }
+        const std::size_t               slot   = text_slots.size();
         const std::vector<std::int64_t> tokens = tokenizer.encode(phrase, kContextLength);
-        Prompt p{ .mask = DeviceBuffer(text.bytes("language_mask"), "prompt language_mask"),
-                  .features =
-                      DeviceBuffer(text.bytes("language_features"), "prompt language_features"),
-                  .embeds =
-                      decoder_reads_embeds ?
-                          DeviceBuffer(text.bytes("language_embeds"), "prompt language_embeds") :
-                          DeviceBuffer{} };
-        check(
-            cudaMemcpyAsync(
-                text.at("tokens"),
-                tokens.data(),
-                tokens.size() * sizeof(std::int64_t),
-                cudaMemcpyHostToDevice,
-                stream.get()),
-            "copy of text/tokens");
-        text.bind("language_mask", p.mask.get());
-        text.bind("language_features", p.features.get());
-        if (decoder_reads_embeds)
-        {
-            text.bind("language_embeds", p.embeds.get());
-        }
+        copy(
+            text.at("tokens"),
+            tokens.data(),
+            tokens.size() * sizeof(std::int64_t),
+            cudaMemcpyHostToDevice);
         text.run(stream.get());
-        return prompts.emplace(phrase, std::move(p)).first->second;
+        for (std::size_t i = 0; i < kText.size(); ++i)
+        {
+            const std::size_t bytes = text.entryBytes(kText[i]);
+            copy(
+                static_cast<std::byte*>(text_cache[i].get()) + (slot * bytes),
+                text.at(kText[i]),
+                bytes,
+                cudaMemcpyDeviceToDevice);
+        }
+        check(cudaStreamSynchronize(stream.get()), "text encoder");
+        text_slots.emplace(phrase, slot);
+        timing.text_encoder_ms += millisecondsSince(start);
+        return slot;
+    }
+
+    // Queues the detector for a batch of phrases, and the copy of its scores.
+    void queueDetector(std::span<const std::string> phrases)
+    {
+        for (std::size_t p = 0; p < phrases.size(); ++p)
+        {
+            const std::size_t slot = textSlot(phrases[p]);
+            for (std::size_t i = 0; i < kText.size(); ++i)
+            {
+                const std::size_t bytes = text.entryBytes(kText[i]);
+                copy(
+                    detector.at(kText[i], p),
+                    static_cast<const std::byte*>(text_cache[i].get()) + (slot * bytes),
+                    bytes,
+                    cudaMemcpyDeviceToDevice);
+            }
+        }
+        detector.setBatch(phrases.size());
+        detector.run(stream.get());
+        copy(
+            host_scores.get(),
+            detector.at("scores"),
+            phrases.size() * detector.entryBytes("scores"),
+            cudaMemcpyDeviceToHost);
+        scores_ready.record(stream);
+    }
+
+    // Waits for the scores of a batch and queues the masks of what scored enough, into `finds`.
+    void queueMasks(std::size_t phrases, float min_score)
+    {
+        auto start = Clock::now();
+        scores_ready.wait("detector");
+        timing.detector_ms += millisecondsSince(start);
+
+        start = Clock::now();
+        const std::span<const float> scores(
+            static_cast<const float*>(host_scores.get()),
+            phrases * queries);
+        finds.clear();
+        for (std::size_t p = 0; p < phrases; ++p)
+        {
+            const std::size_t first = finds.size();
+            // The queries come best first.
+            for (const float score : scores.subspan(p * queries, queries))
+            {
+                if (score < min_score)
+                {
+                    break;
+                }
+                finds.push_back({ .phrase = p, .score = score });
+            }
+            const std::size_t count = finds.size() - first;
+            if (count == 0)
+            {
+                continue;
+            }
+            for (const char* tensor : kDetectorForMasks)
+            {
+                mask_decoder.bind(tensor, detector.at(tensor, p));
+            }
+            mask_decoder.run(stream.get());
+            copy(
+                hostMask(first).data,
+                mask_decoder.at("mask_logits"),
+                count * mask_decoder.bytes("mask_logits") / queries,
+                cudaMemcpyDeviceToHost);
+        }
+        masks_ready.record(stream);
+        timing.mask_decoder_ms += millisecondsSince(start);
+    }
+
+    // Waits for the queued masks and cuts the instances out of them.
+    void collectMasks(
+        std::span<const std::string> phrases, cv::Size image_size, std::vector<Instance>& instances)
+    {
+        auto start = Clock::now();
+        masks_ready.wait("mask decoder");
+        timing.mask_decoder_ms += millisecondsSince(start);
+
+        start = Clock::now();
+        for (std::size_t i = 0; i < finds.size(); ++i)
+        {
+            CutOut cut = cutOut(hostMask(i), image_size);
+            if (!cut.box.empty())
+            {
+                instances.push_back(
+                    { phrases[finds[i].phrase], finds[i].score, cut.box, std::move(cut.mask) });
+            }
+        }
+        timing.postprocess_ms += millisecondsSince(start);
+    }
+
+    // The logits of the i-th find's mask, in the host buffer the GPU copies them to.
+    [[nodiscard]] cv::Mat hostMask(std::size_t i) const
+    {
+        const auto pixels =
+            static_cast<std::size_t>(mask_side) * static_cast<std::size_t>(mask_side);
+        return { mask_side,
+                 mask_side,
+                 CV_32F,
+                 static_cast<float*>(host_masks.get()) + (i * pixels) };
+    }
+
+    void copy(
+        void* to, const void* from, std::size_t bytes, cudaMemcpyKind kind,
+        std::source_location where = std::source_location::current()) const
+    {
+        check(cudaMemcpyAsync(to, from, bytes, kind, stream.get()), "cudaMemcpyAsync", where);
     }
 };
 
@@ -679,110 +918,32 @@ Sam3Engine::segment(const cv::Mat& rgb, std::span<const std::string> prompts, fl
     {
         throw std::invalid_argument("SAM 3 needs a non-empty CV_8UC3 RGB image");
     }
-    Impl& m    = *impl_;
-    m.timing   = {};
-    auto start = Clock::now();
-    // As SAM 3's processor: stretched to 1008 x 1008, scaled to [-1, 1], planar.
-    cv::resize(rgb, m.resized, cv::Size(kInputSizePx, kInputSizePx), 0.0, 0.0, cv::INTER_LINEAR);
-    m.resized.convertTo(m.normalised, CV_32FC3, 1.0 / 127.5, -1.0);
-    auto*             host  = static_cast<float*>(m.host_image.get());
-    const std::size_t plane = static_cast<std::size_t>(kInputSizePx) * kInputSizePx;
-    // The three planes of the pinned upload buffer: split writes straight into them.
-    std::array<cv::Mat, 3> planes{ cv::Mat(kInputSizePx, kInputSizePx, CV_32F, host),
-                                   cv::Mat(kInputSizePx, kInputSizePx, CV_32F, host + plane),
-                                   cv::Mat(kInputSizePx, kInputSizePx, CV_32F, host + (2 * plane)) };
-    cv::split(m.normalised, planes.data());
-    check(
-        cudaMemcpyAsync(
-            m.image.at("image"),
-            host,
-            m.image.bytes("image"),
-            cudaMemcpyHostToDevice,
-            m.stream.get()),
-        "copy of image/image");
-    m.timing.preprocess_ms = millisecondsSince(start);
-
-    start = Clock::now();
-    m.image.run(m.stream.get());
-    check(cudaStreamSynchronize(m.stream.get()), "image encoder");
-    m.timing.image_encoder_ms = millisecondsSince(start);
-
+    Impl& m  = *impl_;
+    m.timing = {};
     std::vector<Instance> instances;
-    const ElementType     score_type = m.decoder.type("scores");
-    const ElementType     mask_type  = m.decoder.type("mask_logits");
-    cv::Mat               logits(m.mask_size_px, m.mask_size_px, CV_32F);
-    cv::Mat               upsampled;
-    auto*                 host_masks = static_cast<unsigned char*>(m.host_masks.get());
-    const auto* device_masks = static_cast<const unsigned char*>(m.decoder.at("mask_logits"));
-    for (const std::string& phrase : prompts)
+    if (prompts.empty())
     {
-        start                 = Clock::now();
-        const Impl::Prompt& p = m.prompt(phrase);
-        check(cudaStreamSynchronize(m.stream.get()), "text encoder");
-        m.timing.text_encoder_ms += millisecondsSince(start);
-
-        start = Clock::now();
-        m.decoder.bind("language_mask", p.mask.get());
-        m.decoder.bind("language_features", p.features.get());
-        if (m.decoder_reads_embeds)
+        return instances;
+    }
+    m.encodeImage(rgb);
+    std::span<const std::string> batch;
+    const auto                   takeBatch = [&] {
+        batch   = prompts.first(std::min(prompts.size(), m.detector.max_batch));
+        prompts = prompts.subspan(batch.size());
+    };
+    takeBatch();
+    m.queueDetector(batch);
+    while (!batch.empty())
+    {
+        m.queueMasks(batch.size(), min_score);
+        const std::span<const std::string> done = batch;
+        takeBatch();
+        // The GPU goes on with the next phrases while the CPU cuts out the masks of these.
+        if (!batch.empty())
         {
-            m.decoder.bind("language_embeds", p.embeds.get());
+            m.queueDetector(batch);
         }
-        m.decoder.run(m.stream.get());
-        check(
-            cudaMemcpyAsync(
-                m.host_scores.data(),
-                m.decoder.at("scores"),
-                m.host_scores.size(),
-                cudaMemcpyDeviceToHost,
-                m.stream.get()),
-            "copy of decoder/scores");
-        check(cudaStreamSynchronize(m.stream.get()), "decoder");
-        m.timing.decoder_ms += millisecondsSince(start);
-
-        start = Clock::now();
-        toFloats(m.host_scores.data(), score_type, m.scores);
-        // The accepted queries' masks come over in one batch.
-        std::vector<std::size_t> accepted;
-        for (std::size_t q = 0; q < m.queries; ++q)
-        {
-            if (m.scores[q] >= min_score)
-            {
-                check(
-                    cudaMemcpyAsync(
-                        host_masks + (q * m.mask_bytes),
-                        device_masks + (q * m.mask_bytes),
-                        m.mask_bytes,
-                        cudaMemcpyDeviceToHost,
-                        m.stream.get()),
-                    "copy of decoder/mask_logits");
-                accepted.push_back(q);
-            }
-        }
-        check(cudaStreamSynchronize(m.stream.get()), "copy of the masks");
-        const std::size_t first = instances.size();
-        for (const std::size_t q : accepted)
-        {
-            toFloats(
-                host_masks + (q * m.mask_bytes),
-                mask_type,
-                std::span<float>(logits.ptr<float>(), logits.total()));
-            // As SAM 3: bilinear to the image size, then the sigmoid above 0.5, i.e. logits above 0.
-            cv::resize(logits, upsampled, rgb.size(), 0.0, 0.0, cv::INTER_LINEAR);
-            const cv::Mat  full = upsampled > 0.0F;
-            const cv::Rect box  = cv::boundingRect(full);
-            if (box.area() == 0)
-            {
-                continue;
-            }
-            instances.push_back({ phrase, m.scores[q], box, full(box).clone() });
-        }
-        // Best first within the prompt, whatever order the decoder's queries come in.
-        std::stable_sort(
-            std::next(instances.begin(), static_cast<std::ptrdiff_t>(first)),
-            instances.end(),
-            [](const Instance& a, const Instance& b) { return a.score > b.score; });
-        m.timing.postprocess_ms += millisecondsSince(start);
+        m.collectMasks(done, rgb.size(), instances);
     }
     return instances;
 }

@@ -17,7 +17,7 @@ find_package(sam3_inference_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(ZLIB REQUIRED)
 # The engine needs CUDA and TensorRT; without them only the CPU parts (tokenizer, tensor types,
-# request checks) and their tests build. TensorRT ships no CMake package: its libraries come from
+# request checks, mask cut-out) and their tests build. TensorRT ships no CMake package: its libraries come from
 # NVIDIA's apt repository.
 find_package(CUDAToolkit QUIET)
 find_library(NVINFER_LIBRARY nvinfer)
@@ -36,6 +36,7 @@ endfunction()
 
 add_library(sam3_inference_cpu SHARED
   src/clip_tokenizer.cpp
+  src/cut_out.cpp
   src/request_checks.cpp
   src/tensor_types.cpp
 )
@@ -43,7 +44,10 @@ target_include_directories(sam3_inference_cpu PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
 )
-target_link_libraries(sam3_inference_cpu PRIVATE ZLIB::ZLIB)
+target_link_libraries(sam3_inference_cpu
+  PUBLIC opencv_core
+  PRIVATE opencv_imgproc ZLIB::ZLIB
+)
 sam3_target_defaults(sam3_inference_cpu)
 install(TARGETS sam3_inference_cpu
   EXPORT export_${PROJECT_NAME}
@@ -55,7 +59,7 @@ install(TARGETS sam3_inference_cpu
 if(SAM3_WITH_ENGINE)
   add_library(sam3_inference_core SHARED src/sam3_engine.cpp)
   target_link_libraries(sam3_inference_core
-    PUBLIC sam3_inference_cpu opencv_core
+    PUBLIC sam3_inference_cpu
     PRIVATE opencv_imgproc CUDA::cudart ${NVINFER_LIBRARY} ${NVONNXPARSER_LIBRARY}
   )
   sam3_target_defaults(sam3_inference_core)
@@ -100,8 +104,12 @@ install(FILES scripts/export_sam3.py DESTINATION share/${PROJECT_NAME}/scripts)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_sam3_cpu test/test_clip_tokenizer.cpp test/test_cpu_parts.cpp)
-  target_link_libraries(test_sam3_cpu sam3_inference_cpu)
+  ament_add_gtest(test_sam3_cpu
+    test/test_clip_tokenizer.cpp
+    test/test_cpu_parts.cpp
+    test/test_cut_out.cpp
+  )
+  target_link_libraries(test_sam3_cpu sam3_inference_cpu opencv_imgproc)
   target_compile_definitions(test_sam3_cpu PRIVATE
     SAM3_VOCABULARY="${CMAKE_CURRENT_SOURCE_DIR}/resources/bpe_simple_vocab_16e6.txt.gz")
   sam3_target_defaults(test_sam3_cpu)

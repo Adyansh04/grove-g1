@@ -64,13 +64,15 @@ public:
             "engine_dir",
             "/root/data/models/sam3/engines",
             readOnly());
-        config_.suffix = declare_parameter<std::string>("precision_suffix", ".bf16", readOnly());
+        config_.precision = declare_parameter<std::string>("precision", "fp16", readOnly());
         config_.workspace_bytes =
             static_cast<std::size_t>(
                 declare_parameter<std::int64_t>("engine_workspace_mb", 2048, readOnly()))
             << 20;
         config_.max_cached_prompts = static_cast<std::size_t>(
             declare_parameter<std::int64_t>("max_cached_prompts", 64, readOnly()));
+        const auto phrases_at_once =
+            declare_parameter<std::int64_t>("phrases_at_once", 4, readOnly());
         std::string vocabulary = declare_parameter<std::string>("vocabulary", "", readOnly());
         if (vocabulary.empty())
         {
@@ -84,13 +86,14 @@ public:
         idle_unload_s_            = declare_parameter<double>("idle_unload_s", 0.0, readOnly());
         load_retry_s_             = declare_parameter<double>("load_retry_s", 60.0, readOnly());
         const double idle_check_s = declare_parameter<double>("idle_check_s", 5.0, readOnly());
-        if (config_.workspace_bytes == 0 || max_image_age_s_ <= 0.0 || idle_unload_s_ < 0.0 ||
-            load_retry_s_ < 0.0 || idle_check_s <= 0.0)
+        if (config_.workspace_bytes == 0 || phrases_at_once < 1 || max_image_age_s_ <= 0.0 ||
+            idle_unload_s_ < 0.0 || load_retry_s_ < 0.0 || idle_check_s <= 0.0)
         {
             throw std::invalid_argument(
-                "sam3_segmentation: engine_workspace_mb and max_image_age_s must be positive, "
-                "idle_unload_s and load_retry_s not negative, idle_check_s positive");
+                "sam3_segmentation: engine_workspace_mb, phrases_at_once, max_image_age_s and "
+                "idle_check_s must be positive, idle_unload_s and load_retry_s not negative");
         }
+        config_.phrases_at_once = static_cast<std::size_t>(phrases_at_once);
 
         service_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         const std::string image_topic =
@@ -296,14 +299,15 @@ private:
         const Timing& t = engine_->timing();
         RCLCPP_INFO(
             get_logger(),
-            "%zu instances of %zu prompts: preprocess %.1f, image %.1f, text %.1f, decoder "
-            "%.1f, post %.1f ms",
+            "%zu instances of %zu prompts: preprocess %.1f, image %.1f, text %.1f, detector %.1f, "
+            "masks %.1f, post %.1f ms",
             instances.size(),
             req->prompts.size(),
             t.preprocess_ms,
             t.image_encoder_ms,
             t.text_encoder_ms,
-            t.decoder_ms,
+            t.detector_ms,
+            t.mask_decoder_ms,
             t.postprocess_ms);
         res.success = true;
         res.message = std::format("{} instances", instances.size());
