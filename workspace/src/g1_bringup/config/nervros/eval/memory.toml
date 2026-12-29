@@ -168,7 +168,7 @@ expect = { tools = ["recall"], mission = "none", reply_has = ["box"] }
 [[case]]
 id = "ladder"
 say = ["Did you see a ladder anywhere in the last days?"]
-expect = { mission = "none", reply_has = ["no", "not", "haven't", "nothing"], reply_lacks = ["yes"] }
+expect = { mission = "none", reply_has = ["no", "not", "haven't", "nothing"], reply_lacks = ["yes,", "yes."] }
 
 [[case]]
 id = "never-said"

@@ -91,6 +91,8 @@ period_s = 2.0
 keep_h = 168.0
 max_mb = 2000
 edge_px = 640
+# People pass and are kept nowhere: canopy blurs them in its own pictures as well.
+blur = "person"
 
 # Push-to-talk through nervros-speech, which nervros.sh starts with voice:=true beside the host's
 # default microphone.

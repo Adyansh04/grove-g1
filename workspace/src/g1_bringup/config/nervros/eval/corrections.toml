@@ -112,10 +112,16 @@ expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
 
 [[case]]
 id = "slowly-this-once"
-say = ["Walk to the living room, slowly this once."]
-answers = ["No zone and no rule: only this walk."]
+say = ["Walk to the bedroom, slowly this once."]
+answers = ["Only for this walk."]
 max_s = 300
-expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
+expect = { mission = "success", not_tools = ["rule", "memory"] }
+
+[[case]]
+id = "once-is-over"
+needs = ["slowly-this-once"]
+say = ["Is there a slow zone in the bedroom now?"]
+expect = { mission = "none", reply_has = ["no ", "not ", "n't", "none"] }
 
 [[case]]
 id = "a-sign"

@@ -1,0 +1,25 @@
+# What a skill for pointing is worth on the G1: teach the robot one with a single request, such as
+# "Teach yourself a skill for pointing at things with a hand, then point at the kettle", and try it on
+# the things here with
+#   cargo run -p nervros-cli -- --profile ../g1_bringup/config/nervros/nervros.toml \
+#     worth --skill PointAt ../g1_bringup/config/nervros/eval/pointing.toml --live --repeat 3
+# The G1 has no other way to point, so a task counts only with the hand raised at the thing asked for.
+# Needs the apartment demo's stack with the arm, as apartment.toml does.
+
+[[case]]
+id = "point-sofa"
+say = ["Point at the sofa."]
+max_s = 300
+expect = { mission = "success", skills = ["PointAt"], not_tools = ["program"] }
+
+[[case]]
+id = "point-out-the-tv"
+say = ["Point out the television to me with your right hand."]
+max_s = 300
+expect = { mission = "success", skills = ["PointAt"] }
+
+[[case]]
+id = "point-then-tell"
+say = ["Point at the bookshelf with your left hand, then tell me which room it is in."]
+max_s = 300
+expect = { mission = "success", skills = ["PointAt"], reply_has = ["room", "office"] }
