@@ -33,6 +33,7 @@ if(BUILD_TESTING)
     ENV "G1_CONTROL_LAUNCH=${CMAKE_CURRENT_SOURCE_DIR}/launch/control.launch.py")
   ament_add_pytest_test(test_hand_parts test/test_hand_parts.py)
   ament_add_pytest_test(test_ask_world test/test_ask_world.py)
+  ament_add_pytest_test(test_actors test/test_actors.py)
 
   # MuJoCo syncs to CPU time and the policy runs on wall timers, so the simulator suites are load
   # sensitive: RESOURCE_LOCK serialises them within this ctest run and COST starts the heavy ones

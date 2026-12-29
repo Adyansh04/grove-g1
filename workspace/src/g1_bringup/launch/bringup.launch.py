@@ -125,6 +125,7 @@ def _sim_args(context, navigating, want_manipulation, want_perception, want_move
         "world": LaunchConfiguration("world"),
         "props": LaunchConfiguration("props"),
         "move_bodies": LaunchConfiguration("move_bodies"),
+        "actors": LaunchConfiguration("actors"),
         "hand_model": LaunchConfiguration("hand_model"),
         "contact_log": LaunchConfiguration("contact_log"),
         "cameras": LaunchConfiguration("cameras"),
@@ -533,6 +534,12 @@ def generate_launch_description():
                 default_value="",
                 description="Bodies to shift before the simulator starts, 'name:dx,dy' in metres "
                 "joined by ';' (sim.launch.py's move_bodies). Empty moves nothing.",
+            ),
+            DeclareLaunchArgument(
+                "actors",
+                default_value="",
+                description="What walks through the simulated world, by its name in g1_bringup's "
+                "worlds/actors/ (sim.launch.py's actors). Empty is nobody.",
             ),
             DeclareLaunchArgument(
                 "world",

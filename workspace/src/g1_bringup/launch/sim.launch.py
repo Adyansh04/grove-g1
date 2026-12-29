@@ -44,6 +44,7 @@ G1_MODEL_DIR = os.path.normpath(
 )
 STAGED_SCENE_NAME = "g1_grove_scene.staged.xml"
 STAGED_WALK_BASE = "g1_walk_base.staged.xml"
+STAGED_ACTORS = "g1_actors.staged.xml"
 
 # Scenes built from fetched assets (the apartment) name their files under this placeholder,
 # replaced at staging. The default is the host's workspace/assets as the container mounts it.
@@ -83,7 +84,10 @@ WORLDS = (
     "lio",
     *BUILT_WORLDS,
 )
-# The world's staged copy of its sensor config, when `props` leaves some objects out.
+# What may walk through a world, built from worlds/actors/<name>.yaml by tools/build_world.py.
+ACTORS_DIR = os.path.join(BRINGUP_SHARE, "mjcf", "actors")
+# The world's staged copy of its sensor config, when `props` leaves some objects out or `actors` adds
+# some.
 STAGED_SENSOR_CONFIG = "g1_sensors.staged.yaml"
 HAND_MODELS = ("dex3", "inspire")
 # Scenes are written for the Dex3 model. Staging swaps in another hand's model, and the palm the
@@ -234,11 +238,26 @@ def _parse_moves(text):
     return moves
 
 
-def _stage_file(source, target, hand_model, keep=(), moves=None):
-    """Copies one scene into place, with the chosen hands, the fetched assets, the props and the
-    moved bodies."""
+def _actors_file(name):
+    path = os.path.join(ACTORS_DIR, f"{name}.xml")
+    if not os.path.isfile(path):
+        known = sorted(file.removesuffix(".xml") for file in os.listdir(ACTORS_DIR))
+        raise RuntimeError(f"actors:={name!r} is none of {', '.join(known)}")
+    return path
+
+
+def _actor_bodies(name):
+    """The bodies that actors:=@p name adds to a world."""
+    return re.findall(r'<body mocap="true" name="([^"]+)"', _read_text(_actors_file(name)))
+
+
+def _stage_file(source, target, hand_model, keep=(), moves=None, include=""):
+    """Copies one scene into place, with the chosen hands, the fetched assets, the props, the moved
+    bodies and one more file it includes."""
     with open(source, encoding="utf-8") as handle:
         scene = handle.read()
+    if include:
+        scene = scene.replace("</mujoco>", f'  <include file="{include}"/>\n</mujoco>')
     if keep:
         scene = _keep_props(scene, keep)
     if moves:
@@ -263,7 +282,7 @@ def _stage_file(source, target, hand_model, keep=(), moves=None):
         handle.write(scene)
 
 
-def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=(), moves=None):
+def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=(), moves=None, actors=""):
     """Copies the scene and its bases into the model directory; returns the paths for cleanup."""
     mjcf_dir = os.path.join(BRINGUP_SHARE, "mjcf")
     overlay, bases = _scene_files(world, sensors, pin_pelvis)
@@ -289,9 +308,14 @@ def _stage_scene(world, sensors, pin_pelvis, hand_model, keep=(), moves=None):
             )
 
     staged = os.path.join(G1_MODEL_DIR, STAGED_SCENE_NAME)
-    _stage_file(os.path.join(mjcf_dir, overlay), staged, hand_model, keep, moves)
+    include = STAGED_ACTORS if actors else ""
+    _stage_file(os.path.join(mjcf_dir, overlay), staged, hand_model, keep, moves, include)
 
     staged_paths = [staged]
+    if actors:
+        target = os.path.join(G1_MODEL_DIR, STAGED_ACTORS)
+        _stage_file(_actors_file(actors), target, hand_model)
+        staged_paths.append(target)
     for source, staged_name in bases:
         target = os.path.join(G1_MODEL_DIR, staged_name)
         _stage_file(os.path.join(mjcf_dir, source), target, hand_model, keep, moves)
@@ -314,7 +338,7 @@ def _cleanup_on_shutdown(staged_paths, links=()):
     return RegisterEventHandler(OnShutdown(on_shutdown=[OpaqueFunction(function=_remove)]))
 
 
-def _sensor_nodes(sim_env, want_rviz, world, cameras, keep=()):
+def _sensor_nodes(sim_env, want_rviz, world, cameras, keep=(), actors=()):
     """Start order does not matter: the relay listens once up, and the simulator retries its
     connection every cycle."""
     # The patched simulator starts its sensor thread only when this names a config. A world with
@@ -322,14 +346,15 @@ def _sensor_nodes(sim_env, want_rviz, world, cameras, keep=()):
     sensor_config = os.path.join(BRINGUP_SHARE, "config", f"sim_sensors_{world}.yaml")
     if not os.path.isfile(sensor_config):
         sensor_config = os.path.join(BRINGUP_SHARE, "config", "sim_sensors.yaml")
-    if keep:
-        # The left-out objects would be looked for and not found.
+    if keep or actors:
         with open(sensor_config, encoding="utf-8") as handle:
             config = handle.read()
         listed = re.search(r"\nobject_bodies:\n((?:  - .*\n?)+)", config)
         if listed:
-            kept = "".join(f"  - {name}\n" for name in keep)
-            config = config.replace(listed.group(1), kept)
+            # The left-out objects would be looked for and not found.
+            tracked = "".join(f"  - {name}\n" for name in keep) if keep else listed.group(1)
+            walking = "".join(f"  - {name}\n" for name in actors)
+            config = config.replace(listed.group(1), f"{tracked.rstrip()}\n{walking}".lstrip("\n"))
         sensor_config = os.path.join(G1_MODEL_DIR, STAGED_SENSOR_CONFIG)
         with open(sensor_config, "w", encoding="utf-8") as handle:
             handle.write(config)
@@ -445,6 +470,7 @@ def _launch_setup(context, *args, **kwargs):
         if name.strip()
     ]
     moves = _parse_moves(LaunchConfiguration("move_bodies").perform(context))
+    actors = LaunchConfiguration("actors").perform(context)
     hand_model = LaunchConfiguration("hand_model").perform(context)
     odometry = LaunchConfiguration("odometry").perform(context)
     sim_start_delay_s = float(LaunchConfiguration("sim_start_delay_s").perform(context))
@@ -494,13 +520,14 @@ def _launch_setup(context, *args, **kwargs):
             world,
             LaunchConfiguration("cameras").perform(context),
             keep,
+            _actor_bodies(actors) if actors else (),
         )
         actions += _odometry_actions(odometry, sim_start_delay_s)
 
     actions.append(
         _cleanup_on_shutdown(
-            _stage_scene(world, sensors, pin_pelvis, hand_model, keep, moves)
-            + ([os.path.join(G1_MODEL_DIR, STAGED_SENSOR_CONFIG)] if keep else []),
+            _stage_scene(world, sensors, pin_pelvis, hand_model, keep, moves, actors)
+            + ([os.path.join(G1_MODEL_DIR, STAGED_SENSOR_CONFIG)] if keep or actors else []),
             port_links,
         )
     )
@@ -537,6 +564,13 @@ def generate_launch_description():
                 "metres, ';' between them, such as 'coffee_table_1:2.4,0', to rearrange a room "
                 "between two runs; 'name:dx,dy,dz' for one that goes onto something of another "
                 "height. Empty moves nothing.",
+            ),
+            DeclareLaunchArgument(
+                "actors",
+                default_value="",
+                description="What walks through the world while it runs, a file of "
+                "worlds/actors/ by its name, such as 'apartment_cart' in the apartment. Empty is "
+                "nobody.",
             ),
             DeclareLaunchArgument(
                 "props",
