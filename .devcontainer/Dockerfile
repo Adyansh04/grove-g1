@@ -123,10 +123,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     python3 -m pip install ruff==${RUFF_VERSION} && \
     python3 -m pip install --no-deps msgpack-numpy==0.4.8
 
-# TensorRT for CUDA 13.5 from NVIDIA's repository, which the base image lists: sam3_inference runs
-# SAM 3.1 as TensorRT engines from C++. Every package is pinned, the dependencies too: they require
-# one exact version, and apt takes the newest for any left out. The host driver must support CUDA
-# 13.5.
+# TensorRT for CUDA 13.5 from NVIDIA's repository, which the base image lists: sam3_inference and
+# graspgenx_inference run their models as TensorRT engines from C++. Every package is pinned, the
+# dependencies too: they require one exact version, and apt takes the newest for any left out. The
+# host driver must support CUDA 13.5.
 ARG TENSORRT_VERSION=11.5.0.63-1+cuda13.5
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -186,6 +186,23 @@ RUN mkdir -p /opt/mujoco && \
       | tar -xz --strip-components=1 -C /opt/mujoco && \
     rm -rf /opt/mujoco/sample /opt/mujoco/bin /opt/mujoco/doc /opt/mujoco/model
 
+# GraspGenX's C++ runtime, which graspgenx_inference links: NVlabs' cpp_runtime at the commit whose
+# export tools that package's README names. Upstream compiles its kernels for the GPU it finds; an
+# image build has none, so they are compiled for Ampere, Ada and Blackwell. A stage of its own, since
+# it needs only CUDA and TensorRT.
+FROM deps AS graspgenx
+ARG BUILD_JOBS=8
+ARG GRASPGENX_SHA=16349a5c5d5cea1da6c3b0541d60c8312f0b0db6
+RUN git init -q /tmp/GraspGenX && cd /tmp/GraspGenX && \
+    git remote add origin https://github.com/NVlabs/GraspGenX.git && \
+    git fetch -q --depth 1 origin ${GRASPGENX_SHA} && git checkout -q FETCH_HEAD -- cpp_runtime && \
+    sed -i '/CUDA_ARCHITECTURES native/d' cpp_runtime/CMakeLists.txt && \
+    cmake -S cpp_runtime -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/graspgenx \
+          -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc -DCMAKE_CUDA_ARCHITECTURES="86;89;120" && \
+    cmake --build build --target graspgenx_runtime --parallel "${BUILD_JOBS}" && \
+    cmake --install build && \
+    rm -rf /tmp/GraspGenX
+
 # unitree_mujoco's `simulate` from the submodule workspace/vendor/unitree_mujoco (upstream plus
 # grove-g1's changes on the grove branch of Adyansh04/unitree_mujoco). Last, since it changes most.
 FROM sdk AS sim
@@ -222,6 +239,7 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | \
     rustc --version
 
 COPY --from=sdk /opt/livox/ /usr/local/
+COPY --from=graspgenx /opt/graspgenx/ /usr/local/
 COPY --from=sdk /opt/unitree_robotics/ /opt/unitree_robotics/
 COPY --from=sim /opt/unitree_robotics/unitree_mujoco/ /opt/unitree_robotics/unitree_mujoco/
 RUN ldconfig
