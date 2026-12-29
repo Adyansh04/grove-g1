@@ -72,10 +72,13 @@ def test_a_hand_move_and_its_plan_fit_the_executors_move_hand_time():
     assert server["planning_time_s"] + server["move_hand_max_s"] <= float(times["MoveHand"])
 
 
-def test_the_stand_in_grasps_grip_the_object_at_its_centre():
+def test_the_stand_in_offers_the_servers_top_grasp():
     # The server refuses a generated grasp whose grip lands more than max_grip_offset_m from the
-    # object's centre; the stand-in sets its grasp frame the grip depth above that centre.
+    # object's centre, and the arm cannot reach one turned round: the stand-in's grips land near the
+    # centre, with the palm as in the server's own top grasp.
     server = _parameters("g1_manipulation", "g1_manipulation_server.yaml", "g1_manipulation_server")
     stand_in = _parameters("g1_perception", "g1_mock_grasp_source.yaml", "g1_mock_grasp_source")
-    grip_depth_m = server["graspgen_to_grasp_frame_xyz_rpy"][2]
-    assert stand_in["grasp_frame_above_centre_m"] == grip_depth_m
+    _, _, grip_depth_m, _, _, yaw_rad = server["graspgen_to_grasp_frame_xyz_rpy"]
+    grip_above_centre_m = stand_in["gripper_above_centre_m"] - grip_depth_m
+    assert 0.0 <= grip_above_centre_m < server["max_grip_offset_m"]
+    assert stand_in["top_grasp_yaw_rad"] == yaw_rad

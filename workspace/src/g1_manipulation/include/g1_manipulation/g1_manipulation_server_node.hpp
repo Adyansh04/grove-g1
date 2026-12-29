@@ -701,7 +701,7 @@ private:
     double place_edge_margin_m_{ 0.05 };
     double place_container_max_m_{ 0.40 };
     double grasp_depth_below_top_m_{ 0.020 };
-    /// m. How far above the object's base a generated grasp's wrist and open hand must stay.
+    /// m. How far above the object's base a generated grasp's wrist and hand must stay on the way in.
     double grasp_surface_clearance_m_{ 0.010 };
     /// m. How far above the object's base a generated grasp's closing fingers must stay.
     double grasp_closing_clearance_m_{ 0.005 };

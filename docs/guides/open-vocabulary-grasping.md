@@ -159,8 +159,9 @@ ros2 action send_goal /g1_manipulation_server/pick g1_msgs/action/Pick \
 `grasp_plan` then draws each candidate as an arrow along its approach: green for the one taken, red
 for too tilted, orange for out of reach.
 
-`grasp_engine:=mock` answers the same service from `/objects` alone, with three sensible grasps and
-one reaching up through the table, so the filtering can be tested without a GPU.
+`grasp_engine:=mock` answers the same service from `/objects` alone, with three sensible grasps for
+the Dex3 (`hand_model:=dex3`) and one reaching up through the table, so the filtering can be tested
+without a GPU.
 
 ### The one calibration
 

@@ -181,10 +181,10 @@ g1_manipulation_server:
     # a tall box offers almost only side grasps (at 75 degrees this filter and the next left a can
     # 2 of its 50 candidates).
     max_approach_tilt_deg: 90.0
-    # m. A generated grasp is dropped when its wrist or its open hand, as the arm brings it in,
-    # comes nearer than this to the plane of the object's base, or its hand anywhere along the
-    # close comes into another object: no generator sees the table or the neighbours, and a hand
-    # the arm drives into them is what breaks on the real hand.
+    # m. A generated grasp is dropped when its wrist or its hand, as the arm brings it in at
+    # `pinch_ready`, comes nearer than this to the plane of the object's base, or its hand anywhere
+    # along the close comes into another object: no generator sees the table or the neighbours, and
+    # a hand the arm drives into them is what breaks on the real hand.
     grasp_surface_clearance_m: 0.010
     # m. The closing fingers may come this near the plane of the object's base, nearer than the
     # arm-carried hand, since each finger stops itself at its force limit: a light touch is fine.

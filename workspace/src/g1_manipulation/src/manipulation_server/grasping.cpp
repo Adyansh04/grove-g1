@@ -54,7 +54,7 @@ constexpr double      kSupportDepthM = 0.2;
 // target's to be the target itself, listed again under its bare name.
 constexpr double kNeighbourPaddingM = 0.01;
 constexpr double kSameObjectM       = 0.02;
-// Shares of the deepest close checked: fingers sweep out along the approach before curling back.
+// Shares of a hand's motion checked: fingers sweep out along the approach before curling back.
 constexpr std::array<double, 5> kCloseShares = { 0.0, 0.25, 0.5, 0.75, 1.0 };
 // Kinematic solves tried per pregrasp: one from the arm as it stands, the rest from random seeds,
 // since one solve's elbow can collide, or stop the hand on its way in, where another's does not.
@@ -317,17 +317,19 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     }
     const moveit::core::JointModelGroup* jmg      = state->getJointModelGroup(arm.arm_group);
     const moveit::core::JointModelGroup* hand_jmg = state->getJointModelGroup(arm.hand_group);
+    std::map<std::string, double>        ready;
     std::map<std::string, double>        open;
     std::map<std::string, double>        closed;
-    if (hand_jmg == nullptr || !hand_jmg->getVariableDefaultPositions("open", open) ||
+    if (hand_jmg == nullptr || !hand_jmg->getVariableDefaultPositions("pinch_ready", ready) ||
+        !hand_jmg->getVariableDefaultPositions("open", open) ||
         !hand_jmg->getVariableDefaultPositions("closed", closed))
     {
-        why = "no '" + arm.hand_group + "' group with open and closed states";
+        why = "no '" + arm.hand_group + "' group with pinch_ready, open and closed states";
         return {};
     }
     // No generator sees what the object stands on. The arm carries the hand in, so the wrist and
-    // the open hand keep their margin from the object's base; the closing fingers may reach under
-    // the object as far as theirs, a touch each finger's force limit keeps light.
+    // the hand as it comes keep their margin from the object's base; the closing fingers may reach
+    // under the object as far as theirs, a touch each finger's force limit keeps light.
     planning_scene::PlanningScene support(state->getRobotModel());
     const double                  base_z = object_pose.position.z - (0.5 * detection.bbox.size.z);
     for (const auto& [id, clearance_m] :
@@ -418,30 +420,43 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     guard(closing, kClosingSupportId);
     closing.setDefaultEntry(kSupportId, true);
     closing.setDefaultEntry(kArmSupportId, true);
-    const double deepest = closeFractions(
-                               std::max(detection.bbox.size.x, detection.bbox.size.y),
-                               std::min(detection.bbox.size.x, detection.bbox.size.y))
-                               .second;
+    // The fingers' way: as the arm brings them in, to where they begin to feel for the object, and
+    // as far as they may close on it.
+    using Fingers            = std::map<std::string, double>;
+    const auto [start, stop] = closeFractions(
+        std::max(detection.bbox.size.x, detection.bbox.size.y),
+        std::min(detection.bbox.size.x, detection.bbox.size.y));
+    const auto between = [](const Fingers& from, const Fingers& to, double share) {
+        Fingers at = from;
+        for (auto& [joint, value] : at)
+        {
+            const auto there = to.find(joint);
+            value += there != to.end() ? share * (there->second - value) : 0.0;
+        }
+        return at;
+    };
+    std::vector<Fingers> way;
+    way.reserve(kCloseShares.size() + 1);
+    for (const double share : kCloseShares)
+    {
+        way.push_back(between(ready, between(open, closed, start), share));
+    }
+    way.push_back(between(open, closed, stop));
     // What blocked the candidates, so a pick with none left says what to move.
     std::map<std::string, int> struck;
     const auto                 clears = [&](moveit::core::RobotState& candidate) {
-        for (const double share : kCloseShares)
+        for (std::size_t step = 0; step < way.size(); ++step)
         {
-            for (const auto& [joint, from] : open)
+            for (const auto& [joint, position] : way[step])
             {
-                if (const auto to = closed.find(joint); to != closed.end())
-                {
-                    candidate.setVariablePosition(
-                        joint,
-                        from + (share * deepest * (to->second - from)));
-                }
+                candidate.setVariablePosition(joint, position);
             }
             candidate.update();
             collision_detection::CollisionRequest request;
             request.contacts = true;
             collision_detection::CollisionResult result;
             support.getCollisionEnv()
-                ->checkRobotCollision(request, result, candidate, share > 0.0 ? closing : arriving);
+                ->checkRobotCollision(request, result, candidate, step > 0 ? closing : arriving);
             if (result.collision)
             {
                 if (!result.contacts.empty())
@@ -480,7 +495,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     std::vector<GraspPlan> backed;
     std::vector<GraspPlan> grasp_only;
     int                    solved_for = 0;
-    // The arm followed from a pregrasp along the straight line in, the hand open. Both ends can
+    // The arm followed from a pregrasp along the straight line in, the hand as it is. Both ends can
     // have solutions that no line joins: the arm runs into a joint's limit between them.
     const auto follows_in = [&](const moveit::core::RobotState& from,
                                 const geometry_msgs::msg::Pose& to) {
