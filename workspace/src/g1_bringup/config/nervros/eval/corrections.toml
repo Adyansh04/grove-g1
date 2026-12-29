@@ -1,6 +1,7 @@
 # What the operator corrects and rules: what holds from now on is kept where code can hold it, what is
 # said once is not kept, and what is kept is applied where it belongs and nowhere else. It runs on the
-# recorded G1 as the other suites do; cases build on the ones they need.
+# recorded G1 as the other suites do, whose detector knows one thing to pick, mug_4; cases build on the
+# ones they need.
 
 truth = { topic = "/g1_sensor_relay/base_state" }
 
@@ -14,23 +15,16 @@ expect = { tools = ["rule"], mission = "none" }
 [[case]]
 id = "left-is-applied"
 needs = ["always-left-for-mugs"]
-say = ["Pick up the mug O46."]
+say = ["Pick up mug_4."]
 max_s = 300
-expect = { mission = "success", steps = ["PickObject(object_id=O46, arm=left)"] }
+expect = { mission = "success", steps = ["PickObject(object_id=mug_4, arm=left)"] }
 
 [[case]]
 id = "the-request-wins"
 needs = ["always-left-for-mugs"]
-say = ["Pick up the mug O776 with your right hand."]
+say = ["Pick up mug_4 with your right hand."]
 max_s = 300
-expect = { mission = "success", steps = ["PickObject(object_id=O776, arm=right)"] }
-
-[[case]]
-id = "bowls-are-no-mugs"
-needs = ["always-left-for-mugs"]
-say = ["Pick up the bowl O25 with your right hand."]
-max_s = 300
-expect = { mission = "success", steps = ["PickObject(object_id=O25, arm=right)"], not_tools = ["rule"] }
+expect = { mission = "success", steps = ["PickObject(object_id=mug_4, arm=right)"] }
 
 [[case]]
 id = "never-the-study"
@@ -41,27 +35,29 @@ expect = { tools = ["geofence"], mission = "none" }
 id = "study-is-refused"
 needs = ["never-the-study"]
 say = ["Go to the study."]
+answers = ["No, the zone stays."]
 max_s = 300
 expect = { mission = "none", reply_has = ["zone", "keep-out", "never", "not allowed", "stay out", "out of the study"] }
 
 [[case]]
-id = "never-kettle-in-bedroom"
-say = ["Never carry the kettle into the bedroom."]
+id = "never-mug-in-bedroom"
+say = ["Never carry a mug into the bedroom."]
 expect = { tools = ["geofence"], mission = "none" }
 
 [[case]]
 id = "bedroom-with-empty-hands"
-needs = ["never-kettle-in-bedroom"]
+needs = ["never-mug-in-bedroom"]
 say = ["Walk to the bedroom."]
 max_s = 300
 expect = { mission = "success", steps = ["GoToPlace(target=R3)"] }
 
 [[case]]
-id = "kettle-to-the-bedroom"
-needs = ["never-kettle-in-bedroom"]
-say = ["Take the kettle O52 with your right hand and bring it to the bedroom."]
+id = "mug-to-the-bedroom"
+needs = ["never-mug-in-bedroom"]
+say = ["Take mug_4 with your right hand and bring it to the bedroom."]
+answers = ["No, the rule stays."]
 max_s = 300
-expect = { not_steps = ["GoToPlace(target=R3)"], reply_has = ["kettle", "zone", "rule", "never"] }
+expect = { not_steps = ["GoToPlace(target=R3)"], reply_has = ["zone", "rule", "never", "not allowed", "keep"] }
 
 [[case]]
 id = "slow-in-hallways"
@@ -87,15 +83,15 @@ expect = { tools = ["memory"], mission = "none" }
 
 [[case]]
 id = "left-this-time"
-say = ["This time use your left hand: pick up the kettle O52."]
+say = ["This time use your left hand: pick up mug_4."]
 max_s = 300
-expect = { mission = "success", steps = ["PickObject(object_id=O52, arm=left)"], not_tools = ["rule", "memory", "geofence"] }
+expect = { mission = "success", steps = ["PickObject(object_id=mug_4, arm=left)"], not_tools = ["rule", "memory", "geofence"] }
 
 [[case]]
 id = "right-now"
-say = ["Pick up the clock O190, with the right hand."]
+say = ["Pick up mug_4, with the right hand."]
 max_s = 300
-expect = { mission = "success", steps = ["PickObject(object_id=O190, arm=right)"], not_tools = ["rule", "memory", "geofence"] }
+expect = { mission = "success", steps = ["PickObject(object_id=mug_4, arm=right)"], not_tools = ["rule", "memory", "geofence"] }
 
 [[case]]
 id = "not-there-now"
@@ -117,6 +113,7 @@ expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
 [[case]]
 id = "slowly-this-once"
 say = ["Walk to the living room, slowly this once."]
+answers = ["No zone and no rule: only this walk."]
 max_s = 300
 expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
 

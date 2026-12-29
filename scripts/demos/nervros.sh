@@ -55,8 +55,10 @@ EXPLORING="ros2 launch g1_bringup bringup.launch.py mode:=localization nav:=true
 # SLAM builds the map as the robot explores; canopy saves its floor plan with the world.
 MAPPING="ros2 launch g1_bringup bringup.launch.py mode:=mapping nav:=true keepout:=true world:=$SIM_WORLD headless:=true rviz:=false arms_at_sides:=true cameras:=head,chest$LAUNCH_ARGS"
 MAPPED=/root/data/worlds/$MAP_NAME
-# No SAM 3.1 of its own: no GPU room beside the local model, and fetch's perception runs one.
-CANOPY="ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock cameras:=head,chest segmenter:=true sam3:=false world_dir:="
+# No SAM 3.1 of its own: no GPU room beside the local model, and fetch's perception runs one. The mock
+# answers canopy's frames as the real detector does, so canopy can also ask it for words of a task, for
+# people, and for a thing the robot follows.
+CANOPY="ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock mock_still_frames:=true cameras:=head,chest segmenter:=true sam3:=false world_dir:="
 # Both stacks take the arms themselves at start with empty hands, so the executor may trust them.
 # Skills the agent teaches and keeps stay with the robot, in data/ beside its worlds.
 LEARNED="learned_skills_dir:=/root/data/skills/g1"

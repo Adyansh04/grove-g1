@@ -57,8 +57,8 @@ ros2 launch g1_bringup bringup.launch.py mode:=localization nav:=true keepout:=t
   map:=/root/data/worlds/nervros-apartment/map.yaml headless:=true rviz:=false cameras:=head,chest \
   moveit:=true manipulation:=true perception:=true detector:=mock activate_arm:=true \
   activate_arm_delay_s:=8.0 phrases:='mug_4=red mug,tray_1=wooden tray'
-ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock cameras:=head,chest \
-  segmenter:=true world_dir:=/root/data/worlds/nervros-apartment
+ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock mock_still_frames:=true \
+  cameras:=head,chest segmenter:=true world_dir:=/root/data/worlds/nervros-apartment
 ros2 launch g1_orchestration nervros_executor.launch.py hands_empty_on_attach:=true \
   learned_skills_dir:=/root/data/skills/g1 \
   arg_choices:='PickObject.object_id=mug_4;PickObject.phrase=red mug;PlaceInto.container_id=tray_1;PlaceInto.phrase=wooden tray;FindInView.phrase=mug|tray'
@@ -109,10 +109,9 @@ cargo run -p nervros-gui -- --profile ../g1_bringup/config/nervros/nervros.toml
   of the detector's marks says which mark, so the agent can use that object with other tools.
 - "Look closer at mark 2: what does its label say?" crops the mark from the full frame at a higher
   resolution for the vision model.
-- "What happened to the mug today?" `recall` reads the missions the robot ran (kept in
-  `~/.local/state/nervros/`), canopy's history of the object (when it appeared, moved, went missing
-  or was seen again) and the notes you asked it to keep. A failed pick's report also says where the
-  object was last seen.
+- "What happened to the mug today?" `recall` puts the robot's missions, canopy's history of the
+  object, what was said and what the cameras showed in one order of events, with pictures; see
+  [Asking about the past](#things-to-ask-the-past).
 
 #### Segmenting
 
@@ -129,6 +128,15 @@ none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s l
 
 ### Things to ask: walking and the arm
 
+- "Follow me." The robot walks behind the person its cameras see, 1.5 m away unless you say
+  otherwise, stands when they stand, and goes round corners the way they went. "Follow the cart two
+  metres behind it until it stops" works for anything canopy's detector can be asked for. It ends when
+  you say stop, after ten minutes, or once it has lost them for a minute. To try it in the simulator,
+  let somebody walk: `./scripts/demos/nervros.sh app actors:=apartment_person` (they set off two
+  minutes after the start; `apartment_cart` pushes a cart). In the test run behind the person the robot
+  kept a median 1.9 m and never came nearer than 1.45 m, with the person in view 99% of the time. The
+  G1 stops up to half a metre short of a walk's goal, which is why it stands a little farther off than
+  asked.
 - "Walk to the living room." The agent writes a plan, and a plan card appears with its steps. Arm
   the robot with the switch in the top bar, then approve the plan in the chat or the dock. That is
   the one approval: the agent never asks "shall I?" first, so deny what is wrong. The card follows
@@ -167,6 +175,35 @@ none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s l
   chat when it happens. "Which watches are running?" lists them, and you can cancel them.
 - "Plot the robot's forward speed." `plot` draws a number from a topic over time in the viewer's
   Plots tab, below the 3D view.
+
+### Things to ask: the past
+
+- "What did you do yesterday afternoon?", "What happened in the bedroom since this morning?", "Where was
+  the clock last night?" `recall` answers by time, room or object, and says what holds now apart from
+  what held then.
+- "What has changed in the living room since lunch?" `changes` lists what moved, went missing, turned up
+  or was replaced, with a picture from before and after, and says what could not be checked. Tell it
+  when one is wrong: canopy believes you.
+- "Have you ever seen an umbrella?" For what is on no list, `search_views` looks through the pictures
+  canopy keeps from every stop, and says where the thing stood then. A look there confirms it.
+- "My backpack is on the desk." `tell_place` passes that on to canopy, which looks there first and trusts
+  a look more than the word.
+- "Forget what you saw in the bedroom today." deletes the pictures and the events of a room or a time,
+  after your approval: `nervros-cli forget` does the same from a terminal.
+- "Is anybody in the kitchen?" People are never mapped and never kept: canopy only knows where somebody
+  was seen in the last seconds, and blurs them in every picture it saves.
+
+### Things to ask: rules and corrections
+
+- "Never go into the study." and "Never carry a mug into the bedroom." become
+  [keep-out zones](#keep-out-zones), the second one only while a hand holds a mug. "Stay out of the
+  office from 22:00 to 7:00" holds at those hours, and "go slowly in every hallway" follows the map as
+  rooms appear.
+- "From now on use your left hand for mugs." and "Never pick anything up at night." become rules, which
+  every plan is checked against: one that breaks a rule comes back with the rule's name.
+- "This time use your left hand" is kept nowhere.
+- What is kept is shown first, with where and until when it holds, and the Agent tab lists it with
+  Forget.
 
 ### Things to ask: remembering and schedules
 
@@ -291,12 +328,26 @@ A plan comes as a card with its steps, before anything moves.
 - **Edit**, on the card, changes a step's argument or drops or moves a step. The changed plan is
   checked again before you can approve it.
 - The check also covers keep-out zones and steps that take an earlier step's result.
-- "Pick it up" as the first thing you say is not guessed at: the agent asks which thing.
+- What only you know is asked, with buttons to choose from: "Walk forward." asks how far, "pick up the
+  mug" asks which one when several fit, and "pick it up" as the first thing you say asks what "it" is.
+- A pick's card says whether the hand gets there from where the robot will stand: it "gets to" the mug,
+  "only just gets to" it or "does not get to" it, and why, such as "it stands 0.45 m in from the edge of
+  the dining table on that side". It is checked again when the robot has arrived.
+- You can answer a card in words: "no, turn right instead" comes back as a changed plan to approve.
+- "Go to the office. If that fails, stop there and tell me why." ends at the first failure: the agent
+  looks into it and tells you, and nothing more moves until you say so.
 
 https://github.com/user-attachments/assets/85774bca-b1a2-4f62-b0fc-e8783486f8da
 
 In the clip `FindInView` for the tray had worked once in five, and the scene check's doubt, "there
 is no tray in the current view", shows on the card before anything moves.
+After each step the mission waits a moment for its work to be judged: whether the robot stands where the
+walk should have ended, and whether the hand holds what the pick was for. A step that says it worked
+and did not is a failure there, not at the end. What nothing can judge goes on and is reported as
+unchecked. A failed step's report lists what was measured over it: the stack's error, how far the hand
+closed, the force in the fingers, where the object was before and after, and whether the same step again
+can help.
+
 
 Approving a tool that does not move the robot, such as a parameter change, can cover the rest of
 the session (Allow for session). What moves the robot asks every time. When the app closes with a
@@ -530,10 +581,10 @@ timeouts and retries.
   in the hand, and "where is the mug" knows where the robot put it. `NoteWhatIsHere` has the world
   model look at what is in view and save it, for a table somebody else changed.
 - NervROS runs some steps itself through Nav2 and MoveIt, beside these: a route through places
-  without stopping (`WalkRoute`), a wait, a short straight hand move (`HandLine`) and a grip. For an
-  arm step the executor lends NervROS the arms (`~/lend_resources`) and takes them back after it;
-  while they are lent it refuses missions and driving by hand. `StopAll` cancels these steps' goals
-  too.
+  without stopping (`WalkRoute`), a walk along canopy's lanes (`WalkGraph`), following (`Follow`), a
+  wait, a short straight hand move (`HandLine`) and a grip. The executor lends NervROS the arms or the
+  base for such a step (`~/lend_resources`) and takes them back after it; while they are lent it
+  refuses missions and driving by hand. `StopAll` cancels these steps' goals too.
 - The launch file also starts `nervros_watchdog`, which cancels a step NervROS runs itself when
   NervROS goes quiet with it running, two seconds after its last word.
 

@@ -1,0 +1,11 @@
+# The hand holds the mug, loses it as it lifts, and closes all the way on nothing.
+
+[topics]
+"/joint_states" = { name = ["L_pinky_proximal_joint", "L_ring_proximal_joint", "L_middle_proximal_joint", "L_index_proximal_joint", "L_thumb_proximal_pitch_joint", "L_thumb_proximal_yaw_joint", "R_pinky_proximal_joint", "R_ring_proximal_joint", "R_middle_proximal_joint", "R_index_proximal_joint", "R_thumb_proximal_pitch_joint", "R_thumb_proximal_yaw_joint"], position = [0.0, 0.0, 0.0, 0.0, 0.4, 0.6, 0.0, 0.0, 0.0, 0.0, 0.4, 0.6], velocity = [], effort = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
+
+[actions."/nervros_executor/execute_mission"]
+status = "succeeded"
+result = { outcome = 0, failed_node = "", failed_step_id = "", failure_reason = "", diagnostics_json = "[]", elapsed_s = 1.0 }
+during = { "/joint_states" = { name = ["L_pinky_proximal_joint", "L_ring_proximal_joint", "L_middle_proximal_joint", "L_index_proximal_joint", "L_thumb_proximal_pitch_joint", "L_thumb_proximal_yaw_joint", "R_pinky_proximal_joint", "R_ring_proximal_joint", "R_middle_proximal_joint", "R_index_proximal_joint", "R_thumb_proximal_pitch_joint", "R_thumb_proximal_yaw_joint"], position = [0.52, 0.52, 0.52, 0.52, 0.4, 0.6, 0.0, 0.0, 0.0, 0.0, 0.4, 0.6], velocity = [], effort = [0.14, 0.14, 0.14, 0.14, 0.14, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] } }
+after = { "/joint_states" = { name = ["L_pinky_proximal_joint", "L_ring_proximal_joint", "L_middle_proximal_joint", "L_index_proximal_joint", "L_thumb_proximal_pitch_joint", "L_thumb_proximal_yaw_joint", "R_pinky_proximal_joint", "R_ring_proximal_joint", "R_middle_proximal_joint", "R_index_proximal_joint", "R_thumb_proximal_pitch_joint", "R_thumb_proximal_yaw_joint"], position = [0.81, 0.81, 0.81, 0.81, 0.4, 0.6, 0.0, 0.0, 0.0, 0.0, 0.4, 0.6], velocity = [], effort = [0.02, 0.02, 0.02, 0.02, 0.02, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] } }
+fails = { skill = "PickObject", reason = "the skill did not finish in its time" }
