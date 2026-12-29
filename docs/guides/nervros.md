@@ -202,8 +202,8 @@ none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s l
 - "From now on use your left hand for mugs." and "Never pick anything up at night." become rules, which
   every plan is checked against: one that breaks a rule comes back with the rule's name.
 - "This time use your left hand" is kept nowhere.
-- What is kept is shown first, with where and until when it holds, and the Agent tab lists it with
-  Forget.
+- What is kept is shown first, with where and until when it holds. The Agent tab lists the rules and
+  notes, the World tab the zones, each with a button that ends it.
 
 ### Things to ask: remembering and schedules
 
@@ -768,8 +768,9 @@ start-up.
   with the key in `~/api_keys/claude_api.key`. Each call's tokens are priced and added up in
   `~/.config/nervros/claude-spend.json`, which every NervROS on the machine shares; no call starts
   once $95 of the key's $100 is spent, and the free models below take over.
-  `nervros-cli models` prints the spend. On the apartment suite against a recorded robot, Haiku
-  passed 34 of 46 cases where the local model passed 32, faster, for $0.19.
+  `nervros-cli models` prints the spend. Over the 82 cases of the apartment suite and its held-out
+  twin, against a recorded robot, Haiku does 97% of the trials right, in 5 s and for about 0.2 cents
+  each, and the local model 89%, in 8 s.
 
 - With Gemini's key in `~/api_keys/gemini.env`, its free tier outlines for `segment`, points
   for `point` and advises the planner. Without it those fall back or stay off, and the rest runs
@@ -787,8 +788,6 @@ start-up.
 - Each Flash-Lite takes 10 requests a minute and 250 a day here, and Gemma 16K input tokens a
   minute, which one or two agent calls use up. When every model is at its limit for the minute, a
   turn waits for the first to free up.
-- On the apartment suite this chain passed 42 of the 44 cases it had then, as the local model does
-  in most runs.
 - A `home` privacy mode keeps these models out.
 - After a step fails again, the `plan` model may propose a lasting fix: a note, a keep-out zone
   or a parameter. The Agent tab lists it to accept, which runs it as yours, or to dismiss.

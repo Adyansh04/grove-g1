@@ -36,13 +36,15 @@ adds the arms, lives on the
 - **World model.** [canopy](https://github.com/Adyansh04/canopy) explores a building until its
   cameras have seen every room. It keeps the rooms, the objects in them and the camera coverage on
   the SLAM map, so missions name their targets ("the dustbin in the office") instead of carrying
-  coordinates.
+  coordinates. On a patrol it tells what was moved, taken away or put down since the last one, and it
+  finds in its old pictures what nobody had asked it to look for.
 - **Talking to it.** [NervROS](https://github.com/Adyansh04/nervros) looks through the cameras,
   asks canopy where things are, and turns what you ask into missions you approve.
   `nervros_executor` checks and runs them with the same skills as the hand-written trees. It keeps
   the robot out of rooms and objects you name (Nav2 plans around them too), pauses and resumes
-  missions, and lets a step use what an earlier one found, so "find a mug and pick it up" is one
-  mission.
+  missions, checks each step as it ends, and lets a step use what an earlier one found, so "find a
+  mug and pick it up" is one mission. NervROS asks where only you know (which mug, how far), keeps
+  the rules you give it, and has the robot follow you or a cart.
 - **Learned grasping.** A vision-language-action policy (GR00T N1.7) proposes arm motion, and each
   action chunk is checked against the planning scene before it runs. The pipeline works end to end,
   but the pretrained policy does not grasp yet: that needs demonstrations recorded on this robot.
@@ -123,6 +125,7 @@ DDS rail stays the same. Two rules shape the design, and both hold in simulation
 | [`g1_vla`](workspace/src/g1_vla) | Learned grasping: a policy's action chunks, checked against the planning scene before they run. |
 | [`g1_orchestration`](workspace/src/g1_orchestration) | The behaviour trees that turn navigation and manipulation into missions, and `nervros_executor`, which checks and runs NervROS's, pauses and resumes them, and hands one step's result to the next. |
 | [`g1_msgs`](workspace/src/g1_msgs) | The stack's own actions, services and messages. |
+| [`sam3_inference`](workspace/src/sam3_inference/sam3_inference), [`graspgenx_inference`](workspace/src/graspgenx_inference/graspgenx_inference) | SAM 3.1's masks and GraspGenX's grasps as ROS 2 services, in C++ on TensorRT ([`tensorrt_engine`](workspace/src/tensorrt_engine)). Neither depends on the G1. |
 
 ### canopy and NervROS
 
@@ -152,7 +155,7 @@ cp .env.example .env
 - The first `start` pulls the dev image CI publishes, `ghcr.io/adyansh04/grove-g1-dev` (about
   10 GB), tagged by what it is built from (`./scripts/dev-image-tag.sh`). It builds the image
   from the Dockerfile instead only when the Dockerfile was changed and CI has not built it yet.
-- The apartment that the world-model and NervROS demos use needs its meshes once, about 330 MB:
+- The apartment that the world-model and NervROS demos use needs its meshes once, about 0.4 GB:
   run `./scripts/setup-world-assets.sh` on the host.
 - In an existing clone, `git submodule update --init` fetches the submodules, and
   `git config submodule.recurse true` makes `git pull` keep them in step.
@@ -169,7 +172,7 @@ once.
 | [Pick and place](docs/guides/pick-and-place.md) | The manipulation skills and the behaviour trees that sequence them with navigation. | `pick-and-place.sh` |
 | [Learned grasping](docs/guides/learned-grasping.md) | A vision-language-action policy behind the planning-scene gate. Runs; does not grasp yet. | `learned-grasping.sh` |
 | [Open-vocabulary perception](docs/guides/open-vocabulary-grasping.md) | Objects named in text and measured in 3D, generated grasps, and instructions turned into phrases. | `open-vocabulary-grasping.sh` |
-| [Exploring and asking what is where](docs/guides/world-model.md) | canopy exploring an apartment, a home or a warehouse: its rooms, its objects, finding one thing, and furniture that moved. | `world-model.sh` |
+| [Exploring and asking what is where](docs/guides/world-model.md) | canopy exploring an apartment, a home, a warehouse or another of nine buildings: its rooms, its objects, finding one thing, and what has changed. | `world-model.sh` |
 | [Talking to the robot with NervROS](docs/guides/nervros.md) | An agent you chat with: it looks, finds things, fixes the world model, runs missions you approve (pick and place included), keeps the robot out of zones you name, and watches the robot for you. | `nervros.sh` |
 | [Running on the real G1](docs/guides/real-robot.md) | The robot image on the Orin, the link over the cable or WiFi, a session from stand to release, the Inspire hands, recording and safety. | `robot/demo.sh` |
 | [Checking the map by hand](workspace/src/canopy/editor/doc/guide.md) | canopy's map editor: what to check in a saved world and how to fix it. | `world-model.sh editor` |

@@ -150,10 +150,13 @@ python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/apartment   # h
 ros2 service call /canopy/reload std_srvs/srv/Trigger   # in the container, if canopy is still up
 ```
 
+With a drawing of the building, **Floor plan…** takes all rooms and their names at once: click three
+corners on the drawing and on the map, and check the rooms it lists.
+
 `world-model.sh editor world:=home` opens another building's world. What you fix stays fixed in
-later runs on that world. Until it reloads, canopy refuses to save over
-your edits. The [editor's guide](../../workspace/src/canopy/editor/doc/guide.md) shows each feature
-and what to check, with screenshots.
+later runs on that world. Until it reloads, canopy refuses to save over your edits. The
+[editor's guide](../../workspace/src/canopy/editor/doc/guide.md) shows each feature and what to
+check, with screenshots.
 
 ## Asking the world model
 

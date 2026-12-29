@@ -76,7 +76,7 @@ amcl:
       yaw: 0.0
 
 # AMCL takes initial_pose as exact and weighs scans only while the robot moves, but the robot slips
-# up to 0.26 m and 13 degrees off its spawn before odometry starts. This gives AMCL that pose again
+# up to 0.26 m and 15 degrees off its spawn before odometry starts. This gives AMCL that pose again
 # with a spread and has it weigh scans on the spot, its transform held back (tf_broadcast) until
 # then (src/start_pose_node.cpp).
 g1_start_pose:

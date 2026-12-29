@@ -154,7 +154,7 @@ The mission tree runs `NavigateToPose` and `ApproachObject` in sequence, never t
 - `/scan` drops returns nearer than 0.45 m, the costmaps' `robot_radius`. The real robot's arms
   and shoulders return within 0.3 m, and `slam_toolbox` mapped them as walls around the robot,
   which then could not plan its way out.
-- `g1_start_pose` has AMCL find where the robot stands before it walks. AMCL takes its `initial_pose` as exact and weighs scans only while the robot moves, while the robot slips up to 0.26 m and 13 degrees off its spawn before the odometry starts. The node gives AMCL that pose again with a spread of 0.5 m and 15 degrees, has it weigh 30 scans on the spot (3 s) and exits. `map` to `odom` is held back until then, when it is within 0.05 m and 1 degree.
+- `g1_start_pose` has AMCL find where the robot stands before it walks. AMCL takes its `initial_pose` as exact and weighs scans only while the robot moves, while the robot slips up to 0.26 m and 15 degrees off its spawn before the odometry starts. The node gives AMCL that pose again with a spread of 0.5 m and 15 degrees, has it weigh 30 scans on the spot (3 s) and exits. `map` to `odom` is held back until then, when it is within 0.05 m and 1 degree.
 - AMCL uses `OmniMotionModel` because the robot strafes: `g1_base_approach` commands lateral velocity and the gait drifts sideways. The alphas stay at Nav2's defaults, since neither simulated odometry source says anything about the real robot's noise.
 
 ## Configuration

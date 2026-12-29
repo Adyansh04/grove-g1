@@ -3,9 +3,9 @@
 
 SceneSmith's example houses (https://huggingface.co/datasets/nepfaff/scenesmith-example-scenes,
 Apache 2.0) are generated homes with a MuJoCo scene each. The plan keeps the rooms and how every
-thing stands in them, in larger rooms. build_world.py draws the walls again, with doors as wide as the robot needs, and
-world_assets.py fetches each thing's meshes straight out of the house's archive, from the byte
-ranges the plan holds.
+thing stands in them, in larger rooms. build_world.py draws the walls again, with doors as wide as
+the robot needs, and world_assets.py fetches each thing's meshes straight out of the house's
+archive, from the byte ranges the plan holds.
 
 Run once per house, by whoever adds one; it needs only numpy and PyYAML:
 
