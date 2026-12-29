@@ -162,6 +162,7 @@ void G1ManipulationServer::declareParameters()
         { "planning_attempts", &planning_attempts_ },
         { "max_grasp_candidates", &max_grasp_candidates_ },
         { "grasp_tries", &grasp_tries_ },
+        { "grasp_rounds", &grasp_rounds_ },
         { "move_hand_orientations", &move_hand_orientations_ },
     };
     for (const auto& [name, value] : live_doubles_)
@@ -386,13 +387,14 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     bool       descended = false;
     const auto clean_up  = [&] {
         moveHandTo(*hand_group, "pinch_ready");
+        // A thumb that rests on the surface would fail the way up at its start.
+        removeFromScene(kPickSupportId);
         // Up before the exemptions go, or the arm is left standing in the map.
         if (descended)
         {
             backOff(arm, *arm_group);
         }
         removeFromScene(goal->object_id);
-        removeFromScene(kPickSupportId);
         setHandContact(arm, { "<octomap>", goal->object_id, kPickSupportId }, false);
     };
     const auto fail = [&](const std::string& phase, const std::string& why) {
@@ -491,13 +493,29 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
 
     std::string                  why;
     std::vector<ConsideredGrasp> verdicts;
-    const std::vector<GraspPlan> plans =
-        chooseGrasps(*detection, *object_pose, arm, why, grasp_plan_pub_ ? &verdicts : nullptr);
-    if (grasp_plan_pub_)
-    {
-        publishGraspPlan(plans.empty() ? nullptr : &plans.front(), verdicts);
-    }
-    if (plans.empty())
+    const auto                   choose = [&] {
+        std::vector<GraspPlan> usable;
+        // A generator draws other grasps each time it is asked.
+        for (int round = 0;
+             usable.empty() && round < std::max(grasp_rounds_, 1) && !goal_handle->is_canceling();
+             ++round)
+        {
+            verdicts.clear();
+            usable = chooseGrasps(
+                *detection,
+                *object_pose,
+                arm,
+                why,
+                grasp_plan_pub_ ? &verdicts : nullptr);
+        }
+        if (grasp_plan_pub_)
+        {
+            publishGraspPlan(usable.empty() ? nullptr : &usable.front(), verdicts);
+        }
+        return usable;
+    };
+    std::vector<GraspPlan> plans = choose();
+    if (plans.empty() && !goal_handle->is_canceling())
     {
         fail(Pick::Feedback::PHASE_LOCATING, "no usable grasp: " + why);
         return;
@@ -526,7 +544,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
                 "picking '%s' with the %s grasp",
                 goal->object_id.c_str(),
                 plan.origin.c_str());
-            if (moveTo(*arm_group, plan.pregrasp, arm.grasp_frame, "pregrasp"))
+            if (moveToPregrasp(*arm_group, plan, arm.grasp_frame))
             {
                 return &plan;
             }
@@ -545,6 +563,10 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         backOff(arm, *arm_group);
         setHandContact(arm, { "<octomap>" }, false);
         clearOctomap();
+        if (std::vector<GraspPlan> others = choose(); !others.empty())
+        {
+            plans = std::move(others);
+        }
         chosen = first_reached();
     }
     if (goal_handle->is_canceling())
@@ -625,8 +647,11 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         }
     }
 
-    // Staged while the object is still in the scene, so the planned path avoids it.
-    if (!moveTo(*arm_group, stagingPose(pregrasp_goal, descent_goal), arm.grasp_frame, "stage"))
+    // Staged while the object is still in the scene, so the way there avoids it: along the line,
+    // which keeps the posture it was checked in, or planned where the scene blocks that.
+    const geometry_msgs::msg::Pose staging = stagingPose(pregrasp_goal, descent_goal);
+    if (moveStraight(*arm_group, staging, arm.grasp_frame, "stage", 1.0) < 1.0 &&
+        !moveTo(*arm_group, staging, arm.grasp_frame, "stage"))
     {
         RCLCPP_WARN(get_logger(), "approach: could not stage above the object; descending anyway");
     }

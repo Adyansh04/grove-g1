@@ -160,6 +160,9 @@ private:
         geometry_msgs::msg::Pose pregrasp;
         std::string              origin;     ///< What produced it, for the log and the markers.
         geometry_msgs::msg::Pose candidate;  ///< A generated grasp's own pose, for the markers.
+        /// The arm's joints at the pregrasp, from where it can follow the line in to the grasp;
+        /// empty where no such way was found or looked for.
+        std::vector<double> arm_at_pregrasp;
     };
 
     /// A generated candidate the filter looked at, in the planning frame, and what it decided.
@@ -394,6 +397,17 @@ private:
     bool moveTo(
         MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
         const std::string& what);
+
+    /**
+     * @brief Plans and executes to a plan's pregrasp: to the arm's posture there from which it can
+     *        follow the line in, or, with none or no way to it, to the pose in any posture.
+     * @return False on a planning or an execution failure, logged.
+     */
+    bool moveToPregrasp(MoveGroup& group, const GraspPlan& plan, const std::string& link);
+
+    /// Plans to the target @p group has been given and executes that; false on a failure, logged
+    /// under @p what.
+    bool moveToTarget(MoveGroup& group, const std::string& what);
 
     /**
      * @brief Plans for the group's current target, sampling again within one planning_time_s.
@@ -744,8 +758,9 @@ private:
     std::vector<std::string> generated_grasp_arms_{ "right" };
     double                   grasp_timeout_s_{ 20.0 };
     double                   min_grasp_score_{ 0.5 };
-    int                      max_grasp_candidates_{ 50 };
+    int                      max_grasp_candidates_{ 40 };
     int                      grasp_tries_{ 3 };
+    int                      grasp_rounds_{ 3 };
     double                   max_approach_tilt_rad_{ 0.0 };
     double                   min_approach_forward_{ -0.3 };
     double                   approach_standoff_m_{ 0.12 };

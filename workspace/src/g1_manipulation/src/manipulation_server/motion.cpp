@@ -359,10 +359,28 @@ bool G1ManipulationServer::moveTo(
     MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
     const std::string& what)
 {
-    setStartStateInBounds(group);
     // The goal is for `link`, which is not the group's own tip.
     group.setPoseTarget(pose, link);
+    return moveToTarget(group, what);
+}
 
+bool G1ManipulationServer::moveToPregrasp(
+    MoveGroup& group, const GraspPlan& plan, const std::string& link)
+{
+    if (!plan.arm_at_pregrasp.empty())
+    {
+        group.setJointValueTarget(plan.arm_at_pregrasp);
+        if (moveToTarget(group, "pregrasp"))
+        {
+            return true;
+        }
+    }
+    return moveTo(group, plan.pregrasp, link, "pregrasp");
+}
+
+bool G1ManipulationServer::moveToTarget(MoveGroup& group, const std::string& what)
+{
+    setStartStateInBounds(group);
     MoveGroup::Plan plan;
     const auto      planned = planWithinBudget(group, plan);
     if (planned != moveit::core::MoveItErrorCode::SUCCESS)

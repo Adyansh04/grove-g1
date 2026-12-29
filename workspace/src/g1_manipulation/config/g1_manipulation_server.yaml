@@ -165,13 +165,18 @@ g1_manipulation_server:
 
     # Generated grasps only.
     grasp_service: "/g1_grasp_engine/generate_grasps"
-    # Longer than the adapter's own zmq_timeout_ms (30 s), or a slow generator reads as silent.
+    # The generator answers in milliseconds, but its first request may wait for the model to load.
     grasp_timeout_s: 35.0
     min_grasp_score: 0.5
-    max_grasp_candidates: 50
+    # Best candidates the arm is solved for, up to 0.2 s each: those that come at the object the
+    # wrong way or grip it off centre are dropped before and do not count.
+    max_grasp_candidates: 40
     # Usable candidates kept, best first: when MoveIt finds no way to one's pregrasp, the next is
     # tried before the pick fails.
     grasp_tries: 3
+    # Times the generator is asked before a pick fails for want of a usable grasp; it draws others
+    # each time. Once more when MoveIt finds no way to any of those kept.
+    grasp_rounds: 3
     # Past a right angle a grasp reaches up through the surface. Level is kept: a can, a bottle or
     # a tall box offers almost only side grasps (at 75 degrees this filter and the next left a can
     # 2 of its 50 candidates).
