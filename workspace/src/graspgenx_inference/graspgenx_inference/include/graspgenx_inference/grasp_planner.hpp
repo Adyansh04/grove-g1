@@ -94,9 +94,6 @@ public:
     [[nodiscard]] std::vector<ScoredGrasp>
     propose(std::span<const Eigen::Vector3f> points, std::uint64_t seed);
 
-    /** @return GPU memory the model holds, bytes. */
-    [[nodiscard]] std::size_t gpuBytes() const;
-
 private:
     // Keeps CUDA and TensorRT out of the users of this header.
     class Impl;

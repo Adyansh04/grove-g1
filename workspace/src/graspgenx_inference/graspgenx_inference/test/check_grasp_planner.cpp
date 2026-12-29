@@ -123,11 +123,10 @@ int main(int argc, char** argv)
     }
     std::ranges::sort(took_ms);
     std::cout << std::format(
-        "{} grasps, best score {:.2f}; {:.1f} ms a proposal (median of {}), {} MiB on the GPU\n",
+        "{} grasps, best score {:.2f}; {:.1f} ms a proposal (median of {})\n",
         grasps.size(),
         grasps.empty() ? 0.0F : grasps.front().score,
         took_ms[took_ms.size() / 2],
-        took_ms.size(),
-        planner.gpuBytes() >> 20U);
+        took_ms.size());
     return failed == 0 ? 0 : 1;
 }

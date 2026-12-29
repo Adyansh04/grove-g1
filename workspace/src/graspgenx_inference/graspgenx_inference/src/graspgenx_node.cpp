@@ -194,11 +194,7 @@ private:
     {
         const auto start   = Clock::now();
         auto       planner = std::make_unique<GraspPlanner>(settings_.planner);
-        RCLCPP_INFO(
-            get_logger(),
-            "GraspGenX loaded in %.1f s, %zu MiB on the GPU",
-            millisecondsSince(start) / 1000.0,
-            planner->gpuBytes() >> 20U);
+        RCLCPP_INFO(get_logger(), "GraspGenX loaded in %.1f s", millisecondsSince(start) / 1000.0);
         return planner;
     }
 

@@ -89,7 +89,7 @@ void ensureEngines(const PlannerConfig& config)
 // runtime reads from a file per number of grasps. The start is the same whatever the length.
 void ensureInitialSamples(const PlannerConfig& config)
 {
-    constexpr std::uintmax_t kRowBytes = 6 * 2;
+    constexpr std::uintmax_t kRowBytes = 12;
 
     const fs::path weights = config.model_dir / "weights";
     const fs::path all     = weights / "sobol_initial_sample.bin";
@@ -235,12 +235,6 @@ public:
         return collect();
     }
 
-    [[nodiscard]] std::size_t gpuBytes() const
-    {
-        const graspgenx::RuntimeMemory memory = runtime_.memory();
-        return memory.persistent_cuda_bytes + memory.tensorrt_device_memory_bytes;
-    }
-
 private:
     using Pose = std::array<float, 16>;
 
@@ -288,7 +282,5 @@ GraspPlanner::propose(std::span<const Eigen::Vector3f> points, std::uint64_t see
     }
     return impl_->propose(points, seed);
 }
-
-std::size_t GraspPlanner::gpuBytes() const { return impl_->gpuBytes(); }
 
 }  // namespace graspgenx_inference
