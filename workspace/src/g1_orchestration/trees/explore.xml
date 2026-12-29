@@ -3,7 +3,7 @@
   Explores the building and builds the world model: rooms, objects and what the head camera has
   seen of them. The world model's strategy orders the viewpoints (by default: frontiers until
   the LiDAR map is closed, then one room after another); the tree walks there, faces each
-  heading, dwells while the detector answers and reports, one viewpoint at a time. The world
+  heading, stands until the cameras have still views and reports, one viewpoint at a time. The world
   model plans every viewpoint from what the camera actually measured, and the tree only moves
   the robot.
 
@@ -62,7 +62,7 @@
                       <ForceSuccess name="turn_even_if_short">
                         <TurnTo name="face_heading" yaw="{heading}"/>
                       </ForceSuccess>
-                      <Sleep name="dwell_for_the_detector" msec="2000"/>
+                      <Dwell name="until_canopy_has_looked" dwell_s="2.0"/>
                     </Sequence>
                   </LoopDouble>
                   <ReportViewpoint name="report_reached" viewpoint_id="{viewpoint}" reached="true"/>

@@ -42,7 +42,7 @@
                         <ForceSuccess name="turn_even_if_short">
                           <TurnTo name="face_heading" yaw="{heading}"/>
                         </ForceSuccess>
-                        <Sleep name="dwell_for_the_detector" msec="2000"/>
+                        <Dwell name="until_canopy_has_looked" dwell_s="2.0"/>
                       </Sequence>
                     </LoopDouble>
                     <ReportViewpoint name="report_reached" viewpoint_id="{viewpoint}" reached="true"/>

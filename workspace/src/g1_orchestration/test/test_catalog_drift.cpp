@@ -203,7 +203,7 @@ TEST(CatalogDrift, ResourcesCoverWhatTheMacroLeavesNeed)
     const std::set<std::string> quiet = {
         "LookFor",         "StopLooking",   "ClearCostmaps", "ClearOctomap", "NextViewpoint",
         "ReportViewpoint", "ResolveTarget", "SaveWorld",     "CleanUpWorld", "Wait",
-        "LookNow",         "ReportPicked",  "ReportPlaced",  "WithPace",
+        "LookNow",         "ReportPicked",  "ReportPlaced",  "WithPace",     "Dwell",
     };
     const BT::BehaviorTreeFactory builtin;
     const Catalog                 catalog = Catalog::load(kCatalogFile);
