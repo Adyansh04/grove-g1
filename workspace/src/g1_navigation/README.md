@@ -1,8 +1,9 @@
 # g1_navigation
 
 SLAM Toolbox mapping, AMCL localization and Nav2 for the G1 on the `unitree_mujoco` track.
-Configuration, launch files and glue: the nodes themselves are upstream. `ament_cmake`. The Python is
-launch files, tests and `nav_diag.py`, a 20 Hz diagnostic recorder with no part in control.
+Configuration, launch files and glue; the nodes are upstream but for `g1_start_pose` (C++).
+`ament_cmake`. The Python is launch files, tests and `nav_diag.py`, a 20 Hz diagnostic recorder with
+no part in control.
 
 ```mermaid
 flowchart TB
@@ -26,7 +27,7 @@ flowchart TB
 | `nav_sim.launch.py` | A simulator, `nav_stack.launch.py` and optional RViz. `test_navigate_to_pose` launches this. |
 | `scan.launch.py` | `pointcloud_to_laserscan`, flattening the LiDAR into the 2D scan SLAM and AMCL consume. |
 | `slam.launch.py` | `slam_toolbox` in online async mapping mode. |
-| `localization.launch.py` | `map_server` and AMCL against the committed map of `world`, or the one `map:=` names. |
+| `localization.launch.py` | `map_server` and AMCL against the committed map of `world`, or the one `map:=` names, and `g1_start_pose`. |
 | `nav2.launch.py` | Planner, controller, behaviors, BT navigator, collision monitor, lifecycle manager and `g1_base_approach`. With `keepout:=true` also the keepout filter's info server and its own lifecycle manager. Included only with `nav:=true`. |
 
 `g1_bringup`'s `bringup.launch.py` is the operator entry point. `nav_stack.launch.py` and
@@ -153,6 +154,7 @@ The mission tree runs `NavigateToPose` and `ApproachObject` in sequence, never t
 - `/scan` drops returns nearer than 0.45 m, the costmaps' `robot_radius`. The real robot's arms
   and shoulders return within 0.3 m, and `slam_toolbox` mapped them as walls around the robot,
   which then could not plan its way out.
+- `g1_start_pose` has AMCL find where the robot stands before it walks. AMCL takes its `initial_pose` as exact and weighs scans only while the robot moves, while the robot slips up to 0.26 m and 13 degrees off its spawn before the odometry starts. The node gives AMCL that pose again with a spread of 0.5 m and 15 degrees, has it weigh 30 scans on the spot (3 s) and exits. `map` to `odom` is held back until then, when it is within 0.05 m and 1 degree.
 - AMCL uses `OmniMotionModel` because the robot strafes: `g1_base_approach` commands lateral velocity and the gait drifts sideways. The alphas stay at Nav2's defaults, since neither simulated odometry source says anything about the real robot's noise.
 
 ## Configuration
@@ -161,7 +163,7 @@ The mission tree runs `NavigateToPose` and `ApproachObject` in sequence, never t
 |---|---|
 | `config/nav2_params.yaml` | Planner, controller, costmaps, behaviors, BT navigator, collision monitor. |
 | `config/nav2_params_hardware.yaml` | The real robot's costmap inflation, layered on with `hardware:=true`. |
-| `config/localization.yaml` | `map_server` and AMCL. |
+| `config/localization.yaml` | `map_server`, AMCL and `g1_start_pose`. |
 | `config/scan.yaml` | The point cloud to laser scan flatten, including the height band. |
 | `config/tether_filter.yaml` | The box behind the robot that `tether_filter:=true` drops from the cloud. |
 | `config/slam_mapping.yaml` | `slam_toolbox` online async. |
@@ -183,9 +185,10 @@ dependency `g1_bringup` should not take.
 
 | Test | Needs a simulator | Covers |
 |---|---|---|
-| `test_navigate_to_pose` | yes | The acceptance gate: the robot reaches a goal on its own, stays upright, and never trips the emergency freeze with the full sensor pipeline running. |
+| `test_navigate_to_pose` | yes | The acceptance gate: the robot is found where it stands before it walks, reaches a goal on its own, stays upright, and never trips the emergency freeze with the full sensor pipeline running. |
 | `test_scan_pipeline` | yes | The frame chain and the scan. |
 | `test_slam_map` | yes | slam_toolbox owning `map` to `odom`, and the map's geometry. |
+| `test_start_pose` | no | `g1_start_pose` against a stand-in AMCL: the pose with its spread once AMCL is active, the scans weighed one at a time with the transform held back, a clean exit. |
 | `test_launch_threading` | no | Arguments surviving every include boundary, for both callers: the include set, the container, the uncomposed Nav2 pin, and that no simulator is staged. |
 | `test_route_graphs` | no | Each committed map has lanes, all with room for the robot and in one piece. |
 | `test_no_sim_time` | no | No shipped config enables `use_sim_time`. There is no `/clock` on this track. |
@@ -228,7 +231,7 @@ ros2 run g1_navigation nav_diag.py 200
 
 - One goal at a time, each allowed to finish. A goal preempted mid-run replans abruptly and the robot can fall.
 - Teardown by process group plus a `/proc/PID/cmdline` sweep. Processes running as `python3` or the `ros2` CLI otherwise survive as orphans into the next run.
-- Readiness read from the launch log. Discovery can outlast any timeout, and AMCL publishes `/amcl_pose` only after the robot moves.
+- Readiness read from the launch log. Discovery can outlast any timeout.
 
 It checks for orphans before and after a run. After an interrupted run, check by hand: any output
 from `ros2 node list --no-daemon | sort | uniq -d` means an orphan is still running.

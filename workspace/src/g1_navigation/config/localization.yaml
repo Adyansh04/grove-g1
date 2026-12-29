@@ -75,6 +75,18 @@ amcl:
       z: 0.0
       yaw: 0.0
 
+# AMCL takes initial_pose as exact and weighs scans only while the robot moves, but the robot slips
+# up to 0.26 m and 13 degrees off its spawn before odometry starts. This gives AMCL that pose again
+# with a spread and has it weigh scans on the spot, its transform held back (tf_broadcast) until
+# then (src/start_pose_node.cpp).
+g1_start_pose:
+  ros__parameters:
+    # m and rad, one standard deviation: what RViz gives a pose set by hand.
+    position_std_m: 0.5
+    yaw_std_rad: 0.26
+    # Weighed on the spot; 10 arrive a second.
+    scans: 30
+
 lifecycle_manager_localization:
   ros__parameters:
     use_sim_time: false

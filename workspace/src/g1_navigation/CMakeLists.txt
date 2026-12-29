@@ -5,6 +5,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/g1_common.cmake)
 
 find_package(ament_cmake REQUIRED)
 find_package(canopy REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(lifecycle_msgs REQUIRED)
+find_package(nav2_msgs REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
 
 # --- route graphs ----------------------------------------------------------
 
@@ -28,8 +35,23 @@ endforeach()
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/route_graphs)
 add_custom_target(route_graphs ALL DEPENDS ${_graphs})
 
+# --- start pose ------------------------------------------------------------
+
+add_executable(g1_start_pose src/start_pose_node.cpp)
+g1_target_defaults(g1_start_pose)
+target_link_libraries(g1_start_pose PRIVATE
+  rclcpp::rclcpp
+  tf2::tf2
+  tf2_geometry_msgs::tf2_geometry_msgs
+  ${geometry_msgs_TARGETS}
+  ${lifecycle_msgs_TARGETS}
+  ${nav2_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+)
+
 # --- install ---------------------------------------------------------------
 
+install(TARGETS g1_start_pose DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config maps DESTINATION share/${PROJECT_NAME})
 install(FILES ${_graphs} DESTINATION share/${PROJECT_NAME}/maps)
 # Run in-container via `ros2 run g1_navigation nav_soak`, not from the host.
@@ -65,6 +87,10 @@ if(BUILD_TESTING)
   # Arguments crossing bringup.launch.py and nav_sim.launch.py into their includes. Lives here
   # because it reads both packages' launch files, and g1_bringup cannot depend on this one.
   ament_add_pytest_test(test_launch_threading test/test_launch_threading.py ENV ${_pytest_env})
+
+  # AMCL given its start pose with a spread, against a stand-in: no simulator.
+  add_launch_test(test/test_start_pose.launch.py TARGET test_start_pose TIMEOUT 60
+    ENV "G1_NAVIGATION_CONFIG_DIR=${CMAKE_CURRENT_SOURCE_DIR}/config" "ROS_DOMAIN_ID=86")
 
   # Simulator suites share g1_bringup's RESOURCE_LOCK, since two sharing a DDS graph and a
   # simulator flake. Higher COST runs first.

@@ -1,4 +1,5 @@
-"""Localization against the committed map: map_server serves it, AMCL owns map -> odom.
+"""Localization against the committed map: map_server serves it, AMCL owns map -> odom, and
+g1_start_pose has AMCL find where the robot stands before it walks.
 
 The alternative to slam.launch.py, never run alongside it: both would broadcast map -> odom.
 Does not include the scan pipeline; scan.launch.py does, and both modes need it.
@@ -112,5 +113,15 @@ def _composed():
     )
 
 
+def _start_pose():
+    return Node(
+        package="g1_navigation",
+        executable="g1_start_pose",
+        name="g1_start_pose",
+        output="both",
+        parameters=[PARAMS_FILE],
+    )
+
+
 def generate_launch_description():
-    return LaunchDescription(_arguments() + [_standalone(), _composed()])
+    return LaunchDescription(_arguments() + [_standalone(), _composed(), _start_pose()])
