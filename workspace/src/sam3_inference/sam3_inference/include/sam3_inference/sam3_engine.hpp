@@ -5,7 +5,6 @@
 #include <memory>
 #include <opencv2/core.hpp>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -69,30 +68,6 @@ struct Timing
 };
 
 /**
- * @brief A failed CUDA call.
- * @details Apart from running out of memory, a CUDA error stays for the life of the process.
- */
-class CudaFailure : public std::runtime_error
-{
-public:
-    /**
-     * @brief Makes the failure.
-     * @param what The failed call and CUDA's text.
-     * @param out_of_memory Whether the GPU ran out of memory.
-     */
-    CudaFailure(const std::string& what, bool out_of_memory)
-      : std::runtime_error(what)
-      , out_of_memory_(out_of_memory)
-    {}
-
-    /** @return Whether the GPU ran out of memory: a later call can work. */
-    [[nodiscard]] bool outOfMemory() const noexcept { return out_of_memory_; }
-
-private:
-    bool out_of_memory_;
-};
-
-/**
  * @class Sam3Engine
  * @brief SAM 3.1's open-vocabulary image detector as four TensorRT engines.
  * @details The image encoder runs once per image, the text encoder once per new prompt (its
@@ -108,8 +83,9 @@ public:
     /**
      * @brief Loads the engines, building them from the ONNX graphs first if needed.
      * @param config Model and engine locations.
-     * @throws std::runtime_error If there is no usable GPU, a graph or engine is missing or does
-     * not load, its tensors do not have the expected types and sizes, or the GPU cannot hold it.
+     * @throws tensorrt_engine::CudaFailure If there is no usable GPU, or it cannot hold them.
+     * @throws std::runtime_error If a graph or engine is missing or does not load, or its tensors
+     * do not have the expected types and sizes.
      */
     explicit Sam3Engine(const EngineConfig& config);
     ~Sam3Engine();
@@ -125,7 +101,8 @@ public:
      * @param min_score Instances scoring below this are left out, 0 to 1.
      * @return Instances of every prompt, prompts in the given order, best first within each.
      * @throws std::invalid_argument If the image is not CV_8UC3 or is empty.
-     * @throws std::runtime_error If a CUDA or TensorRT call fails.
+     * @throws tensorrt_engine::CudaFailure If a CUDA call fails.
+     * @throws std::runtime_error If a TensorRT call fails.
      */
     [[nodiscard]] std::vector<Instance>
     segment(const cv::Mat& rgb, std::span<const std::string> prompts, float min_score);

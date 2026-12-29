@@ -1,36 +1,31 @@
 #include "sam3_inference/sam3_engine.hpp"
 
 #include <NvInfer.h>
-#include <NvOnnxParser.h>
 #include <cuda_runtime_api.h>
-#include <driver_types.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <format>
-#include <fstream>
-#include <ios>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <ratio>
-#include <source_location>
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
 #include "sam3_inference/clip_tokenizer.hpp"
 #include "sam3_inference/cut_out.hpp"
 #include "sam3_inference/tensor_types.hpp"
+#include "tensorrt_engine/cuda.hpp"
+#include "tensorrt_engine/engine.hpp"
 
 namespace sam3_inference
 {
@@ -40,53 +35,15 @@ namespace
 constexpr int         kInputSizePx   = 1008;
 constexpr std::size_t kContextLength = 32;
 
+using tensorrt_engine::CudaEvent;
+using tensorrt_engine::CudaStream;
+using tensorrt_engine::DeviceBuffer;
+using tensorrt_engine::PinnedBuffer;
 using Clock = std::chrono::steady_clock;
 
 double millisecondsSince(Clock::time_point start)
 {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-}
-
-class Logger : public nvinfer1::ILogger
-{
-public:
-    void log(Severity severity, const char* message) noexcept override
-    {
-        if (severity <= Severity::kWARNING)
-        {
-            std::cerr << std::format("[TensorRT] {}\n", message);
-        }
-    }
-};
-
-// Throws for a failed CUDA call, naming the call and where it was made.
-void check(
-    cudaError_t status, std::string_view what,
-    std::source_location where = std::source_location::current())
-{
-    if (status != cudaSuccess)
-    {
-        throw CudaFailure(
-            std::format(
-                "{} ({}:{}): {}",
-                what,
-                std::filesystem::path(where.file_name()).filename().string(),
-                where.line(),
-                cudaGetErrorString(status)),
-            status == cudaErrorMemoryAllocation);
-    }
-}
-
-// TensorRT's factories return null on failure, for a missing GPU too.
-template <typename T>
-T* nonNull(T* created, std::string_view call)
-{
-    if (created == nullptr)
-    {
-        throw std::runtime_error(
-            std::format("{} failed: no usable GPU, or a driver too old for this CUDA?", call));
-    }
-    return created;
 }
 
 ElementType elementType(nvinfer1::DataType type, const std::string& tensor)
@@ -115,264 +72,6 @@ ElementType elementType(nvinfer1::DataType type, const std::string& tensor)
                 tensor,
                 static_cast<int>(type)));
     }
-}
-
-class DeviceBuffer
-{
-public:
-    DeviceBuffer() = default;
-    DeviceBuffer(std::size_t bytes, std::string_view label)
-      : bytes_(bytes)
-    {
-        check(cudaMalloc(&ptr_, bytes), std::format("cudaMalloc of {} ({} bytes)", label, bytes));
-    }
-    DeviceBuffer(DeviceBuffer&& other) noexcept
-      : ptr_(std::exchange(other.ptr_, nullptr))
-      , bytes_(std::exchange(other.bytes_, 0))
-    {}
-    DeviceBuffer& operator=(DeviceBuffer&& other) noexcept
-    {
-        std::swap(ptr_, other.ptr_);
-        std::swap(bytes_, other.bytes_);
-        return *this;
-    }
-    DeviceBuffer(const DeviceBuffer&)            = delete;
-    DeviceBuffer& operator=(const DeviceBuffer&) = delete;
-    ~DeviceBuffer()
-    {
-        if (ptr_ != nullptr && cudaFree(ptr_) != cudaSuccess)
-        {
-            std::cerr << "[sam3] cudaFree failed\n";
-        }
-    }
-    [[nodiscard]] void*       get() const noexcept { return ptr_; }
-    [[nodiscard]] std::size_t bytes() const noexcept { return bytes_; }
-
-private:
-    void*       ptr_{ nullptr };
-    std::size_t bytes_{ 0 };
-};
-
-// Page-locked host memory, so copies to and from the GPU run asynchronously.
-class PinnedBuffer
-{
-public:
-    PinnedBuffer() = default;
-    PinnedBuffer(std::size_t bytes, std::string_view label)
-      : bytes_(bytes)
-    {
-        check(
-            cudaMallocHost(&ptr_, bytes),
-            std::format("cudaMallocHost of {} ({} bytes)", label, bytes));
-    }
-    PinnedBuffer(PinnedBuffer&& other) noexcept
-      : ptr_(std::exchange(other.ptr_, nullptr))
-      , bytes_(std::exchange(other.bytes_, 0))
-    {}
-    PinnedBuffer& operator=(PinnedBuffer&& other) noexcept
-    {
-        std::swap(ptr_, other.ptr_);
-        std::swap(bytes_, other.bytes_);
-        return *this;
-    }
-    PinnedBuffer(const PinnedBuffer&)            = delete;
-    PinnedBuffer& operator=(const PinnedBuffer&) = delete;
-    ~PinnedBuffer()
-    {
-        if (ptr_ != nullptr && cudaFreeHost(ptr_) != cudaSuccess)
-        {
-            std::cerr << "[sam3] cudaFreeHost failed\n";
-        }
-    }
-    [[nodiscard]] void*       get() const noexcept { return ptr_; }
-    [[nodiscard]] std::size_t bytes() const noexcept { return bytes_; }
-
-private:
-    void*       ptr_{ nullptr };
-    std::size_t bytes_{ 0 };
-};
-
-class CudaStream
-{
-public:
-    CudaStream() { check(cudaStreamCreate(&stream_), "cudaStreamCreate"); }
-    CudaStream(const CudaStream&)            = delete;
-    CudaStream& operator=(const CudaStream&) = delete;
-    CudaStream(CudaStream&&)                 = delete;
-    CudaStream& operator=(CudaStream&&)      = delete;
-    ~CudaStream()
-    {
-        if (stream_ != nullptr && cudaStreamDestroy(stream_) != cudaSuccess)
-        {
-            std::cerr << "[sam3] cudaStreamDestroy failed\n";
-        }
-    }
-    [[nodiscard]] cudaStream_t get() const noexcept { return stream_; }
-
-private:
-    cudaStream_t stream_{ nullptr };
-};
-
-// A point in the stream the host waits for while later work is already queued.
-class CudaEvent
-{
-public:
-    CudaEvent() { check(cudaEventCreate(&event_), "cudaEventCreate"); }
-    CudaEvent(const CudaEvent&)            = delete;
-    CudaEvent& operator=(const CudaEvent&) = delete;
-    CudaEvent(CudaEvent&&)                 = delete;
-    CudaEvent& operator=(CudaEvent&&)      = delete;
-    ~CudaEvent()
-    {
-        if (event_ != nullptr && cudaEventDestroy(event_) != cudaSuccess)
-        {
-            std::cerr << "[sam3] cudaEventDestroy failed\n";
-        }
-    }
-    void record(const CudaStream& stream) const
-    {
-        check(cudaEventRecord(event_, stream.get()), "cudaEventRecord");
-    }
-    void wait(std::string_view what) const { check(cudaEventSynchronize(event_), what); }
-
-private:
-    cudaEvent_t event_{ nullptr };
-};
-
-std::vector<char> readFile(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in)
-    {
-        throw std::runtime_error(std::format("Cannot open {}", path.string()));
-    }
-    std::vector<char> data(static_cast<std::size_t>(in.tellg()));
-    in.seekg(0);
-    in.read(data.data(), static_cast<std::streamsize>(data.size()));
-    return data;
-}
-
-// What an engine is built from: its graph's size and time, the TensorRT version and, for a graph
-// that takes a batch, the largest one.
-std::string sourceStamp(const std::filesystem::path& onnx, std::size_t max_batch)
-{
-    return std::format(
-        "{} bytes, written {}, TensorRT {}{}",
-        std::filesystem::file_size(onnx),
-        std::filesystem::last_write_time(onnx).time_since_epoch().count(),
-        getInferLibVersion(),
-        max_batch > 1 ? std::format(", batches up to {}", max_batch) : "");
-}
-
-std::filesystem::path sourcePath(const std::filesystem::path& engine_path)
-{
-    return engine_path.string() + ".source";
-}
-
-std::string readSource(const std::filesystem::path& engine_path)
-{
-    std::ifstream in(sourcePath(engine_path));
-    std::string   stamp;
-    std::getline(in, stamp);
-    return stamp;
-}
-
-// Declares the sizes, 1 to max_batch, of the first axis where the graph leaves it open.
-void openBatches(
-    nvinfer1::IBuilder& builder, nvinfer1::IBuilderConfig& build_config,
-    const nvinfer1::INetworkDefinition& network, std::size_t max_batch)
-{
-    nvinfer1::IOptimizationProfile* profile = nullptr;
-    for (int i = 0; i < network.getNbInputs(); ++i)
-    {
-        const nvinfer1::ITensor& input = *network.getInput(i);
-        nvinfer1::Dims           dims  = input.getDimensions();
-        if (dims.nbDims == 0 || dims.d[0] != -1)
-        {
-            continue;
-        }
-        if (profile == nullptr)
-        {
-            profile = nonNull(builder.createOptimizationProfile(), "createOptimizationProfile");
-        }
-        bool set  = true;
-        dims.d[0] = 1;
-        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kMIN, dims);
-        dims.d[0] = static_cast<std::int64_t>(max_batch);
-        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kOPT, dims);
-        set &= profile->setDimensions(input.getName(), nvinfer1::OptProfileSelector::kMAX, dims);
-        if (!set)
-        {
-            throw std::runtime_error(
-                std::format("TensorRT refused batches of {} for {}", max_batch, input.getName()));
-        }
-    }
-    if (profile != nullptr && build_config.addOptimizationProfile(profile) < 0)
-    {
-        throw std::runtime_error("TensorRT refused the batch sizes");
-    }
-}
-
-void buildEngine(
-    Logger& logger, const EngineConfig& config, const std::filesystem::path& onnx,
-    const std::filesystem::path& engine_path, std::size_t max_batch)
-{
-    std::cerr << std::format(
-        "[sam3] building {} from {} (minutes, once per GPU)\n",
-        engine_path.filename().string(),
-        onnx.string());
-    const std::unique_ptr<nvinfer1::IBuilder> builder(
-        nonNull(nvinfer1::createInferBuilder(logger), "createInferBuilder"));
-#if NV_TENSORRT_MAJOR < 11
-    // TensorRT 10 (JetPack 6) builds a weakly typed network unless told, and would recast the
-    // graphs' layers as it saw fit; 11 keeps the types the graph has.
-    constexpr std::uint32_t kNetworkFlags =
-        1U << static_cast<std::uint32_t>(nvinfer1::NetworkDefinitionCreationFlag::kSTRONGLY_TYPED);
-#else
-    constexpr std::uint32_t kNetworkFlags = 0;
-#endif
-    const std::unique_ptr<nvinfer1::INetworkDefinition> network(
-        nonNull(builder->createNetworkV2(kNetworkFlags), "createNetworkV2"));
-    const std::unique_ptr<nvonnxparser::IParser> parser(
-        nonNull(nvonnxparser::createParser(*network, logger), "createParser"));
-    if (!parser->parseFromFile(onnx.c_str(), static_cast<int>(nvinfer1::ILogger::Severity::kWARNING)))
-    {
-        std::string errors;
-        for (int i = 0; i < parser->getNbErrors(); ++i)
-        {
-            errors += std::format("\n  {}", parser->getError(i)->desc());
-        }
-        throw std::runtime_error(std::format("Cannot parse {}{}", onnx.string(), errors));
-    }
-    const std::unique_ptr<nvinfer1::IBuilderConfig> build_config(
-        nonNull(builder->createBuilderConfig(), "createBuilderConfig"));
-    build_config->setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, config.workspace_bytes);
-    openBatches(*builder, *build_config, *network, max_batch);
-    const std::unique_ptr<nvinfer1::IHostMemory> serialized(
-        builder->buildSerializedNetwork(*network, *build_config));
-    if (!serialized)
-    {
-        throw std::runtime_error(std::format("TensorRT could not build {}", onnx.string()));
-    }
-    std::filesystem::create_directories(engine_path.parent_path());
-    // Written beside its final name and renamed: an interrupted write never looks built.
-    const std::filesystem::path partial = engine_path.string() + ".tmp";
-    {
-        std::ofstream out(partial, std::ios::binary);
-        out.write(
-            static_cast<const char*>(serialized->data()),
-            static_cast<std::streamsize>(serialized->size()));
-        out.close();
-        if (!out)
-        {
-            std::error_code ignored;
-            std::filesystem::remove(partial, ignored);
-            throw std::runtime_error(std::format("Cannot write {}", engine_path.string()));
-        }
-    }
-    std::filesystem::rename(partial, engine_path);
-    // Without it the next start builds again, which is slow but correct.
-    std::ofstream(sourcePath(engine_path)) << sourceStamp(onnx, max_batch) << '\n';
 }
 
 // One engine with its context and the buffers it owns, by tensor name. A tensor's first axis is a
@@ -476,7 +175,7 @@ struct Graph
                 continue;
             }
             DeviceBuffer buffer(bytes(tensor), name + "/" + tensor);
-            bind(tensor, buffer.get());
+            bind(tensor, buffer.at());
             owned.emplace(tensor, std::move(buffer));
         }
     }
@@ -497,7 +196,7 @@ struct Graph
         {
             throw std::runtime_error(std::format("No buffer for tensor {}/{}", name, tensor));
         }
-        return static_cast<std::byte*>(it->second.get()) + (entry * entryBytes(tensor));
+        return it->second.at(entry * entryBytes(tensor));
     }
 
     void run(cudaStream_t stream) const
@@ -509,61 +208,25 @@ struct Graph
     }
 };
 
-std::unique_ptr<nvinfer1::ICudaEngine>
-deserialize(nvinfer1::IRuntime& runtime, const std::filesystem::path& engine_path)
-{
-    const std::vector<char> data = readFile(engine_path);
-    return std::unique_ptr<nvinfer1::ICudaEngine>(
-        runtime.deserializeCudaEngine(data.data(), data.size()));
-}
-
 Graph loadGraph(
-    nvinfer1::IRuntime& runtime, Logger& logger, const EngineConfig& config,
-    const std::string& name, std::size_t max_batch = 1)
+    nvinfer1::IRuntime& runtime, const EngineConfig& config, const std::string& name,
+    std::size_t max_batch = 1)
 {
-    const std::string           file        = name + "." + config.precision;
-    const std::filesystem::path engine_path = config.engine_dir / (file + ".engine");
-    const std::filesystem::path onnx        = config.model_dir / (file + ".onnx");
-    std::error_code             ignored;
-    std::filesystem::remove(engine_path.string() + ".tmp", ignored);  // an interrupted build
-    const bool have_onnx   = std::filesystem::exists(onnx);
-    const bool have_engine = std::filesystem::exists(engine_path);
-    if (!have_engine && !have_onnx)
-    {
-        throw std::runtime_error(
-            std::format("Neither {} nor {} exists", engine_path.string(), onnx.string()));
-    }
-    bool built = false;
-    if (have_onnx)
-    {
-        if (!have_engine || readSource(engine_path) != sourceStamp(onnx, max_batch))
-        {
-            buildEngine(logger, config, onnx, engine_path, max_batch);
-            built = true;
-        }
-    }
-    Graph graph;
+    const std::string file = name + "." + config.precision;
+    Graph             graph;
     graph.name   = name;
-    graph.engine = deserialize(runtime, engine_path);
-    if (!graph.engine && have_onnx && !built)
-    {
-        // Built for another GPU or TensorRT: the graph is here, so build it for this one.
-        buildEngine(logger, config, onnx, engine_path, max_batch);
-        graph.engine = deserialize(runtime, engine_path);
-    }
-    if (!graph.engine)
-    {
-        throw std::runtime_error(std::format(
-            "Cannot load {}: built for another GPU or TensorRT? Delete it to rebuild from ONNX",
-            engine_path.string()));
-    }
+    graph.engine = tensorrt_engine::loadEngine(
+        runtime,
+        { .onnx      = config.model_dir / (file + ".onnx"),
+          .engine    = config.engine_dir / (file + ".engine"),
+          .max_batch = static_cast<std::int64_t>(max_batch) },
+        config.workspace_bytes);
     // The graphs run one after another, so they share one block of activation memory.
     graph.context.reset(graph.engine->createExecutionContext(
         nvinfer1::ExecutionContextAllocationStrategy::kUSER_MANAGED));
     if (!graph.context)
     {
-        throw std::runtime_error(
-            std::format("No execution context for {} (GPU memory?)", engine_path.string()));
+        throw std::runtime_error(std::format("No execution context for {} (GPU memory?)", file));
     }
     graph.findBatch();
     return graph;
@@ -614,14 +277,12 @@ struct Sam3Engine::Impl
         float       score;
     };
 
-    Logger                              logger;
     std::unique_ptr<nvinfer1::IRuntime> runtime;
     Graph                               image;
     Graph                               text;
     Graph                               detector;
     Graph                               mask_decoder;
     ClipTokenizer                       tokenizer;
-    CudaStream                          stream;
     CudaEvent                           scores_ready;
     CudaEvent                           masks_ready;
     DeviceBuffer                        activation;
@@ -636,27 +297,24 @@ struct Sam3Engine::Impl
     int                                    mask_side{ 0 };
     std::vector<Find>                      finds;
     Timing                                 timing;
+    // Last, so that it is gone first: its work ends before the buffers it uses do.
+    CudaStream stream;
 
     explicit Impl(const EngineConfig& config)
       : tokenizer(config.vocabulary_path)
       , max_cached_prompts(std::max<std::size_t>(1, config.max_cached_prompts))
     {
-        int devices = 0;
-        check(cudaGetDeviceCount(&devices), "cudaGetDeviceCount");
-        if (devices == 0)
-        {
-            throw std::runtime_error("No CUDA device");
-        }
-        runtime.reset(nonNull(nvinfer1::createInferRuntime(logger), "createInferRuntime"));
-        image    = loadGraph(*runtime, logger, config, "sam3_image_encoder");
-        text     = loadGraph(*runtime, logger, config, "sam3_text_encoder");
+        runtime = tensorrt_engine::owned(
+            nvinfer1::createInferRuntime(tensorrt_engine::logger()),
+            "createInferRuntime");
+        image    = loadGraph(*runtime, config, "sam3_image_encoder");
+        text     = loadGraph(*runtime, config, "sam3_text_encoder");
         detector = loadGraph(
             *runtime,
-            logger,
             config,
             "sam3_detector",
             std::max<std::size_t>(1, config.phrases_at_once));
-        mask_decoder = loadGraph(*runtime, logger, config, "sam3_mask_decoder");
+        mask_decoder = loadGraph(*runtime, config, "sam3_mask_decoder");
         checkTensors();
         shareActivationMemory();
 
@@ -737,7 +395,7 @@ struct Sam3Engine::Impl
         activation = DeviceBuffer(static_cast<std::size_t>(largest), "activation memory");
         for (const Graph* g : graphs)
         {
-            g->context->setDeviceMemoryV2(activation.get(), g->engine->getDeviceMemorySizeV2());
+            g->context->setDeviceMemoryV2(activation.at(), g->engine->getDeviceMemorySizeV2());
         }
         std::cerr
             << std::format("[sam3] activation memory:{}, shared block of the largest\n", sizes);
@@ -747,13 +405,13 @@ struct Sam3Engine::Impl
     void encodeImage(const cv::Mat& rgb)
     {
         auto    start = Clock::now();
-        cv::Mat staged(kInputSizePx, kInputSizePx, CV_8UC3, host_image.get());
+        cv::Mat staged(kInputSizePx, kInputSizePx, CV_8UC3, host_image.at());
         cv::resize(rgb, staged, staged.size(), 0.0, 0.0, cv::INTER_LINEAR);
-        copy(image.at("image"), host_image.get(), host_image.bytes(), cudaMemcpyHostToDevice);
+        stream.copy(image.at("image"), host_image.at(), host_image.bytes(), cudaMemcpyHostToDevice);
         timing.preprocess_ms = millisecondsSince(start);
         start                = Clock::now();
         image.run(stream.get());
-        check(cudaStreamSynchronize(stream.get()), "image encoder");
+        stream.wait("image encoder");
         timing.image_encoder_ms = millisecondsSince(start);
     }
 
@@ -772,7 +430,7 @@ struct Sam3Engine::Impl
         }
         const std::size_t               slot   = text_slots.size();
         const std::vector<std::int64_t> tokens = tokenizer.encode(phrase, kContextLength);
-        copy(
+        stream.copy(
             text.at("tokens"),
             tokens.data(),
             tokens.size() * sizeof(std::int64_t),
@@ -781,13 +439,13 @@ struct Sam3Engine::Impl
         for (std::size_t i = 0; i < kText.size(); ++i)
         {
             const std::size_t bytes = text.entryBytes(kText[i]);
-            copy(
-                static_cast<std::byte*>(text_cache[i].get()) + (slot * bytes),
+            stream.copy(
+                text_cache[i].at(slot * bytes),
                 text.at(kText[i]),
                 bytes,
                 cudaMemcpyDeviceToDevice);
         }
-        check(cudaStreamSynchronize(stream.get()), "text encoder");
+        stream.wait("text encoder");
         text_slots.emplace(phrase, slot);
         timing.text_encoder_ms += millisecondsSince(start);
         return slot;
@@ -802,17 +460,17 @@ struct Sam3Engine::Impl
             for (std::size_t i = 0; i < kText.size(); ++i)
             {
                 const std::size_t bytes = text.entryBytes(kText[i]);
-                copy(
+                stream.copy(
                     detector.at(kText[i], p),
-                    static_cast<const std::byte*>(text_cache[i].get()) + (slot * bytes),
+                    text_cache[i].at(slot * bytes),
                     bytes,
                     cudaMemcpyDeviceToDevice);
             }
         }
         detector.setBatch(phrases.size());
         detector.run(stream.get());
-        copy(
-            host_scores.get(),
+        stream.copy(
+            host_scores.at(),
             detector.at("scores"),
             phrases.size() * detector.entryBytes("scores"),
             cudaMemcpyDeviceToHost);
@@ -827,9 +485,7 @@ struct Sam3Engine::Impl
         timing.detector_ms += millisecondsSince(start);
 
         start = Clock::now();
-        const std::span<const float> scores(
-            static_cast<const float*>(host_scores.get()),
-            phrases * queries);
+        const std::span<const float> scores(host_scores.as<float>(), phrases * queries);
         finds.clear();
         for (std::size_t p = 0; p < phrases; ++p)
         {
@@ -853,7 +509,7 @@ struct Sam3Engine::Impl
                 mask_decoder.bind(tensor, detector.at(tensor, p));
             }
             mask_decoder.run(stream.get());
-            copy(
+            stream.copy(
                 hostMask(first).data,
                 mask_decoder.at("mask_logits"),
                 count * mask_decoder.bytes("mask_logits") / queries,
@@ -889,17 +545,7 @@ struct Sam3Engine::Impl
     {
         const auto pixels =
             static_cast<std::size_t>(mask_side) * static_cast<std::size_t>(mask_side);
-        return { mask_side,
-                 mask_side,
-                 CV_32F,
-                 static_cast<float*>(host_masks.get()) + (i * pixels) };
-    }
-
-    void copy(
-        void* to, const void* from, std::size_t bytes, cudaMemcpyKind kind,
-        std::source_location where = std::source_location::current()) const
-    {
-        check(cudaMemcpyAsync(to, from, bytes, kind, stream.get()), "cudaMemcpyAsync", where);
+        return { mask_side, mask_side, CV_32F, host_masks.as<float>() + (i * pixels) };
     }
 };
 

@@ -24,7 +24,7 @@
     min_score: 0.5
     # A request without an image uses the camera's newest one only if it is this fresh, seconds.
     max_image_age_s: 1.0
-    # The engines (about 2.6 GB of GPU memory) are freed after this long without a request; 0 keeps
+    # The engines (about 2.2 GB of GPU memory) are freed after this long without a request; 0 keeps
     # them loaded, seconds. Loading them again costs 2.5 to 3.3 s on the next request.
     idle_unload_s: 0.0
     # How often the idle time is checked, seconds.

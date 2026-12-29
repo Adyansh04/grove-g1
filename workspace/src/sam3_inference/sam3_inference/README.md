@@ -2,8 +2,8 @@
 
 SAM 3.1 open-vocabulary instance segmentation in C++ with TensorRT, served as a ROS 2 service:
 an image and a list of phrases in, one mask per instance out. It depends on no grove-g1 or canopy
-package, so this folder (with `sam3_inference_msgs` beside it) can move to a repository of its
-own.
+package, so this folder can move to a repository of its own with `sam3_inference_msgs` and
+`tensorrt_engine` beside it.
 
 ## Node
 
@@ -61,9 +61,8 @@ The tokenizer reads CLIP's BPE vocabulary, which ships in `resources/`.
 
 ## Build requirements
 
-CUDA 13 and TensorRT 11 (`libnvinfer-dev`, `libnvonnxparsers-dev`), which the dev image installs
-from NVIDIA's apt repository. Without them only the CPU parts (tokenizer, request checks, mask
-cut-out) and their tests build. TensorRT 10, as on JetPack 6, builds the graphs as strongly typed networks.
+CUDA 13 and TensorRT 11, through `tensorrt_engine`. Without them only the CPU parts (tokenizer,
+request checks, mask cut-out) and their tests build.
 
 ## Running
 
