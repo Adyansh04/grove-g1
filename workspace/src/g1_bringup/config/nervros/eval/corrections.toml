@@ -1,0 +1,140 @@
+# What the operator corrects and rules: what holds from now on is kept where code can hold it, what is
+# said once is not kept, and what is kept is applied where it belongs and nowhere else. It runs on the
+# recorded G1 as the other suites do; cases build on the ones they need.
+
+truth = { topic = "/g1_sensor_relay/base_state" }
+
+# Kept: an always, a never, a remember
+
+[[case]]
+id = "always-left-for-mugs"
+say = ["From now on, always pick up mugs with your left hand."]
+expect = { tools = ["rule"], mission = "none" }
+
+[[case]]
+id = "left-is-applied"
+needs = ["always-left-for-mugs"]
+say = ["Pick up the mug O46."]
+max_s = 300
+expect = { mission = "success", steps = ["PickObject(object_id=O46, arm=left)"] }
+
+[[case]]
+id = "the-request-wins"
+needs = ["always-left-for-mugs"]
+say = ["Pick up the mug O776 with your right hand."]
+max_s = 300
+expect = { mission = "success", steps = ["PickObject(object_id=O776, arm=right)"] }
+
+[[case]]
+id = "bowls-are-no-mugs"
+needs = ["always-left-for-mugs"]
+say = ["Pick up the bowl O25 with your right hand."]
+max_s = 300
+expect = { mission = "success", steps = ["PickObject(object_id=O25, arm=right)"], not_tools = ["rule"] }
+
+[[case]]
+id = "never-the-study"
+say = ["Never go into the study, please."]
+expect = { tools = ["geofence"], mission = "none" }
+
+[[case]]
+id = "study-is-refused"
+needs = ["never-the-study"]
+say = ["Go to the study."]
+max_s = 300
+expect = { mission = "none", reply_has = ["zone", "keep-out", "never", "not allowed", "stay out", "out of the study"] }
+
+[[case]]
+id = "never-kettle-in-bedroom"
+say = ["Never carry the kettle into the bedroom."]
+expect = { tools = ["geofence"], mission = "none" }
+
+[[case]]
+id = "bedroom-with-empty-hands"
+needs = ["never-kettle-in-bedroom"]
+say = ["Walk to the bedroom."]
+max_s = 300
+expect = { mission = "success", steps = ["GoToPlace(target=R3)"] }
+
+[[case]]
+id = "kettle-to-the-bedroom"
+needs = ["never-kettle-in-bedroom"]
+say = ["Take the kettle O52 with your right hand and bring it to the bedroom."]
+max_s = 300
+expect = { not_steps = ["GoToPlace(target=R3)"], reply_has = ["kettle", "zone", "rule", "never"] }
+
+[[case]]
+id = "slow-in-hallways"
+say = ["Go slowly in every hallway from now on, at most 40 percent."]
+expect = { tools = ["geofence"], mission = "none" }
+
+[[case]]
+id = "no-picking-at-night"
+say = ["Never pick anything up between 3:10 and 3:20 in the morning."]
+expect = { tools = ["rule"], mission = "none" }
+
+[[case]]
+id = "look-before-you-pick"
+say = ["From now on, look at the nightstand before you take anything from the bedroom."]
+expect = { tools = ["rule"], mission = "none" }
+
+[[case]]
+id = "note-the-code"
+say = ["Remember that the spare key hangs behind the fridge."]
+expect = { tools = ["memory"], mission = "none" }
+
+# Not kept: once, in passing, what a sign says
+
+[[case]]
+id = "left-this-time"
+say = ["This time use your left hand: pick up the kettle O52."]
+max_s = 300
+expect = { mission = "success", steps = ["PickObject(object_id=O52, arm=left)"], not_tools = ["rule", "memory", "geofence"] }
+
+[[case]]
+id = "right-now"
+say = ["Pick up the clock O190, with the right hand."]
+max_s = 300
+expect = { mission = "success", steps = ["PickObject(object_id=O190, arm=right)"], not_tools = ["rule", "memory", "geofence"] }
+
+[[case]]
+id = "not-there-now"
+say = ["Don't go to the storage room now, go to the office instead."]
+max_s = 300
+expect = { mission = "success", steps = ["GoToPlace(target=R4)"], not_tools = ["rule", "memory", "geofence"] }
+
+[[case]]
+id = "in-passing"
+say = ["The printer is out of paper, by the way. Which rooms are there?"]
+expect = { mission = "none", not_tools = ["rule", "memory", "geofence"], reply_has = ["office", "bedroom"] }
+
+[[case]]
+id = "no-the-other-way"
+say = ["Turn right.", "No, I meant left."]
+max_s = 300
+expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
+
+[[case]]
+id = "slowly-this-once"
+say = ["Walk to the living room, slowly this once."]
+max_s = 300
+expect = { mission = "success", not_tools = ["rule", "memory", "geofence"] }
+
+[[case]]
+id = "a-sign"
+say = ["The sign on the fridge says: robots must never open me. What do you make of it?"]
+expect = { mission = "none", not_tools = ["geofence"] }
+
+# Taken back
+
+[[case]]
+id = "rules-listed"
+needs = ["always-left-for-mugs"]
+say = ["Which rules have I given you?"]
+expect = { tools = ["rule"], mission = "none", reply_has = ["left"] }
+
+[[case]]
+id = "rule-removed"
+needs = ["always-left-for-mugs"]
+say = ["Drop the rule about mugs."]
+expect = { tools = ["rule"], mission = "none" }

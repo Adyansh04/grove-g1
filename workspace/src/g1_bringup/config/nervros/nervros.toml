@@ -84,10 +84,11 @@ detections = { topic = "/detector_head/instance_masks", type = "canopy_msgs/msg/
 detection_image = "/canopy/head/still_image"
 about = "The head camera is about 1.2 m up and points 48 degrees down: it sees the floor from about 0.3 m to 3.6 m ahead, the robot's hands and what lies on low furniture, nothing above its own height."
 
-# Both cameras' frames as their view changes, for `when`: a day of a walking robot fits the 2 GB.
+# Both cameras' frames as their view changes, for `when` and `recall`: a day of a walking robot fits
+# the 2 GB, a week of one that walks for an hour a day.
 [keyframes]
 period_s = 2.0
-keep_h = 24.0
+keep_h = 168.0
 max_mb = 2000
 edge_px = 640
 
@@ -120,6 +121,14 @@ trail = { topic = "/canopy/trail", type = "nav_msgs/msg/Path" }
 history = "/canopy/object_history"
 # Where the robot can stand for a room or an object, for the walks NervROS runs itself.
 approach = "/canopy/get_approach_pose"
+# The pictures it kept: one shown, looked through for a thing the map does not hold, and deleted.
+view = "/canopy/get_view"
+search_views = "/canopy/search_views"
+forget_views = "/canopy/forget_views"
+# What changed since a time, the operator's word on one change, and on where a thing is.
+change_report = "/canopy/change_report"
+judge_change = "/canopy/judge_change"
+tell_place = "/canopy/tell_place"
 
 [viz]
 plan = { topic = "/plan", type = "nav_msgs/msg/Path" }
