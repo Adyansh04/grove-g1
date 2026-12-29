@@ -635,6 +635,9 @@ class ExploreApartmentTest(unittest.TestCase):
             "coverage.bin",
             "map.pgm",
             "map.yaml",
+            "floor_plan.pgm",
+            "floor_plan.yaml",
+            "route_graph.geojson",
             "semantic_map.png",
         ):
             self.assertTrue(os.path.exists(os.path.join(WORLD_DIR, name)), name)

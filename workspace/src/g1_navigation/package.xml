@@ -12,6 +12,9 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <!-- Its make_route_graph lays the lanes of the committed maps. -->
+  <build_depend>canopy</build_depend>
+
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>g1_bringup</exec_depend>
   <exec_depend>g1_locomotion</exec_depend>
@@ -51,6 +54,7 @@
   <test_depend>nav2_msgs</test_depend>
   <test_depend>nav_msgs</test_depend>
   <test_depend>python3-numpy</test_depend>
+  <test_depend>python3-opencv</test_depend>
   <test_depend>python3-yaml</test_depend>
   <test_depend>python3-pytest</test_depend>
   <test_depend>rclpy</test_depend>

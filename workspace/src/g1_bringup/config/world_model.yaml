@@ -32,3 +32,6 @@
       # 0.55 m), so the target costs nothing to stand at.
       standoff: 0.72
       margin: 0.20
+    route_graph:
+      # g1_navigation's, up with Nav2.
+      server: /route_server

@@ -2,8 +2,7 @@
 
 SLAM Toolbox mapping, AMCL localization and Nav2 for the G1 on the `unitree_mujoco` track.
 Configuration, launch files and glue: the nodes themselves are upstream. `ament_cmake`. The Python is
-launch files, tests, `nav_diag.py`, a 20 Hz diagnostic recorder with no part in control, and
-`make_route_graph.py`, run offline once per map.
+launch files, tests and `nav_diag.py`, a 20 Hz diagnostic recorder with no part in control.
 
 ```mermaid
 flowchart TB
@@ -127,13 +126,11 @@ detects nothing. The robot's own `body` circle is never reshaped.
 
 `navigate_through_poses` is on for NervROS's routes (`WalkRoute`).
 
-`route_server` runs for a world with a graph, `config/route_graph_<world>.geojson`, under its own
-lifecycle manager, for NervROS's walks along fixed lanes (`WalkGraph`). The graph comes from the
-map; after changing a map, make it again in the container:
-
-```bash
-python3 scripts/make_route_graph.py maps/apartment.yaml config/route_graph_apartment.geojson
-```
+`route_server` runs under its own lifecycle manager, for NervROS's walks along fixed lanes
+(`WalkGraph`). Its lanes lie beside the map Nav2 localizes on. For a committed map the build lays them
+with canopy's `make_route_graph`, for the costmaps' `robot_radius`, as `maps/<map>.geojson`; a world
+canopy saved brings its own `route_graph.geojson`. While canopy runs, it hands the server a new graph
+with each save that changed one, so a map that is still growing gets its lanes too.
 
 The simulated sweep never sees the robot's own links. The real one does: about 330 returns a sweep
 from the head and shoulders, 1.08 to 1.12 m up inside the body circle. So on the robot the high band
@@ -190,6 +187,7 @@ dependency `g1_bringup` should not take.
 | `test_scan_pipeline` | yes | The frame chain and the scan. |
 | `test_slam_map` | yes | slam_toolbox owning `map` to `odom`, and the map's geometry. |
 | `test_launch_threading` | no | Arguments surviving every include boundary, for both callers: the include set, the container, the uncomposed Nav2 pin, and that no simulator is staged. |
+| `test_route_graphs` | no | Each committed map has lanes, all with room for the robot and in one piece. |
 | `test_no_sim_time` | no | No shipped config enables `use_sim_time`. There is no `/clock` on this track. |
 
 `test_navigate_to_pose` drives the real gait and is timing-sensitive. It has no retry wrapper, so a

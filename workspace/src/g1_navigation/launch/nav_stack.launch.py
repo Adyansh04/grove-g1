@@ -149,7 +149,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "route_graph",
                 default_value="",
-                description="Passed to nav2.launch.py: the route graph, empty for no route server.",
+                description="Passed to nav2.launch.py: the route graph route_server starts with.",
             ),
             DeclareLaunchArgument(
                 "collision_high_cloud",

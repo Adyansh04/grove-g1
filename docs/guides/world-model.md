@@ -121,8 +121,11 @@ it a few centimetres clear. When the robot is already clear it does nothing.
 
 When the tree finishes, `world_dir` holds:
 
-- the map SLAM made, as a floor plan with each room closed and the furniture solid (`map.pgm`,
-  `map.yaml`);
+- the map to localize on, walls and furniture as a scan shows them (`map.pgm`, `map.yaml`), and
+  beside it the floor plan, each room closed and the furniture solid (`floor_plan.pgm`,
+  `floor_plan.yaml`);
+- the lanes of that floor plan for Nav2's route server (`route_graph.geojson`), which gets each new
+  graph at once while it runs;
 - a picture of it with the rooms and objects drawn in (`semantic_map.png`);
 - `world.yaml`, with every room and object in plain text;
 - `scene_graph.json`, the building as a scene graph for tools outside ROS: rooms with their
