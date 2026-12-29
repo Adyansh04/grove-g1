@@ -1,0 +1,19 @@
+# Grasps for one object from its points, for the gripper the node is configured for.
+
+# The object's points alone (float32 x, y, z in metres). z must point up: some grasps are proposed
+# from above. NaN and infinite points are left out.
+sensor_msgs/PointCloud2 object_cloud
+# Most grasps to answer with; 0 for all.
+uint32 max_grasps
+# Grasps scoring below this are left out; 0 for none.
+float32 min_score
+# The same points and seed give the same grasps; 0 draws others each time.
+uint64 seed
+---
+bool success
+# Why there are none, or how many and how long it took.
+string message
+# The points' own header: the grasps are in its frame.
+std_msgs/Header header
+# Best first.
+graspgenx_inference_msgs/Grasp[] grasps

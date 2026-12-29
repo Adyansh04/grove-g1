@@ -5,7 +5,7 @@
  * @file mock_grasp_source_node.hpp
  * @brief A grasp generator stand-in that needs no GPU or model.
  *
- * Serves the real adapter's service from /objects alone: three top-down grasps and one from
+ * Serves g1_grasp_source's service from /objects alone: three top-down grasps and one from
  * under the table, so a grasp filter that refuses nothing fails a test.
  */
 

@@ -2,7 +2,7 @@
 # top-down grasps and one from under the table, so a filter that accepts everything fails a test.
 g1_mock_grasp_source:
   ros__parameters:
-    # Refuses other hands, as the real adapter does.
+    # Refuses other hands, as g1_grasp_source does.
     hand: "right"
 
     # `only_from_below` comes from the launch file: a key here, under the node's name, would

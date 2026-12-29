@@ -16,8 +16,8 @@ string message
 std_msgs/Header header
 # Best first, as poses of the GENERATOR's gripper frame, which is not in this robot's URDF: the
 # consumer applies its measured offset to reach its own grasp frame. For a hand answered by
-# mirroring, each is the described hand's grasp in the mirrored scene, reflected back through the
-# camera's y-z plane with its own x axis reversed.
+# mirroring, each is the described hand's grasp in the mirrored scene, reflected back with its own x
+# axis reversed.
 geometry_msgs/Pose[] grasps
 # Confidence in [0, 1], one per grasp.
 float32[] scores

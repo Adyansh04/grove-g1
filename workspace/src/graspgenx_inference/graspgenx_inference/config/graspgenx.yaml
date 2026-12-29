@@ -1,0 +1,37 @@
+/**/graspgenx:
+  ros__parameters:
+    # onnx/ and weights/ from scripts/export_graspgenx.py; engines are built from them into engines/
+    # in it on the first start on a GPU (about a minute), and again when a graph, the TensorRT
+    # version or a number of grasps changes.
+    model_dir: "/root/data/models/graspgenx"
+    # Scratch memory TensorRT's builder may use when it builds an engine, MiB.
+    engine_workspace_mb: 2048
+
+    # The gripper, by the box its fingers sweep: open and half open, metres, in the frame of its
+    # base (x the direction the fingers close along, z the approach). GraspGenX's gripper
+    # descriptions list them for known grippers (config.json: sweep_volume, fingertip). These are a
+    # Robotiq 2F-85's; a robot's own go in a file laid over this one (the launch file's gripper).
+    gripper:
+      open_size: [0.085, 0.032, 0.036]
+      open_centre: [0.0, 0.0, 0.130]
+      half_open_size: [0.046, 0.032, 0.036]
+      half_open_centre: [0.0, 0.0, 0.143]
+      # From the base to the fingertips along the approach, metres.
+      fingertip_depth_m: 0.136
+
+    # Grasps the model samples by diffusion, and grasps proposed from above on the object's bounding
+    # box, which it only scores. At most 4096 together.
+    diffusion_grasps: 200
+    top_down_grasps: 50
+
+    service: "propose_grasps"
+    # The model (about 0.6 GB of GPU memory) is freed after this long without a request; 0 keeps it
+    # loaded, seconds.
+    idle_unload_s: 0.0
+    # How often the idle time is checked, seconds.
+    idle_check_s: 5.0
+    # After a failed load, requests are answered with its reason for this long before the next try,
+    # seconds.
+    load_retry_s: 60.0
+    # Load the model at start instead of on the first request.
+    preload: true

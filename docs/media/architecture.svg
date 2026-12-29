@@ -141,8 +141,8 @@
 <text class="s" x="673" y="469">policy chunks, checked before they run</text>
 <rect class="card dash" x="660" y="488" width="256" height="40"/>
 <path d="M660.5,496 v24" stroke="var(--host)" stroke-width="3.5" stroke-linecap="round"/>
-<text class="t" x="673" y="505">GR00T N1.7 and GraspGenX</text>
-<text class="s" x="673" y="519">the policy and grasp servers</text>
+<text class="t" x="673" y="505">GR00T N1.7</text>
+<text class="s" x="673" y="519">the policy server</text>
 <rect x="873.6" y="496" width="34.4" height="14" rx="7" fill="var(--host-bg)" stroke="var(--host)" stroke-width=".9"/>
 <text class="badge" x="890.8" y="506" text-anchor="middle" fill="var(--host)">HOST</text>
 <path class="zmq" d="M480,478 V488" stroke="var(--host)"/>

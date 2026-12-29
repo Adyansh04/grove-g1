@@ -296,11 +296,10 @@ https://github.com/user-attachments/assets/3176b4dd-79dc-41d9-a13b-8f13cce7205a
 ```
 
 The `fetch` variant runs the arm's detector on SAM 3.1 and the right hand's grasps on GraspGenX,
-both served on the host (`./scripts/serve.sh canopy --embedder none` and `serve.sh graspgen`;
-`--print` lists every pane), and Claude Haiku 5.5 as the agent: the GPU has no room left for the
-local model. Five scanned objects stand where the kept map has never seen them: a small box on the
-kitchen counter, a toy elephant on the TV cabinet, an action figure and a green toy dinosaur on the
-two nightstands, and an orange toy robot on the office desk.
+both in TensorRT beside the stack (`--print` lists every pane), and Claude Haiku 5.5 as the agent:
+the GPU has no room left for the local model. Five scanned objects stand where the kept map has never
+seen them: a small box on the kitchen counter, a toy elephant on the TV cabinet, an action figure and
+a green toy dinosaur on the two nightstands, and an orange toy robot on the office desk.
 
 - "Find the orange toy robot: look on the nightstands first, then on the office desk, and put it on
   the dining table": a program looks from the places in front of each surface in that order, then
@@ -341,13 +340,13 @@ https://github.com/user-attachments/assets/85774bca-b1a2-4f62-b0fc-e8783486f8da
 
 In the clip `FindInView` for the tray had worked once in five, and the scene check's doubt, "there
 is no tray in the current view", shows on the card before anything moves.
+
 After each step the mission waits a moment for its work to be judged: whether the robot stands where the
 walk should have ended, and whether the hand holds what the pick was for. A step that says it worked
 and did not is a failure there, not at the end. What nothing can judge goes on and is reported as
 unchecked. A failed step's report lists what was measured over it: the stack's error, how far the hand
 closed, the force in the fingers, where the object was before and after, and whether the same step again
 can help.
-
 
 Approving a tool that does not move the robot, such as a parameter change, can cover the rest of
 the session (Allow for session). What moves the robot asks every time. When the app closes with a

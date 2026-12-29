@@ -39,9 +39,9 @@ def _merged(package, base, overlay, node):
     return parameters
 
 
-def test_every_hand_given_generated_grasps_is_one_the_adapter_answers():
-    # The server asks the adapter for each arm in generated_grasp_arms; the adapter answers its
-    # own hand, and the other only when it mirrors. A disagreement fails every pick on that side.
+def test_every_hand_given_generated_grasps_is_one_the_grasp_source_answers():
+    # The server asks the source for each arm in generated_grasp_arms; the source answers its own
+    # hand, and the other only when it mirrors. A disagreement fails every pick on that side.
     for overlay in ("", "_inspire"):
         server = _merged(
             "g1_manipulation",
@@ -49,16 +49,16 @@ def test_every_hand_given_generated_grasps_is_one_the_adapter_answers():
             overlay and f"g1_manipulation_server{overlay}.yaml",
             "g1_manipulation_server",
         )
-        adapter = _merged(
+        source = _merged(
             "g1_perception",
-            "g1_graspgen_adapter.yaml",
-            overlay and f"g1_graspgen_adapter{overlay}.yaml",
-            "g1_graspgen_adapter",
+            "g1_grasp_source.yaml",
+            overlay and f"g1_grasp_source{overlay}.yaml",
+            "g1_grasp_source",
         )
-        answered = {adapter["hand"]} | (
-            {"left", "right"} if adapter.get("mirror_other_hand", False) else set()
+        answered = {source["hand"]} | (
+            {"left", "right"} if source.get("mirror_other_hand", False) else set()
         )
-        assert set(server["generated_grasp_arms"]) <= answered, (overlay, server, adapter)
+        assert set(server["generated_grasp_arms"]) <= answered, (overlay, server, source)
 
 
 def test_a_hand_move_and_its_plan_fit_the_executors_move_hand_time():

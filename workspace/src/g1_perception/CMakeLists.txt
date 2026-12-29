@@ -6,12 +6,12 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/g1_common.cmake)
 # --- dependencies ----------------------------------------------------------
 
 find_package(ament_cmake REQUIRED)
-find_package(ament_cmake_python REQUIRED)
 find_package(canopy_msgs REQUIRED)
 find_package(canopy_perception REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(g1_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(graspgenx_inference_msgs REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -43,6 +43,20 @@ target_link_libraries(g1_object_geometry_node PUBLIC
   ${canopy_msgs_TARGETS}
   ${sensor_msgs_TARGETS}
   ${vision_msgs_TARGETS}
+)
+
+add_library(g1_grasp_source_node src/grasp_source_node.cpp)
+g1_target_defaults(g1_grasp_source_node)
+target_link_libraries(g1_grasp_source_node PUBLIC
+  canopy_perception::canopy_perception_core
+  g1_perception_object_tracker
+  rclcpp::rclcpp
+  tf2_ros::tf2_ros
+  tf2_geometry_msgs::tf2_geometry_msgs
+  ${canopy_msgs_TARGETS}
+  ${g1_msgs_TARGETS}
+  ${graspgenx_inference_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
 )
 
 add_library(g1_mock_grasp_source_node src/mock_grasp_source_node.cpp)
@@ -77,6 +91,10 @@ add_executable(g1_object_geometry src/g1_object_geometry_main.cpp)
 g1_target_defaults(g1_object_geometry)
 target_link_libraries(g1_object_geometry PUBLIC g1_object_geometry_node)
 
+add_executable(g1_grasp_source src/grasp_source_main.cpp)
+g1_target_defaults(g1_grasp_source)
+target_link_libraries(g1_grasp_source PUBLIC g1_grasp_source_node)
+
 add_executable(g1_mock_grasp_source src/mock_grasp_source_main.cpp)
 g1_target_defaults(g1_mock_grasp_source)
 target_link_libraries(g1_mock_grasp_source PUBLIC g1_mock_grasp_source_node)
@@ -93,18 +111,17 @@ install(TARGETS
   g1_perception_object_geometry
   g1_perception_object_tracker
   g1_object_geometry_node
+  g1_grasp_source_node
   g1_mock_grasp_source_node
   g1_perception_visualizer_node
   EXPORT export_${PROJECT_NAME} DESTINATION lib)
 install(TARGETS
   g1_object_geometry
+  g1_grasp_source
   g1_mock_grasp_source
   g1_perception_visualizer
   DESTINATION lib/${PROJECT_NAME})
-# The grasp generator's client module, which the adapter imports.
-ament_python_install_package(${PROJECT_NAME})
 install(PROGRAMS
-  scripts/g1_graspgen_adapter
   scripts/g1_instruction_grounder
   DESTINATION lib/${PROJECT_NAME})
 
@@ -126,7 +143,7 @@ if(BUILD_TESTING)
 
   find_package(launch_testing_ament_cmake REQUIRED)
 
-  add_launch_test(test/test_graspgen_adapter.launch.py TARGET test_graspgen_adapter TIMEOUT 240)
+  add_launch_test(test/test_grasp_source.launch.py TARGET test_grasp_source TIMEOUT 240)
 
   add_launch_test(test/test_grounder.launch.py TARGET test_grounder TIMEOUT 240)
 
@@ -152,6 +169,7 @@ ament_export_dependencies(
   cv_bridge
   g1_msgs
   geometry_msgs
+  graspgenx_inference_msgs
   OpenCV
   rclcpp
   sensor_msgs

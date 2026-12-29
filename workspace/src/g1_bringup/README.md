@@ -95,7 +95,7 @@ Localization has a committed map for `navigation` and the furnished buildings on
 | `mock_rate_hz` | `10.0` | How often the mock detector answers. |
 | `mock_margin_m` | `0.005` | How far past an object's box the mock's mask may spill. |
 | `grasp_source` | `fixed_top_down` | `fixed_top_down`, or `generated`, which needs a `grasp_engine` that answers. |
-| `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (the GraspGenX server on the host). |
+| `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (GraspGenX in TensorRT, `graspgenx_inference`). |
 | `grasp_offset` | empty: the hand's server YAML sets it | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
 | `only_from_below` | `false` | Test aid: the mock generator offers only grasps from under the table, which the filter must refuse. |
 | `vla` | `false` | The learned-grasp skill and its policy engine. Needs `manipulation:=true`. |

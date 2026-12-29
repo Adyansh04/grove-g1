@@ -8,8 +8,7 @@ halves:
 2. `g1_perception`, in the container, lifts those masks into the object poses the manipulation
    skills consume.
 
-A vision-language model can turn an instruction into phrases, and a second host server proposes
-grasps.
+A vision-language model can turn an instruction into phrases, and GraspGenX proposes grasps.
 
 `./scripts/demos/open-vocabulary-grasping.sh <mock|vision|gsam2|graspgen|grounding>` tears down any
 stack left running, then opens a section's commands at once, in split panes of tilix (a window each
@@ -75,8 +74,8 @@ checkpoint is gated, so first request access at https://huggingface.co/facebook/
 first start on a GPU it builds TensorRT engines from them, in about two minutes, and loads them in
 about a second after that.
 
-The engines take about 2.6 GB of VRAM on top of the simulator's. On an RTX 5090 a request takes
-about 36 ms for the frame plus 4.5 ms for each phrase. Checked against Meta's PyTorch SAM 3.1 on
+The engines take about 2.2 GB of VRAM on top of the simulator's. On an RTX 5080 a request takes
+about 42 ms with one phrase, 55 ms with six and 132 ms with 34. Checked against Meta's PyTorch SAM 3.1 on
 the same frames of the grasping table, every instance matched at a mean mask IoU of 0.999 and
 scores within 0.015 of each other. Run it on frames from a new scene before trusting the detector
 there.
@@ -125,27 +124,17 @@ objects close up, but it is fast enough to run on every frame.
 
 ## Grasps
 
-A second host server, [GraspGenX](https://github.com/NVlabs/GraspGenX), turns the same masks into
+[GraspGenX](https://github.com/NVlabs/GraspGenX) turns the points of one object into
 six-degree-of-freedom grasps for the robot's hand, with no CAD model of anything. Its model
 conditions on a gripper's sweep volume, the space the fingers fill open and half closed, so it
-works for a hand it never trained on. The adapter sends the hand's own, from GraspGenX's
-`inspire_hand` description or, with `hand_model:=dex3`, its `unitree_g1` one.
+works for a hand it never trained on. It is given the hand's own, from GraspGenX's `inspire_hand`
+description or, with `hand_model:=dex3`, its `unitree_g1` one (`g1_perception`'s
+`config/graspgenx_<hand>.yaml`).
 
-On the host, again with `uv`:
-
-```bash
-./scripts/setup-graspgen.sh
-```
-
-It tracks upstream `main` and prints the commit it checked out. Upstream does not version the wire
-protocol, so once a commit works, pin it: `GRASPGEN_REF=<sha> ./scripts/setup-graspgen.sh`. Serve
-it; the first run downloads a few gigabytes of checkpoints into `~/ref/GraspGenX/ext`:
-
-```bash
-./scripts/serve.sh graspgen
-```
-
-Then ask for candidates:
+It runs in TensorRT beside the stack, as SAM 3.1 does: 250 scored grasps take about 6 ms on an RTX
+5080 and 0.7 GB of its memory. Its model is exported once, on the host:
+[graspgenx_inference](../../workspace/src/graspgenx_inference/graspgenx_inference/README.md#model)
+lists the commands. Then ask for candidates:
 
 ```bash
 ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
@@ -195,7 +184,7 @@ mirrored sweep volume is a different gripper.
 A detector takes a noun phrase. Turning "pick up the mug to the left of the bowl" into one is a
 different job, and a vision-language model does it, in the vision server. Beside SAM 3.1 it needs
 no segmentation model of its own, and in bfloat16 it takes about 4.5 GB, where float32's 8.5 GB
-and SAM 3.1's 2.6 GB do not fit on a 12 GB GPU:
+and SAM 3.1's 2.2 GB leave the simulator little of a 12 GB GPU:
 
 ```bash
 ./scripts/serve.sh vision --backend none --vlm Qwen/Qwen3-VL-2B-Instruct --dtype bfloat16

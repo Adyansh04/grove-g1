@@ -451,7 +451,7 @@ def generate_launch_description():
                 default_value="none",
                 choices=["none", "mock", "graspgen"],
                 description="Who answers for six-degree-of-freedom grasps: nobody, a stand-in that "
-                "needs no GPU, or the GraspGenX server on the host.",
+                "needs no GPU, or GraspGenX in TensorRT (graspgenx_inference).",
             ),
             DeclareLaunchArgument(
                 "phrases",

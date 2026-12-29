@@ -126,18 +126,25 @@ def _nodes(context, *args, **kwargs):
         remappings=[("objects", "/objects"), ("~/generate_grasps", GRASP_SERVICE)],
     )
 
-    graspgen = Node(
+    generated = IfCondition(EqualsSubstitution(grasp_engine, "graspgen"))
+    graspgen = IncludeLaunchDescription(
+        os.path.join(
+            get_package_share_directory("graspgenx_inference"), "launch", "graspgenx.launch.py"
+        ),
+        launch_arguments={"gripper": _config(f"graspgenx_{hand_model}.yaml")}.items(),
+        condition=generated,
+    )
+    grasps = Node(
         package="g1_perception",
-        executable="g1_graspgen_adapter",
-        name="g1_graspgen_adapter",
+        executable="g1_grasp_source",
+        name="g1_grasp_source",
         output="screen",
-        condition=IfCondition(EqualsSubstitution(grasp_engine, "graspgen")),
+        condition=generated,
         parameters=[
-            _config("g1_graspgen_adapter.yaml"),
-            # The hand's own description where it is not the Dex3, whose is the base file's.
+            _config("g1_grasp_source.yaml"),
             *(
-                [_config(f"g1_graspgen_adapter_{hand_model}.yaml")]
-                if os.path.isfile(_config(f"g1_graspgen_adapter_{hand_model}.yaml"))
+                [_config(f"g1_grasp_source_{hand_model}.yaml")]
+                if os.path.isfile(_config(f"g1_grasp_source_{hand_model}.yaml"))
                 else []
             ),
         ],
@@ -145,6 +152,7 @@ def _nodes(context, *args, **kwargs):
             ("tracked_masks", TRACKED_MASKS),
             ("depth/image_raw", DEPTH_IMAGE),
             ("depth/camera_info", DEPTH_INFO),
+            ("propose_grasps", "/propose_grasps"),
             ("~/generate_grasps", GRASP_SERVICE),
         ],
     )
@@ -164,7 +172,7 @@ def _nodes(context, *args, **kwargs):
             ("object_poses", OBJECT_POSES),
         ],
     )
-    return [mock, sam3, vision, geometry, grounder, mock_grasps, graspgen, visualizer]
+    return [mock, sam3, vision, geometry, grounder, mock_grasps, graspgen, grasps, visualizer]
 
 
 def generate_launch_description():
@@ -219,7 +227,8 @@ def generate_launch_description():
                 default_value="none",
                 choices=["none", "mock", "graspgen"],
                 description="Who answers for six-degree-of-freedom grasps: nobody, a stand-in "
-                "that needs no GPU, or the GraspGenX server on the host.",
+                "that needs no GPU, or GraspGenX in TensorRT (graspgenx_inference), which needs the "
+                "model in data/models/graspgenx.",
             ),
             DeclareLaunchArgument(
                 "visualization",
@@ -231,8 +240,8 @@ def generate_launch_description():
                 "hand_model",
                 default_value=EnvironmentVariable("G1_HAND_MODEL", default_value="inspire"),
                 choices=["dex3", "inspire"],
-                description="The hands, 'dex3' or 'inspire': which gripper description the grasp "
-                "generator is asked for. Defaults to G1_HAND_MODEL, else inspire.",
+                description="The hands, 'dex3' or 'inspire': whose measures the grasp model is given. "
+                "Defaults to G1_HAND_MODEL, else inspire.",
             ),
             OpaqueFunction(function=_nodes),
         ]

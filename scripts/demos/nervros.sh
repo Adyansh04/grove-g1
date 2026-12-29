@@ -141,9 +141,8 @@ case "$VARIANT" in
         container bringup "$FETCH"
         container canopy "$CANOPY$SAVED"
         container executor "$FETCH_EXECUTOR"
-        # Claude talks (models.toml), so the GPU holds SAM 3.1 (in TensorRT, started by the
-        # bringup's perception) and GraspGenX beside the simulator.
-        host grasps "./scripts/serve.sh graspgen"
+        # Claude talks (models.toml), so the GPU holds SAM 3.1 and GraspGenX, which the bringup's
+        # perception starts, beside the simulator.
         host editor "python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/$SAVED_NAME"
         host nervros "$AGENT_ENV && cargo run -p nervros-gui -- --profile $PROFILE"
         voice_panes
