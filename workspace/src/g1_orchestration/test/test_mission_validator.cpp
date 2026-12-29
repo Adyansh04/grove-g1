@@ -1045,6 +1045,26 @@ TEST(MissionValidator, RejectsAnArgumentThatPointsAtTheBlackboard)
         ::testing::Contains("FORBIDDEN_ATTRIBUTE"));
 }
 
+TEST(MissionValidator, ACheckpointAsksAboutAStepBeforeItAndCountsItsWait)
+{
+    const std::string walk = R"(<SubTree ID="GoToPose" name="s1_GoToPose" station="1.0;2.0;0.5"/>)";
+    const auto        with = [](const std::string& body) {
+        return check(mission("<Sequence>" + body + "</Sequence>"));
+    };
+    const Validation checked = with(walk + R"(<Checkpoint name="check_s1" step="s1"/>)");
+    EXPECT_TRUE(checked.ok()) << g1_orchestration::diagnosticsJson(checked.diagnostics);
+    EXPECT_DOUBLE_EQ(checked.worst_case_s, with(walk).worst_case_s + Limits{}.checkpoint_wait_s);
+
+    for (const char* wrong : { R"(<Checkpoint name="check_s2" step="s2"/>)",
+                               R"(<Checkpoint name="check"/>)",
+                               R"(<Checkpoint step="s1" wait="600"/>)",
+                               R"(<Checkpoint step="s1"><AlwaysSuccess/></Checkpoint>)" })
+    {
+        EXPECT_FALSE(with(walk + wrong).ok()) << wrong;
+    }
+    EXPECT_FALSE(with(R"(<Checkpoint step="s1"/>)" + walk).ok()) << "nothing has run yet";
+}
+
 TEST(MissionValidator, WritesDiagnosticsAsAJsonArrayWithTheAgreedKeys)
 {
     const Validation validation = check(mission("<Sequence><Parallel/></Sequence>"));

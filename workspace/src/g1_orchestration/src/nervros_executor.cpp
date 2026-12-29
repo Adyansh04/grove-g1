@@ -252,16 +252,18 @@ MissionExecutor::MissionExecutor(
     server_discovery_s_ =
         positive(declare_parameter<double>("server_discovery_s", 30.0), "server_discovery_s");
     max_pause_s_ = positive(declare_parameter<double>("max_pause_s", 600.0), "max_pause_s");
+    checkpoint_wait_s_ =
+        positive(declare_parameter<double>("checkpoint_wait_s", 10.0), "checkpoint_wait_s");
     event_level_ = parseLevel(declare_parameter<std::string>("event_level", "steps"));
     const double authority_timeout_s =
         positive(declare_parameter<double>("authority_timeout_s", 15.0), "authority_timeout_s");
-    ControllerManagerAuthority::Fingers fingers;
-    fingers.joints = declare_parameter<std::vector<std::string>>(
-        "finger_joints",
-        { "left_hand_index_0_joint",
-          "left_hand_middle_0_joint",
-          "right_hand_index_0_joint",
-          "right_hand_middle_0_joint" });
+    Fingers fingers;
+    fingers.left = declare_parameter<std::vector<std::string>>(
+        "left_finger_joints",
+        std::vector<std::string>{});
+    fingers.right = declare_parameter<std::vector<std::string>>(
+        "right_finger_joints",
+        std::vector<std::string>{});
     fingers.closed_rad =
         positive(declare_parameter<double>("finger_closed_rad", 0.3), "finger_closed_rad");
     fingers.timeout_s =
@@ -282,7 +284,8 @@ MissionExecutor::MissionExecutor(
     limits.max_steps = static_cast<int>(above_zero("max_tree_steps", limits.max_steps));
     limits.max_bytes = static_cast<std::size_t>(
         above_zero("max_xml_bytes", static_cast<std::int64_t>(limits.max_bytes)));
-    limits.max_duration_s = max_duration_cap_s_;
+    limits.max_duration_s    = max_duration_cap_s_;
+    limits.checkpoint_wait_s = checkpoint_wait_s_;
 
     const std::string catalog_file =
         declare_parameter<std::string>("catalog_file", "config/catalog.yaml");
@@ -540,6 +543,14 @@ MissionExecutor::MissionExecutor(
         [this](
             const PauseSrv::Request::SharedPtr&  request,
             const PauseSrv::Response::SharedPtr& response) { onPause(request, response); },
+        rclcpp::ServicesQoS(),
+        stop_group_);
+    using CheckpointSrv = nervros_interfaces::srv::Checkpoint;
+    checkpoint_service_ = create_service<CheckpointSrv>(
+        "~/checkpoint",
+        [this](
+            const CheckpointSrv::Request::SharedPtr& request,
+            const CheckpointSrv::Response::SharedPtr& response) { onCheckpoint(request, response); },
         rclcpp::ServicesQoS(),
         stop_group_);
     define_skill_service_ = create_service<nervros_interfaces::srv::DefineSkill>(
@@ -1559,6 +1570,37 @@ void MissionExecutor::onTeleop(
                         "in them stops it";
 }
 
+void MissionExecutor::onCheckpoint(
+    const std::shared_ptr<nervros_interfaces::srv::Checkpoint::Request>&  request,
+    const std::shared_ptr<nervros_interfaces::srv::Checkpoint::Response>& response)
+{
+    using Request = nervros_interfaces::srv::Checkpoint::Request;
+    {
+        const std::lock_guard<std::mutex> lock(live_mutex_);
+        if (request->mission_id != mission_id_)
+        {
+            response->message = "that mission is not running";
+            return;
+        }
+    }
+    const Verdict verdict = request->verdict == Request::VERDICT_HOLDS ? Verdict::kHolds :
+                            request->verdict == Request::VERDICT_FAILS ? Verdict::kFails :
+                                                                         Verdict::kUnknown;
+    response->ok          = checkpoints_.answer(request->step_id, { verdict, request->reason });
+    if (!response->ok)
+    {
+        response->message = "no checkpoint waits for " + request->step_id;
+    }
+    else if (verdict == Verdict::kFails)
+    {
+        RCLCPP_WARN(
+            get_logger(),
+            "%s did not do its work: %s",
+            request->step_id.c_str(),
+            request->reason.c_str());
+    }
+}
+
 void MissionExecutor::onPause(
     const std::shared_ptr<nervros_interfaces::srv::PauseMission::Request>&  request,
     const std::shared_ptr<nervros_interfaces::srv::PauseMission::Response>& response)
@@ -1656,6 +1698,7 @@ void MissionExecutor::run(const std::shared_ptr<GoalHandle>& handle)
     result->failed_node      = outcome.failed_node;
     result->failed_step_id   = outcome.failed_step;
     result->failure_reason   = outcome.reason;
+    result->failure_code     = outcome.failure_code;
     result->diagnostics_json = outcome.diagnostics;
     result->cause            = outcome.cause;
     result->outputs_json     = outcome.outputs;
@@ -1733,10 +1776,12 @@ MissionExecutor::makeFactory(const SkillSet& skills, bool dry_run, const Validat
     {
         registerSkillNodes(
             factory,
-            RosContext{ .node      = skills_node_,
-                        .stop      = &halting_,
-                        .pause     = &pause_gate_,
-                        .arm_claim = nullptr });
+            RosContext{ .node              = skills_node_,
+                        .stop              = &halting_,
+                        .pause             = &pause_gate_,
+                        .arm_claim         = nullptr,
+                        .checkpoints       = &checkpoints_,
+                        .checkpoint_wait_s = checkpoint_wait_s_ });
     }
     else
     {
@@ -2019,6 +2064,7 @@ MissionExecutor::execute(const ExecuteMission::Goal& goal, const std::shared_ptr
     {
         const std::lock_guard<std::mutex> lock(live_mutex_);
         mission_blackboard_ = blackboard;
+        mission_outputs_    = execute_mode ? validation.outputs : std::set<std::string>{};
         mission_id_         = goal.mission_id;
         mission_step_.clear();
         note_.clear();
@@ -2190,9 +2236,10 @@ MissionExecutor::execute(const ExecuteMission::Goal& goal, const std::shared_ptr
                                                    ExecuteMission::Result::OUTCOME_FAILURE;
     if (failure)
     {
-        outcome.failed_node = failure->path;
-        outcome.failed_step = failure->step;
-        outcome.reason      = failure->reason + tail;
+        outcome.failed_node  = failure->path;
+        outcome.failed_step  = failure->step;
+        outcome.reason       = failure->reason + tail;
+        outcome.failure_code = failure->code;
         if (failure->server_missing)
         {
             outcome.cause = ExecuteMission::Result::CAUSE_NO_SERVER;
@@ -2263,7 +2310,9 @@ MissionExecutor::Ended MissionExecutor::tickLoop(
         {
             status = tree.tickOnce();
         }
-        if (tick_start >= next_report || (tick && status != BT::NodeStatus::RUNNING))
+        // A question to the agent goes out at once: the robot stands until it is answered.
+        if (tick_start >= next_report || (tick && status != BT::NodeStatus::RUNNING) ||
+            checkpoints_.askedAnew())
         {
             sendFeedback(handle, observer, begin, paused_);
             next_report = tick_start + inClockUnits(feedback_period_s_);
@@ -2282,9 +2331,10 @@ MissionExecutor::Ended MissionExecutor::tickLoop(
             return Ended::kDone;
         }
 
-        // Until the next tick, serve the leaves' callbacks, but leave at once for a stop.
+        // Until the next tick, serve the leaves' callbacks, but leave at once for a stop, or for
+        // the answer to a checkpoint.
         const auto next_tick = tick_start + period;
-        while (Clock::now() < next_tick)
+        while (Clock::now() < next_tick && !checkpoints_.answered())
         {
             skills_executor_.spin_once(
                 std::min<Clock::duration>(next_tick - Clock::now(), std::chrono::milliseconds(10)));
@@ -2393,6 +2443,7 @@ void MissionExecutor::sendFeedback(
     feedback->running_nodes = observer.running();
     feedback->events        = observer.takeEvents();
     feedback->paused        = paused;
+    feedback->outputs_json  = outputsJson(*mission_blackboard_, mission_outputs_);
     handle->publish_feedback(feedback);
 }
 

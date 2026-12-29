@@ -25,16 +25,27 @@ struct ClosedHands
     bool right = false;
 };
 
+/// How the fingers are read.
+struct Fingers
+{
+    /// The joints that close each hand, those of every model the robot may wear: the ones it does
+    /// not have are passed over.
+    std::vector<std::string> left;
+    std::vector<std::string> right;
+    /// A hand is closed once any of its joints stands past this.
+    double closed_rad = 0.0;
+    /// How long to wait for /joint_states, s.
+    double timeout_s = 0.0;
+};
+
 /**
  * @brief Which hands stand closed in @p joints.
  *
- * @param finger_joints The joints that close each hand, named left_* or right_*.
- * @param closed_rad A hand is closed once any of its finger joints stands past this.
- * @return A hand whose finger joint is missing from @p joints, or reads NaN, counts as closed.
+ * @return A hand none of whose finger joints is in @p joints, or with one that reads NaN, counts
+ *         as closed.
  */
-[[nodiscard]] ClosedHands closedHands(
-    const sensor_msgs::msg::JointState& joints, const std::vector<std::string>& finger_joints,
-    double closed_rad);
+[[nodiscard]] ClosedHands
+closedHands(const sensor_msgs::msg::JointState& joints, const Fingers& fingers);
 
 /**
  * @brief Taking and releasing the arms and hands.
@@ -70,15 +81,6 @@ public:
 class ControllerManagerAuthority final : public AuthorityPort
 {
 public:
-    /// How the fingers are read: see closedHands().
-    struct Fingers
-    {
-        std::vector<std::string> joints;
-        double                   closed_rad = 0.0;
-        /// How long to wait for /joint_states, s.
-        double timeout_s = 0.0;
-    };
-
     /**
      * @param logger Where progress and failures are reported.
      * @param timeout_s Per-step service budget.
@@ -107,8 +109,8 @@ struct ArmClaim
 {
     /// Set when this run's AcquireArm took the arms from the freeze controller, cleared once it
     /// let go of them. Arms someone else took are never this run's to release.
-    std::atomic<bool>                   taken{ false };
-    ControllerManagerAuthority::Fingers fingers;
+    std::atomic<bool> taken{ false };
+    Fingers           fingers;
 };
 
 /**
@@ -120,9 +122,7 @@ struct ArmClaim
  * @param fingers How the fingers are read; with no reading both hands count as closed.
  * @return True if the arms were released; false if they were kept, or could not be handed back.
  */
-bool releaseUnlessHolding(
-    const rclcpp::Logger& logger, double timeout_s,
-    const ControllerManagerAuthority::Fingers& fingers);
+bool releaseUnlessHolding(const rclcpp::Logger& logger, double timeout_s, const Fingers& fingers);
 
 }  // namespace g1_orchestration
 

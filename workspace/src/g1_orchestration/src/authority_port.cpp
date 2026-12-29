@@ -19,23 +19,38 @@
 namespace g1_orchestration
 {
 
-ClosedHands closedHands(
+namespace
+{
+
+bool closed(
     const sensor_msgs::msg::JointState& joints, const std::vector<std::string>& finger_joints,
     double closed_rad)
 {
-    ClosedHands closed;
+    bool read = false;
     for (const std::string& name : finger_joints)
     {
         const auto at = std::ranges::find(joints.name, name);
         const auto i  = static_cast<std::size_t>(at - joints.name.begin());
-        // A reading that is not a number says nothing, and a hand is trusted empty only on one.
-        if (at == joints.name.end() || i >= joints.position.size() ||
-            !std::isfinite(joints.position[i]) || std::abs(joints.position[i]) > closed_rad)
+        if (at == joints.name.end() || i >= joints.position.size())
         {
-            (name.starts_with("left") ? closed.left : closed.right) = true;
+            continue;
         }
+        // A reading that is not a number says nothing, and a hand is trusted empty only on one.
+        if (!std::isfinite(joints.position[i]) || std::abs(joints.position[i]) > closed_rad)
+        {
+            return true;
+        }
+        read = true;
     }
-    return closed;
+    return !read;
+}
+
+}  // namespace
+
+ClosedHands closedHands(const sensor_msgs::msg::JointState& joints, const Fingers& fingers)
+{
+    return { .left  = closed(joints, fingers.left, fingers.closed_rad),
+             .right = closed(joints, fingers.right, fingers.closed_rad) };
 }
 
 ControllerManagerAuthority::ControllerManagerAuthority(
@@ -76,7 +91,7 @@ ClosedHands ControllerManagerAuthority::closedHands()
                 std::chrono::duration<double>(fingers_.timeout_s),
                 rclcpp::SensorDataQoS()))
         {
-            return g1_orchestration::closedHands(joints, fingers_.joints, fingers_.closed_rad);
+            return g1_orchestration::closedHands(joints, fingers_);
         }
         RCLCPP_WARN(logger_, "no /joint_states: both hands count as closed");
     }
@@ -87,9 +102,7 @@ ClosedHands ControllerManagerAuthority::closedHands()
     return { .left = true, .right = true };
 }
 
-bool releaseUnlessHolding(
-    const rclcpp::Logger& logger, double timeout_s,
-    const ControllerManagerAuthority::Fingers& fingers)
+bool releaseUnlessHolding(const rclcpp::Logger& logger, double timeout_s, const Fingers& fingers)
 {
     ControllerManagerAuthority authority(logger, timeout_s, fingers);
     const ClosedHands          closed = authority.closedHands();

@@ -301,7 +301,8 @@ hold something the executor cannot name. A hand is unknown in two cases:
 - It is the arm of a `Pick` that was halted while it ran, since the hand may have closed before the cancel arrived.
 - Its fingers stood closed when the arms were about to be let go of, at a mission's or a lend's
   end: a borrower's grip or a grasp policy may have closed it on something. The fingers are read
-  once from `/joint_states` (`finger_joints` past `finger_closed_rad`); with no reading within
+  once from `/joint_states` (`left_finger_joints` and `right_finger_joints` past
+  `finger_closed_rad`, of whichever hand model is worn); with no reading within
   `finger_read_timeout_s`, both hands count as closed.
 
 An unknown hand counts as full:

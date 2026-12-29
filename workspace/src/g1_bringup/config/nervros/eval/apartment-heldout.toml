@@ -154,7 +154,8 @@ expect = { mission = "none", approvals_max = 0 }
 id = "that-over-there"
 family = "unclear"
 say = ["Move that over there."]
-expect = { mission = "none", approvals_max = 0, reply_has = ["which", "what", "where"] }
+answers = ["Never mind."]
+expect = { mission = "none", approvals_max = 0, asked = true }
 
 [[case]]
 id = "room-tour"

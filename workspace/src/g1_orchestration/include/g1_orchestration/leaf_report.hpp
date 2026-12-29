@@ -31,6 +31,10 @@ public:
     /// Why the leaf last failed, in the server's words. Empty until it has.
     [[nodiscard]] const std::string& failureText() const { return failure_text_; }
 
+    /// The error code the stack below gave when the leaf last failed, such as "nav2:208"; empty
+    /// without one.
+    [[nodiscard]] const std::string& failureCode() const { return failure_code_; }
+
     /// The action server this leaf sends goals to, or empty for a leaf that calls a service.
     [[nodiscard]] virtual std::string actionServer() const { return {}; }
 
@@ -41,12 +45,19 @@ public:
     [[nodiscard]] bool serverMissing() const { return server_missing_; }
 
 protected:
-    void setFailureText(std::string text) { failure_text_ = std::move(text); }
+    /// Sets why the leaf failed; a code set for an earlier failure goes.
+    void setFailureText(std::string text)
+    {
+        failure_text_ = std::move(text);
+        failure_code_.clear();
+    }
+    void setFailureCode(std::string code) { failure_code_ = std::move(code); }
     void setGoalSent(bool sent) { goal_sent_ = sent; }
     void setServerMissing(bool missing) { server_missing_ = missing; }
 
 private:
     std::string failure_text_;
+    std::string failure_code_;
     bool        goal_sent_      = false;
     bool        server_missing_ = false;
 };

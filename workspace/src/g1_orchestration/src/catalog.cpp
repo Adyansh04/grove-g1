@@ -148,6 +148,7 @@ SkillArg parseArg(const YAML::Node& node, const std::string& skill)
     arg.format       = node["format"].IsDefined() ? text(node, "format", where) : "";
     arg.allowed      = words(node, "enum", where + " arg " + arg.name, false);
     arg.default_from = node["default_from"].IsDefined() ? text(node, "default_from", where) : "";
+    arg.usual        = node["default"].IsDefined() ? text(node, "default", where) : "";
     arg.names        = node["names"].IsDefined() ? text(node, "names", where) : "";
     if (!arg.names.empty() &&
         (arg.type != "world_id" || (arg.names != "object" && arg.names != "room")))
@@ -175,6 +176,17 @@ SkillArg parseArg(const YAML::Node& node, const std::string& skill)
     {
         fail(where + " arg " + arg.name, "only a number takes min and max");
     }
+    if (!arg.usual.empty())
+    {
+        const auto value = realNumber(arg.usual);
+        const bool listed =
+            arg.allowed.empty() || std::ranges::find(arg.allowed, arg.usual) != arg.allowed.end();
+        const bool in_range = value.has_value() && *value >= arg.min && *value <= arg.max;
+        if (!(arg.format == "number" ? in_range : listed))
+        {
+            fail(where + " arg " + arg.name, "its default is not a value it takes");
+        }
+    }
     return arg;
 }
 
@@ -196,6 +208,19 @@ Skill parseSkill(const YAML::Node& node)
     skill.effects           = words(node, "effects", where, true);
     skill.resources         = words(node, "resources", where, true);
 
+    if (const YAML::Node approach = node["approach"]; approach.IsDefined())
+    {
+        const std::string on = where + " approach";
+        skill.approach       = SkillApproach{ .m         = number(approach, "m", on),
+                                              .edge_m    = number(approach, "edge_m", on),
+                                              .to_m      = number(approach, "to_m", on),
+                                              .ahead_deg = number(approach, "ahead_deg", on) };
+        if (skill.approach->m <= 0.0 || skill.approach->to_m <= skill.approach->edge_m)
+        {
+            fail(on, "m must be positive, and to_m more than edge_m");
+        }
+    }
+
     const YAML::Node args = required(node, "args", where);
     if (!args.IsSequence())
     {
@@ -214,7 +239,8 @@ Skill parseSkill(const YAML::Node& node)
         for (const YAML::Node& output : outputs)
         {
             SkillArg out = parseArg(output, skill.name);
-            if (!out.allowed.empty() || !out.default_from.empty() || out.format == "number")
+            if (!out.allowed.empty() || !out.default_from.empty() || !out.usual.empty() ||
+                out.format == "number")
             {
                 fail(where + " output " + out.name, "an output takes no enum, default or range");
             }
@@ -275,6 +301,10 @@ nlohmann::ordered_json toJson(const SkillArg& arg)
     {
         json["default_from"] = arg.default_from;
     }
+    if (!arg.usual.empty())
+    {
+        json["default"] = arg.usual;
+    }
     return json;
 }
 
@@ -310,6 +340,13 @@ nlohmann::ordered_json toJson(const Skill& skill)
         json["max_duration_s"] = skill.max_duration_s;
     }
     json["template"] = skill.macro;
+    if (skill.approach)
+    {
+        json["approach"] = { { "m", skill.approach->m },
+                             { "edge_m", skill.approach->edge_m },
+                             { "to_m", skill.approach->to_m },
+                             { "ahead_deg", skill.approach->ahead_deg } };
+    }
     if (!skill.learned.empty())
     {
         json["learned"]    = skill.learned;

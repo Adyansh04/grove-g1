@@ -39,6 +39,7 @@
 #include <nervros_interfaces/action/execute_mission.hpp>
 #include <nervros_interfaces/msg/heartbeat.hpp>
 #include <nervros_interfaces/msg/robot_state.hpp>
+#include <nervros_interfaces/srv/checkpoint.hpp>
 #include <nervros_interfaces/srv/define_skill.hpp>
 #include <nervros_interfaces/srv/forget_skill.hpp>
 #include <nervros_interfaces/srv/get_catalog.hpp>
@@ -57,6 +58,7 @@
 #include <vector>
 
 #include "g1_orchestration/authority_port.hpp"
+#include "g1_orchestration/checkpoint.hpp"
 #include "g1_orchestration/mission_observer.hpp"
 #include "g1_orchestration/mission_preview.hpp"
 #include "g1_orchestration/mission_validator.hpp"
@@ -139,6 +141,7 @@ private:
         std::string  failed_node;
         std::string  failed_step;
         std::string  reason;
+        std::string  failure_code;  ///< The stack's own, such as "nav2:208".
         std::string  diagnostics = "[]";
         /// What the steps handed on, as a JSON object by key.
         std::string outputs = "{}";
@@ -194,6 +197,9 @@ private:
     void onTeleop(
         const std::shared_ptr<nervros_interfaces::srv::Teleop::Request>&  request,
         const std::shared_ptr<nervros_interfaces::srv::Teleop::Response>& response);
+    void onCheckpoint(
+        const std::shared_ptr<nervros_interfaces::srv::Checkpoint::Request>&  request,
+        const std::shared_ptr<nervros_interfaces::srv::Checkpoint::Response>& response);
     void onPause(
         const std::shared_ptr<nervros_interfaces::srv::PauseMission::Request>&  request,
         const std::shared_ptr<nervros_interfaces::srv::PauseMission::Response>& response);
@@ -272,8 +278,8 @@ private:
         BT::Tree& tree, const MissionObserver& observer, Pausing& pausing,
         std::chrono::steady_clock::time_point& deadline);
     /// Raises the stop flag once the running mission is past its limit, even inside a long tick.
-    void        watchdog();
-    static void sendFeedback(
+    void watchdog();
+    void sendFeedback(
         const std::shared_ptr<GoalHandle>& handle, MissionObserver& observer,
         std::chrono::steady_clock::time_point begin, bool paused);
     /// Halts the tree and spins until its cancels have gone out and the servers are quiet.
@@ -318,6 +324,7 @@ private:
     double                 stop_wait_s_;
     double                 server_discovery_s_;
     double                 max_pause_s_;
+    double                 checkpoint_wait_s_;
     MissionObserver::Level event_level_;
 
     /// The library's skills and the learned ones; each mission keeps the set it started with.
@@ -349,6 +356,7 @@ private:
     rclcpp::Service<nervros_interfaces::srv::PreviewMission>::SharedPtr  preview_service_;
     rclcpp::Service<nervros_interfaces::srv::Teleop>::SharedPtr          teleop_service_;
     rclcpp::Service<nervros_interfaces::srv::PauseMission>::SharedPtr    pause_service_;
+    rclcpp::Service<nervros_interfaces::srv::Checkpoint>::SharedPtr      checkpoint_service_;
     rclcpp::Service<nervros_interfaces::srv::DefineSkill>::SharedPtr     define_skill_service_;
     rclcpp::Service<nervros_interfaces::srv::ForgetSkill>::SharedPtr     forget_skill_service_;
     rclcpp::Service<nervros_interfaces::srv::LendResources>::SharedPtr   lend_service_;
@@ -384,6 +392,8 @@ private:
     bool  dry_running_ = false;
     /// The running mission's root blackboard, kept in step with what the hands hold.
     BT::Blackboard::Ptr mission_blackboard_;
+    /// The keys its steps hand outputs on under; empty in a dry run, which hands nothing on.
+    std::set<std::string> mission_outputs_;
 
     // A mission starts and ends, and a stop lands, under stop_mutex_: a stop is then always
     // for the mission that was running when it was asked for, and cannot end the next one.
@@ -415,6 +425,8 @@ private:
     std::atomic<bool> paused_{ false };
     /// Closed while paused: a leaf about to start something waits instead.
     PauseGate pause_gate_;
+    /// Where the mission's checkpoints ask, and the agent's answers land.
+    CheckpointDesk checkpoints_;
     /// When the watchdog fires, in steady-clock ticks; 0 when no mission runs.
     std::atomic<std::chrono::steady_clock::rep> deadline_ticks_{ 0 };
     /// The running mission's heartbeat timeout in steady-clock ticks; 0 for none.

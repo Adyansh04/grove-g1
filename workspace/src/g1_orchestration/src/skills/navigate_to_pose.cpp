@@ -127,6 +127,10 @@ BT::NodeStatus NavigateToPose::judgeResult(const WrappedResult& result)
         }
         setFailureText(
             "Nav2 did not reach the goal: " + (why.empty() ? describeResultCode(result.code) : why));
+        if (result.result)
+        {
+            setFailureCode(nav2Code(result.result->error_code));
+        }
         return BT::NodeStatus::FAILURE;
     }
     RCLCPP_INFO(node_->get_logger(), "[%s] arrived", name().c_str());

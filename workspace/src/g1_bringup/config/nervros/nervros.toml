@@ -200,6 +200,8 @@ catalog = "/nervros_executor/get_catalog"
 stop = "/nervros_executor/stop_all"
 # Pause and resume from the chat ("pause", "resume") and the window's Pause button.
 pause = "/nervros_executor/pause_mission"
+# After each step the mission waits for NervROS to look whether the step did its work.
+checkpoint = "/nervros_executor/checkpoint"
 state = "/nervros_executor/robot_state"
 max_replans = 2
 preview = "/nervros_executor/preview_mission"
@@ -222,6 +224,114 @@ lend = "/nervros_executor/lend_resources"
 turn = { skill = "TurnInPlace", degrees = "degrees" }
 walk = { skill = "WalkStraight", metres = "distance_m", direction = "direction", max_m = 2.0 }
 arm = "arm"
+
+# What the hands measure, read over each step and shown when one fails. The robot wears one of two
+# models, and a signal whose joints it does not have is left out.
+# Inspire: the index and middle fingers stand at 0 open and at 0.8 rad closed on nothing, and press
+# with about 0.14 Nm on what they hold; closing through the air takes 0.03.
+[[mission.signal]]
+name = "right hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[R_index_proximal_joint]", "position[R_middle_proximal_joint]"]
+unit = "rad"
+about = "right"
+means = [
+  { below = 0.1, says = "open" },
+  { below = 0.75, says = "stopped on something" },
+  { from = 0.75, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "right fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[R_index_proximal_joint]", "effort[R_middle_proximal_joint]"]
+unit = "Nm"
+about = "right"
+means = [
+  { below = 0.05, says = "pressing on nothing" },
+  { from = 0.05, says = "pressing on something" },
+]
+
+[[mission.signal]]
+name = "left hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[L_index_proximal_joint]", "position[L_middle_proximal_joint]"]
+unit = "rad"
+about = "left"
+means = [
+  { below = 0.1, says = "open" },
+  { below = 0.75, says = "stopped on something" },
+  { from = 0.75, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "left fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[L_index_proximal_joint]", "effort[L_middle_proximal_joint]"]
+unit = "Nm"
+about = "left"
+means = [
+  { below = 0.05, says = "pressing on nothing" },
+  { from = 0.05, says = "pressing on something" },
+]
+
+# Dex3: 0 open and 1.2 rad closed on nothing, and 0.04 Nm or more on what they hold (g1_manipulation's
+# hand.* parameters). The left hand closes towards negative angles.
+[[mission.signal]]
+name = "right hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[right_hand_index_0_joint]", "position[right_hand_middle_0_joint]"]
+unit = "rad"
+about = "right"
+means = [
+  { below = 0.3, says = "open" },
+  { below = 1.1, says = "stopped on something" },
+  { from = 1.1, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "right fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[right_hand_index_0_joint]", "effort[right_hand_middle_0_joint]"]
+unit = "Nm"
+about = "right"
+means = [
+  { below = 0.04, says = "pressing on nothing" },
+  { from = 0.04, says = "pressing on something" },
+]
+
+[[mission.signal]]
+name = "left hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[left_hand_index_0_joint]", "position[left_hand_middle_0_joint]"]
+scale = -1.0
+unit = "rad"
+about = "left"
+means = [
+  { below = 0.3, says = "open" },
+  { below = 1.1, says = "stopped on something" },
+  { from = 1.1, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "left fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[left_hand_index_0_joint]", "effort[left_hand_middle_0_joint]"]
+scale = -1.0
+unit = "Nm"
+about = "left"
+means = [
+  { below = 0.04, says = "pressing on nothing" },
+  { from = 0.04, says = "pressing on something" },
+]
 
 # The saved map starts where the robot stood when it was mapped, which is where it starts now.
 [[place]]

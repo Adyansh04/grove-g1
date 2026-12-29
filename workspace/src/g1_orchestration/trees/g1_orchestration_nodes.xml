@@ -11,6 +11,9 @@
             <input_port name="use_current_heading" type="bool" default="false">Hold whatever heading the robot already has, instead of working_yaw.</input_port>
             <input_port name="working_yaw" type="double">Heading to hold while approaching, usually NavigateToPose's goal_yaw; unused with use_current_heading.</input_port>
         </Action>
+        <Action ID="Checkpoint">
+            <input_port name="step" type="std::string">The step whose work is checked, such as s2.</input_port>
+        </Action>
         <Action ID="CleanUpWorld">
             <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/clean_up">The service to call.</input_port>

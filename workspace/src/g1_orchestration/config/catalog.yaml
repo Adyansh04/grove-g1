@@ -123,6 +123,7 @@ skills:
         format: number
         min: -180
         max: 180
+        default: "90"
         description: How far to turn, in degrees, from -180 to 180; positive is left.
     requires: []
     effects: []
@@ -210,6 +211,9 @@ skills:
     risk: manipulation
     max_duration_s: 420
     template: PickObject
+    # g1_base_approach leaves an object at x 0.315 m ahead, give or take its tolerance, and stands
+    # with the table's edge 0.2 m ahead of the pelvis at the nearest. The cameras must see the object.
+    approach: {m: 1.0, edge_m: 0.20, to_m: 0.36, ahead_deg: 35}
 
   - name: PlaceInto
     description: >-
@@ -242,6 +246,7 @@ skills:
     risk: manipulation
     max_duration_s: 360
     template: PlaceInto
+    approach: {m: 1.0, edge_m: 0.20, to_m: 0.36, ahead_deg: 35}
 
   - name: PlaceOn
     description: >-
@@ -275,6 +280,7 @@ skills:
     risk: manipulation
     max_duration_s: 300
     template: PlaceOn
+    approach: {m: 1.0, edge_m: 0.20, to_m: 0.36, ahead_deg: 35}
 
   - name: ExploreBuilding
     description: >-

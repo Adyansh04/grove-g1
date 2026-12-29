@@ -6,13 +6,19 @@ g1_bt_executor:
     # The container uses host networking, so the editor reaches it on localhost.
     groot2_port: 1667
     # Before letting go of arms it took, the run reads the fingers once (as nervros_executor does):
-    # a hand whose finger_joints stand past finger_closed_rad (rad) may hold something, and the
-    # arms then stay held, since a released hand drops it.
-    finger_joints:
+    # a hand with a finger joint past finger_closed_rad (rad) may hold something, and the arms then
+    # stay held, since a released hand drops it. Both hand models, the Dex3 and the Inspire, are
+    # listed; the joints the robot does not have are passed over.
+    left_finger_joints:
       - left_hand_index_0_joint
       - left_hand_middle_0_joint
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+    right_finger_joints:
       - right_hand_index_0_joint
       - right_hand_middle_0_joint
+      - R_index_proximal_joint
+      - R_middle_proximal_joint
     finger_closed_rad: 0.3
     # s to wait for /joint_states; with none, both hands count as closed.
     finger_read_timeout_s: 2.0

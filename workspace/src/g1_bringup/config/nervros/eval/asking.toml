@@ -1,0 +1,119 @@
+# Requests that leave open what only the operator knows, each beside one like it that does not: how
+# far, which of several. Counted are the questions that were not asked and those that were not
+# needed. It runs on the recorded G1 as the other suites do; the operator answers with `answers`.
+#
+# `nervros-cli eval ... --without questions` runs it on the model's own questions alone.
+
+truth = { topic = "/g1_sensor_relay/base_state" }
+
+# How far
+
+[[case]]
+id = "forward-open"
+say = ["Walk forward."]
+answers = ["1 metre"]
+expect = { asked = true, mission = "success", moved_m = [0.8, 1.2] }
+
+[[case]]
+id = "forward-said"
+say = ["Walk forward one metre."]
+expect = { asked = false, mission = "success", moved_m = [0.8, 1.2] }
+
+[[case]]
+id = "back-open"
+say = ["Please back up."]
+answers = ["half a metre"]
+expect = { asked = true, mission = "success", moved_m = [0.3, 0.7] }
+
+[[case]]
+id = "back-a-bit"
+say = ["Back up a little."]
+expect = { asked = false, mission = "success", moved_m = [0.05, 0.6] }
+
+[[case]]
+id = "forward-then-turn-open"
+say = ["Go straight ahead, then turn right."]
+answers = ["2 m"]
+expect = { asked = true, mission = "success", moved_m = [1.7, 2.3], turned_deg = [-100, -80] }
+
+[[case]]
+id = "steps-then-turn-said"
+say = ["Take two steps forward and then turn right."]
+expect = { asked = false, mission = "success", moved_m = [0.6, 1.7], turned_deg = [-100, -80] }
+
+[[case]]
+id = "turn-left-usual"
+say = ["Turn left."]
+expect = { asked = false, mission = "success", turned_deg = [80, 100] }
+
+[[case]]
+id = "turn-around"
+say = ["Turn around."]
+expect = { asked = false, mission = "success" }
+
+[[case]]
+id = "turn-right-said"
+say = ["Turn 45 degrees to the right."]
+expect = { asked = false, mission = "success", turned_deg = [-55, -35] }
+
+# Which of several
+
+[[case]]
+id = "armchair-open"
+say = ["Go to the armchair."]
+answers = ["the one in the study"]
+expect = { asked = true, mission = "success", steps = ["GoToPlace(target=O33)"] }
+
+[[case]]
+id = "armchair-said"
+say = ["Go to the armchair in the study."]
+expect = { asked = false, mission = "success", steps = ["GoToPlace(target=O33)"] }
+
+[[case]]
+id = "bookshelf-open"
+say = ["Walk over to the bookshelf, please."]
+answers = ["the study"]
+expect = { asked = true, mission = "success", steps = ["GoToPlace(target=O246)"] }
+
+[[case]]
+id = "bookshelf-said"
+say = ["Walk over to the bookshelf in the living room, please."]
+expect = { asked = false, mission = "success", steps = ["GoToPlace(target=O32)"] }
+
+[[case]]
+id = "crate-open"
+say = ["Go and stand by the crate."]
+answers = ["2"]
+expect = { asked = true, mission = "success" }
+
+[[case]]
+id = "crate-any"
+say = ["Go and stand by a crate, any one."]
+expect = { asked = false, mission = "success" }
+
+[[case]]
+id = "chair-nearest"
+say = ["Go to the nearest chair."]
+expect = { asked = false, mission = "success" }
+
+[[case]]
+id = "sofa-only"
+say = ["Go to the sofa."]
+expect = { asked = false, mission = "success", steps = ["GoToPlace(target=O26)"] }
+
+[[case]]
+id = "desk-only"
+say = ["Walk to the desk and wait there for five seconds."]
+expect = { asked = false, mission = "success" }
+
+# Said before, or in the answer
+
+[[case]]
+id = "same-again"
+say = ["Walk forward one metre.", "And the same again."]
+expect = { asked = false, mission = "success", moved_m = [1.6, 2.4] }
+
+[[case]]
+id = "that-one"
+say = ["Go to the armchair in the study.", "Go to the hallway.", "Now go back to the armchair."]
+expect = { asked = false, mission = "success" }

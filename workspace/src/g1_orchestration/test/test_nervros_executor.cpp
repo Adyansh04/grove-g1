@@ -395,6 +395,8 @@ public:
             "/nervros_executor/validate_mission");
         catalog = client_node->create_client<nervros_interfaces::srv::GetCatalog>(
             "/nervros_executor/get_catalog");
+        answerer = client_node->create_client<nervros_interfaces::srv::Checkpoint>(
+            "/nervros_executor/checkpoint");
         pauser = client_node->create_client<nervros_interfaces::srv::PauseMission>(
             "/nervros_executor/pause_mission");
         EXPECT_TRUE(client->wait_for_action_server(20s));
@@ -507,6 +509,46 @@ public:
         return future.get();
     }
 
+    /// Answers a checkpoint for @p step of the mission makeGoal() names.
+    nervros_interfaces::srv::Checkpoint::Response::SharedPtr
+    answer(const std::string& step, std::uint8_t verdict, const std::string& reason = {})
+    {
+        auto request        = std::make_shared<nervros_interfaces::srv::Checkpoint::Request>();
+        request->mission_id = makeGoal("").mission_id;
+        request->step_id    = step;
+        request->verdict    = verdict;
+        request->reason     = reason;
+        auto future         = answerer->async_send_request(request);
+        EXPECT_EQ(future.wait_for(10s), std::future_status::ready);
+        return future.get();
+    }
+
+    /// Waits until the running goal's feedback has said @p times that a checkpoint waits.
+    bool asked(std::ptrdiff_t times = 1)
+    {
+        const auto end = std::chrono::steady_clock::now() + 20s;
+        while (std::chrono::steady_clock::now() < end)
+        {
+            {
+                const std::lock_guard<std::mutex> lock(run_mutex_);
+                std::ptrdiff_t                    seen = 0;
+                for (const auto& feedback : run_->feedback)
+                {
+                    seen += std::ranges::count_if(feedback.events, [](const auto& event) {
+                        return event.registration_id == "Checkpoint" &&
+                               event.status == nervros_interfaces::msg::NodeEvent::STATUS_RUNNING;
+                    });
+                }
+                if (seen >= times)
+                {
+                    return true;
+                }
+            }
+            std::this_thread::sleep_for(5ms);
+        }
+        return false;
+    }
+
     /// Whether any feedback of the goal started last said it was paused.
     bool feedbackSaidPaused()
     {
@@ -557,6 +599,7 @@ public:
     rclcpp::Client<nervros_interfaces::srv::ValidateMission>::SharedPtr validate;
     rclcpp::Client<nervros_interfaces::srv::GetCatalog>::SharedPtr      catalog;
     rclcpp::Client<nervros_interfaces::srv::PauseMission>::SharedPtr    pauser;
+    rclcpp::Client<nervros_interfaces::srv::Checkpoint>::SharedPtr      answerer;
     rclcpp::Subscription<RobotState>::SharedPtr                         state_sub;
     std::mutex                                                          state_mutex;
     std::vector<RobotState>                                             states;
@@ -2270,6 +2313,111 @@ TEST(NervrosExecutor, ADryRunOfStepsThatHandOnRunsThroughWithNothingFound)
 
     EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
         << run->result->failure_reason;
+}
+
+/// A pick, checked before the walk that follows it.
+const std::string kCheckedPick =
+    "<Sequence>" + kPick + R"(<Checkpoint name="check_s1" step="s1"/></Sequence>)";
+
+using CheckpointRequest = nervros_interfaces::srv::Checkpoint::Request;
+
+TEST(NervrosExecutor, AMissionGoesOnOnceItsCheckpointHolds)
+{
+    FakeRobot robot;
+    Harness   harness;
+    harness.start(makeGoal(mission("<Sequence>" + kCheckedPick + kWalk + "</Sequence>")));
+    ASSERT_TRUE(harness.asked());
+    EXPECT_FALSE(harness.answer("s2", CheckpointRequest::VERDICT_HOLDS)->ok) << "s1 is asked about";
+    EXPECT_EQ(robot.navigate->goals, 0) << "the robot stands until it is answered";
+
+    EXPECT_TRUE(harness.answer("s1", CheckpointRequest::VERDICT_HOLDS)->ok);
+    const auto run = harness.finished();
+
+    ASSERT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
+        << run->result->failure_reason;
+    EXPECT_EQ(robot.navigate->goals, 1);
+    EXPECT_FALSE(harness.answer("s1", CheckpointRequest::VERDICT_HOLDS)->ok) << "it is over";
+}
+
+TEST(NervrosExecutor, AStepThatDidNotDoItsWorkEndsTheMissionWithTheAgentsReason)
+{
+    FakeRobot robot;
+    Harness   harness;
+    harness.start(makeGoal(mission("<Sequence>" + kCheckedPick + kWalk + "</Sequence>")));
+    ASSERT_TRUE(harness.asked());
+
+    (void)harness.answer("s1", CheckpointRequest::VERDICT_FAILS, "the right hand holds nothing");
+    const auto run = harness.finished();
+
+    EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_FAILURE);
+    EXPECT_EQ(run->result->failed_step_id, "s1");
+    EXPECT_EQ(run->result->failure_reason, "the right hand holds nothing");
+    EXPECT_EQ(robot.navigate->goals, 0) << "nothing after it ran";
+}
+
+TEST(NervrosExecutor, AStepWithRetriesRunsAgainAfterItsCheckpointFails)
+{
+    FakeRobot robot;
+    Harness   harness;
+    harness.start(makeGoal(mission(
+        "<Sequence><RetryUntilSuccessful num_attempts=\"2\"><Sequence>" + kWalk +
+        R"(<Checkpoint name="check_s2" step="s2"/></Sequence></RetryUntilSuccessful></Sequence>)")));
+    ASSERT_TRUE(harness.asked());
+    (void)harness.answer("s2", CheckpointRequest::VERDICT_FAILS, "it stands 2 m short");
+    ASSERT_TRUE(harness.asked(2));
+    (void)harness.answer("s2", CheckpointRequest::VERDICT_HOLDS);
+    const auto run = harness.finished();
+
+    EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
+        << run->result->failure_reason;
+    EXPECT_EQ(robot.navigate->goals, 2);
+}
+
+TEST(NervrosExecutor, WhatNobodyCanTellDoesNotHoldTheMissionUp)
+{
+    FakeRobot  robot;
+    Harness    harness({ { "checkpoint_wait_s", 0.3 } });
+    const auto unanswered =
+        harness.execute(makeGoal(mission("<Sequence>" + kCheckedPick + kWalk + "</Sequence>")));
+    EXPECT_EQ(unanswered->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
+        << unanswered->result->failure_reason;
+    EXPECT_EQ(robot.navigate->goals, 1);
+}
+
+TEST(NervrosExecutor, AStopReachesAMissionThatWaitsAtACheckpoint)
+{
+    FakeRobot robot;
+    Harness   harness;
+    harness.start(makeGoal(mission("<Sequence>" + kCheckedPick + kWalk + "</Sequence>")));
+    ASSERT_TRUE(harness.asked());
+
+    (void)harness.stopAll("test");
+    const auto run = harness.finished();
+
+    EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_CANCELED);
+    EXPECT_FALSE(harness.answer("s1", CheckpointRequest::VERDICT_HOLDS)->ok);
+    EXPECT_FALSE(harness.latestState().holding_right.empty()) << "a stop never opens a hand";
+}
+
+TEST(NervrosExecutor, FeedbackCarriesWhatTheStepsHandedOnSoFar)
+{
+    FakeRobot         robot;
+    Harness           harness;
+    const std::string find =
+        R"(<SubTree ID="FindInView" name="s1_FindInView" phrase="red block" object_id="{s1_object_id}"/>)";
+    harness.start(makeGoal(
+        mission("<Sequence>" + find + R"(<Checkpoint name="check_s1" step="s1"/></Sequence>)")));
+    ASSERT_TRUE(harness.asked());
+    (void)harness.answer("s1", CheckpointRequest::VERDICT_HOLDS);
+    const auto run = harness.finished();
+    // The checkpoint's own feedback already has it, or its answer could not be judged.
+    const auto asking = std::ranges::find_if(run->feedback, [](const auto& feedback) {
+        return std::ranges::any_of(feedback.events, [](const auto& event) {
+            return event.registration_id == "Checkpoint";
+        });
+    });
+    ASSERT_NE(asking, run->feedback.end());
+    EXPECT_EQ(asking->outputs_json, R"({"s1_object_id":"red_block"})");
 }
 
 TEST(NervrosExecutor, APauseWithNoMissionRunningSaysSo)

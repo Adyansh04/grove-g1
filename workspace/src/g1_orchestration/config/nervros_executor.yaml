@@ -42,16 +42,25 @@ nervros_executor:
     # The longest a mission may stay paused (PauseMission) before it is ended. The watchdog does
     # not count a pause, so this is what stops a forgotten one holding the robot for ever.
     max_pause_s: 600.0
+    # The longest a mission waits at a Checkpoint for the agent to say whether the step before did
+    # its work. Without an answer nobody could tell, and the mission goes on.
+    checkpoint_wait_s: 10.0
     # Per-step budget for controller_manager calls when taking or releasing the arms.
     authority_timeout_s: 15.0
-    # Before letting go of the arms, the fingers are read once: a hand whose finger_joints stand
-    # past finger_closed_rad (rad) counts as holding something, and keeps its arm held. Its open
-    # and pinch_ready states hold these joints at 0, its closed state at 1.2.
-    finger_joints:
+    # Before letting go of the arms, the fingers are read once: a hand with one of its finger joints
+    # past finger_closed_rad (rad) counts as holding something, and keeps its arm held. Both hand
+    # models are listed, and the joints the robot does not have are passed over. Open, they stand at
+    # 0; closed, the Dex3's (left_hand_*) at 1.2 and the Inspire hand's (L_*) at 0.8.
+    left_finger_joints:
       - left_hand_index_0_joint
       - left_hand_middle_0_joint
+      - L_index_proximal_joint
+      - L_middle_proximal_joint
+    right_finger_joints:
       - right_hand_index_0_joint
       - right_hand_middle_0_joint
+      - R_index_proximal_joint
+      - R_middle_proximal_joint
     finger_closed_rad: 0.3
     # s to wait for /joint_states; with none, both hands count as closed.
     finger_read_timeout_s: 2.0

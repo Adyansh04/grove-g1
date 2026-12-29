@@ -11,6 +11,8 @@
 #include <optional>
 #include <string>
 
+#include "g1_orchestration/checkpoint.hpp"
+#include "g1_orchestration/mission_validator.hpp"
 #include "g1_orchestration/skills/approach_object.hpp"
 #include "g1_orchestration/skills/arm_authority_leaves.hpp"
 #include "g1_orchestration/skills/clear_costmaps.hpp"
@@ -53,6 +55,7 @@ void registerSkillNodes(BT::BehaviorTreeFactory& factory, const RosContext& cont
     registerLeaf<TurnBy>(factory, "TurnBy", context);
     registerLeaf<MoveHand>(factory, "MoveHand", context);
     registerLeaf<Wait>(factory, "Wait", context);
+    registerLeaf<Checkpoint>(factory, kCheckpoint, context);
     // NextViewpoint, ReportViewpoint, SaveWorld, CleanUpWorld and canopy's other nodes. A factory
     // made only for the node models has no node, and makes no trees.
     canopy_behaviors::registerNodes(

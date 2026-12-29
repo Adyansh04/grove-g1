@@ -566,6 +566,10 @@ private:
         {
             return checkSubTree(node);
         }
+        if (tag == kCheckpoint)
+        {
+            return checkCheckpoint(node);
+        }
         const auto children = childrenOf(node);
         if (!isControlNode(tag))
         {
@@ -627,6 +631,28 @@ private:
         }
         const double cost = multiplier * below;
         return cap_s ? std::min(*cap_s, cost) : cost;
+    }
+
+    /// The longest a checkpoint can take. It asks about a step the mission has run by then.
+    double checkCheckpoint(const tinyxml2::XMLElement& node)
+    {
+        checkAttributes(node, kCheckpoint, "step");
+        if (node.FirstChildElement() != nullptr)
+        {
+            add(code::kBadChildren, node, "A Checkpoint has no children.");
+        }
+        const char* step  = node.Attribute("step");
+        const bool  known = step != nullptr && std::ranges::any_of(out_->steps, [&](const auto& s) {
+                               return stepIdOf(s.first) == step;
+                           });
+        if (!known)
+        {
+            add(code::kBadStructure,
+                node,
+                "A Checkpoint names, in its attribute step, a step that comes before it, such as "
+                "s2.");
+        }
+        return limits_->checkpoint_wait_s;
     }
 
     /// The attempts a Retry allows, or 1 (with a diagnostic) when the attribute is unusable.

@@ -216,6 +216,7 @@ Failure MissionObserver::describe(const BT::TreeNode& node) const
         report != nullptr && !report->failureText().empty())
     {
         failure.reason         = report->failureText();
+        failure.code           = report->failureCode();
         failure.server_missing = report->serverMissing();
         return failure;
     }

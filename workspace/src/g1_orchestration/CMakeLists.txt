@@ -56,6 +56,7 @@ target_link_libraries(g1_mission_validation PUBLIC
 add_library(g1_bt_nodes
   src/arm_authority.cpp
   src/authority_port.cpp
+  src/checkpoint.cpp
   src/port_types.cpp
   src/registration.cpp
   src/service_leaf.cpp
