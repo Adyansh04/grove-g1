@@ -15,6 +15,10 @@ apartment's:
 
 With --actors worlds/actors/<name>.yaml it writes only mjcf/actors/<name>.xml: what walks through a
 world while it runs, for sim.launch.py's actors:=<name>.
+
+With --draw <file>.svg it writes only the floor plan an architect might have drawn of the world, to
+load into canopy's map editor; --wall-shift 0.3 moves each wall by 5 cm up to that, as where a
+building differs from its plan.
 """
 
 import argparse
@@ -229,6 +233,111 @@ def wall_segments(plan):
         missing = [d["centre"] for i, d in enumerate(plan["doorways"]) if i not in used]
         raise ValueError(f"doorways not on any wall: {missing}")
     return segments, lintels
+
+
+def shifted_walls(plan, most, seed):
+    """`plan` with each wall moved square to itself by 0.05 m to `most` m, either way: what ends on a
+    wall follows it, and its doorways move with it."""
+    corners = outline_corners(plan)
+    lines = [[corners[i], corners[(i + 1) % len(corners)]] for i in range(len(corners))]
+    count = len(lines)
+    lines += plan["walls"]
+    chance = np.random.default_rng(seed)
+    frames = [wall_frame(a, b) for a, b in lines]
+    # Walls on one line are one wall, drawn in pieces.
+    by_line = {}
+    for frame in frames:
+        line = tuple(np.round([*frame[0], *frame[2]], 6) + 0.0)
+        by_line.setdefault(line, chance.uniform(0.05, most) * chance.choice([-1.0, 1.0]))
+    shifts = np.array([by_line[tuple(np.round([*f[0], *f[2]], 6) + 0.0)] for f in frames])
+
+    def across(frame, point):
+        return float(np.dot(np.subtract(point, frame[0]), frame[2]))
+
+    def moved(i, point):
+        """`point` of wall i, where the shifted wall meets the one it ends on."""
+        ends_on = [
+            j
+            for j, frame in enumerate(frames)
+            if abs(across(frame, point)) < 1e-6 and abs(np.dot(frame[2], frames[i][2])) < 0.99
+        ]
+        walls = [i, *ends_on[:1]]
+        normals = np.array([frames[j][2] for j in walls])
+        # The least step that puts the point on both shifted lines.
+        step = np.linalg.pinv(normals) @ shifts[walls]
+        return [float(v) for v in np.add(point, step)]
+
+    walls = [[moved(i, a), moved(i, b)] for i, (a, b) in enumerate(lines)]
+    doorways = []
+    for door in plan["doorways"]:
+        wall = next(i for i, f in enumerate(frames) if abs(across(f, door["centre"])) < 1e-6)
+        centre = np.add(door["centre"], shifts[wall] * np.array(frames[wall][2]))
+        doorways.append({**door, "centre": [float(v) for v in centre]})
+    return {
+        **plan,
+        "outline": [a for a, _ in walls[:count]],
+        "walls": walls[count:],
+        "doorways": doorways,
+    }
+
+
+def widest_place(corners):
+    """The point of a room farthest from its walls, to 0.1 m: where its name goes on a plan."""
+    low = np.min(corners, axis=0)
+    cells = Image.new("1", tuple(int(v) for v in np.ceil((np.max(corners, axis=0) - low) * 10) + 3))
+    ImageDraw.Draw(cells).polygon([tuple((np.array(c) - low) * 10 + 1) for c in corners], fill=1)
+    away = ndimage.distance_transform_edt(np.asarray(cells))
+    # The middle of the widest places, near one of them: a corridor has many.
+    rows, columns = np.nonzero(away >= away.max() - 0.5)
+    nearest = np.argmin((rows - rows.mean()) ** 2 + (columns - columns.mean()) ** 2)
+    return low + (np.array([columns[nearest], rows[nearest]]) - 1) / 10.0
+
+
+def drawing_svg(plan):
+    """The world's floor plan as a drawing: walls, the swing of each door, and each room's name."""
+    scale, margin = 100.0, 0.6
+    (x0, y0), (x1, y1) = outline_bounds(plan)
+    width, height = (x1 - x0 + 2 * margin) * scale, (y1 - y0 + 2 * margin) * scale
+
+    def at(x, y):
+        return (x - x0 + margin) * scale, (y1 + margin - y) * scale
+
+    def point(x, y):
+        return "{:.1f},{:.1f}".format(*at(x, y))
+
+    half = plan["wall"]["thickness"] / 2.0
+    segments, lintels = wall_segments(plan)
+    parts = []
+    for frame, start, end, _ in segments:
+        box = [(start, -half), (end, -half), (end, half), (start, half)]
+        points = " ".join(point(*wall_point(frame, *corner)) for corner in box)
+        parts.append(f'<polygon points="{points}" fill="#222"/>')
+    for frame, start, end, _ in lintels:
+        hinge, leaf, latch = (
+            point(*wall_point(frame, along, across))
+            for along, across in ((start, half), (start, half + end - start), (end, half))
+        )
+        radius = f"{(end - start) * scale:.1f}"
+        sweep = int(np.cross([*frame[1], 0], [*frame[2], 0])[2] > 0)
+        parts.append(
+            f'<path d="M{hinge} L{leaf} A{radius},{radius} 0 0 {sweep} {latch}" fill="none" '
+            'stroke="#aaa" stroke-width="2"/>'
+        )
+    for room in plan["rooms"]:
+        x, y = at(*widest_place(outline_corners({"outline": room.get("polygon") or room["rect"]})))
+        parts.append(
+            f'<text x="{x:.1f}" y="{y:.1f}" font-family="sans-serif" font-size="26" '
+            f'text-anchor="middle" fill="#333">{room["name"]}</text>'
+        )
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
+            f'viewBox="0 0 {width:.0f} {height:.0f}">',
+            '<rect width="100%" height="100%" fill="#fff"/>',
+            *parts,
+            "</svg>\n",
+        ]
+    )
 
 
 def face_xml(x, y, nx, ny, half_w, half_h, zc):
@@ -971,8 +1080,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--plan", type=pathlib.Path, default=BRINGUP / "worlds" / "apartment.yaml")
     parser.add_argument("--actors", type=pathlib.Path, help="worlds/actors/<name>.yaml, on its own")
+    parser.add_argument("--draw", type=pathlib.Path, help="an SVG floor plan of the world, alone")
+    parser.add_argument("--wall-shift", type=float, default=0.0, help="most a drawn wall is off, m")
+    parser.add_argument("--seed", type=int, default=0, help="for --wall-shift")
     args = parser.parse_args()
 
+    if args.draw:
+        plan = yaml.safe_load(args.plan.read_text())
+        if args.wall_shift > 0.0:
+            plan = shifted_walls(plan, args.wall_shift, args.seed)
+        args.draw.write_text(drawing_svg(plan))
+        return
     manifest = yaml.safe_load((ASSETS / "manifest.yaml").read_text())["assets"]
     if args.actors:
         build_actors(args.actors, manifest)

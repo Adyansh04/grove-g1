@@ -66,6 +66,17 @@ The builder refuses a path that touches a wall or a thing. In MuJoCo an actor is
 simulator: `simulate/src/scripted_motion.cc` in our fork of `unitree_mujoco` sets its place from the
 `path_<body>` numbers in the scene.
 
+## Floor plans to try the map editor on
+
+`tools/build_world.py --draw` draws a world as an architect might have, with each room's name in it,
+for the [map editor](../../canopy/editor/doc/guide.md)'s **Floor plan…**. With `--wall-shift` each wall
+is 5 cm up to that far from where it stands, as buildings differ from their plans:
+
+```bash
+~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py \
+    --plan workspace/src/g1_bringup/worlds/home.yaml --draw home.svg --wall-shift 0.3
+```
+
 ## Regenerating
 
 After editing a plan or an asset, for the apartment (the default plan) and the others:
