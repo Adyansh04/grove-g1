@@ -30,7 +30,8 @@
     strategy:
       reverify:
         # Asked to look for changes (ExploreBuilding), the robot looks again at all it has not seen
-        # for an hour, the likeliest changes first, and not only at what canopy itself doubts, s.
+        # for an hour, the likeliest changes first and then round the rooms, and not only at what
+        # canopy itself doubts, s.
         verify_unseen_s: 3600.0
     approach:
       # Outside Nav2's inflation (g1_navigation's nav2_params.yaml: radius 0.45 m, inflation
