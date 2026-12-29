@@ -204,30 +204,33 @@ def _keep_props(scene, keep):
 
 
 def _move_bodies(scene, moves):
-    """The scene with each body @p moves names shifted by its (dx, dy) in metres."""
-    for name, (dx, dy) in moves.items():
+    """The scene with each body @p moves names shifted by its (dx, dy, dz) in metres."""
+    for name, by in moves.items():
         pattern = rf'(<body name="{re.escape(name)}"[^>]*\bpos=")([^"]+)(")'
 
-        def shifted(match, dx=dx, dy=dy):
-            x, y, *rest = (float(value) for value in match.group(2).split())
-            return f"{match.group(1)}{' '.join(f'{v:g}' for v in (x + dx, y + dy, *rest))}{match.group(3)}"
+        def shifted(match, by=by):
+            stood = (float(value) for value in match.group(2).split())
+            stands = " ".join(f"{at + off:g}" for at, off in zip(stood, by, strict=True))
+            return f"{match.group(1)}{stands}{match.group(3)}"
 
         scene = re.sub(pattern, shifted, scene, count=1)
     return scene
 
 
 def _parse_moves(text):
-    """move_bodies:='name:dx,dy;...' as {name: (dx, dy)}, in metres."""
+    """move_bodies:='name:dx,dy[,dz];...' as {name: (dx, dy, dz)}, in metres."""
     moves = {}
     for entry in filter(None, (part.strip() for part in text.split(";"))):
         name, _, offset = entry.partition(":")
         try:
-            dx, dy = (float(value) for value in offset.split(","))
+            by = tuple(float(value) for value in offset.split(","))
+            if len(by) not in (2, 3):
+                raise ValueError(offset)
         except ValueError as error:
             raise RuntimeError(
-                f"move_bodies:= has {entry!r}; each entry is name:dx,dy in metres"
+                f"move_bodies:= has {entry!r}; each entry is name:dx,dy or name:dx,dy,dz in metres"
             ) from error
-        moves[name.strip()] = (dx, dy)
+        moves[name.strip()] = (*by, 0.0)[:3]
     return moves
 
 
@@ -532,7 +535,8 @@ def generate_launch_description():
                 default_value="",
                 description="Bodies of the world to shift before it starts, as 'name:dx,dy' in "
                 "metres, ';' between them, such as 'coffee_table_1:2.4,0', to rearrange a room "
-                "between two runs. Empty moves nothing.",
+                "between two runs; 'name:dx,dy,dz' for one that goes onto something of another "
+                "height. Empty moves nothing.",
             ),
             DeclareLaunchArgument(
                 "props",
