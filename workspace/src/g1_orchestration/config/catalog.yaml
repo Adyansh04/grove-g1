@@ -15,6 +15,8 @@
 #                   underscores), phrase (plain words), station (x;y;yaw). A world_id with phrase
 #                   also takes plain words the world model searches for (kitchen, red mug).
 #   args[].enum     The only values allowed.
+#   args[].default  The value it usually has, such as 90 for a turn's degrees: a plan may use it
+#                   without the operator having said it. Without one, a number nobody gave is asked for.
 #   args[].default_from  Where a planner may fill the value in instead of asking a model, such as
 #                   label(object_id): the world model's label for the object that argument names.
 #                   The mission itself still has to carry it.
@@ -28,6 +30,10 @@
 #   risk            motion (the base or the arms move in free space), manipulation (an object) or
 #                   observe (nothing moves).
 #   max_duration_s  The macro's own Timeout. A step's worst case is at most this.
+#   approach        How the skill brings the base up to what it handles, for a planner to tell
+#                   whether a hand will get to it: at most m metres, no nearer than edge_m to the edge
+#                   of what the thing stands on, until it is at most to_m ahead of the base's centre;
+#                   the thing may be ahead_deg to a side when it starts.
 #
 # Predicates in requires and effects (quoted, since the commas would split a flow list):
 #   at(x)            the robot stands at place x, and near(x) within reach of object or room x
@@ -284,12 +290,18 @@ skills:
 
   - name: ExploreBuilding
     description: >-
-      Explore the building so the world model learns its rooms and objects: walk to where the map
-      is still open, then to viewpoints until the camera has seen every room, then save. Explores
-      for up to 23 minutes and saves what it found; run it again to carry on. Use it when rooms or
-      objects are missing, or when find_objects reports a room as barely seen. Send it as a
-      mission of its own.
-    args: []
+      Walk the building so the world model learns it, for up to 23 minutes, then save; run it
+      again to carry on. Looking for what is unseen, it walks to where the map is still open, then
+      to viewpoints until the camera has seen every room: use it when rooms or objects are missing,
+      or when find_objects reports a room as barely seen. Looking for changes, it goes round a
+      building it knows, first to where something was likeliest moved, taken away or put down since
+      it last looked: use it for "has anything changed?" or "check whether everything is in its
+      place", then ask changes what it found. Send it as a mission of its own.
+    args:
+      - name: look_for
+        type: string
+        description: What to walk for, places and things not seen yet or changes to known ones.
+        enum: [unseen, changes]
     requires: []
     effects: []
     resources: [base]

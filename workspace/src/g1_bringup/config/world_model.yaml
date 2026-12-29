@@ -27,6 +27,11 @@
       room_floor_goal: 0.75
       room_face_goal: 0.6
       min_viewpoint_rate: 3.0
+    strategy:
+      reverify:
+        # Asked to look for changes (ExploreBuilding), the robot looks again at all it has not seen
+        # for an hour, the likeliest changes first, and not only at what canopy itself doubts, s.
+        verify_unseen_s: 3600.0
     approach:
       # Outside Nav2's inflation (g1_navigation's nav2_params.yaml: radius 0.45 m, inflation
       # 0.55 m), so the target costs nothing to stand at.

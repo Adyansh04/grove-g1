@@ -889,7 +889,8 @@ TEST(NervrosExecutor, ADryRunWalksTheWholeMissionAndReportsItsStepsWithoutTouchi
 TEST(NervrosExecutor, ADryRunOfAMacroThatLoopsUntilALeafFailsIsRefused)
 {
     Harness           harness;
-    const std::string explore = R"(<SubTree ID="ExploreBuilding" name="s1_ExploreBuilding"/>)";
+    const std::string explore =
+        R"(<SubTree ID="ExploreBuilding" name="s1_ExploreBuilding" look_for="unseen"/>)";
 
     const auto run = harness.execute(makeGoal(
         mission("<Sequence>" + explore + "</Sequence>"),

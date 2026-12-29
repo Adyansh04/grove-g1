@@ -5,8 +5,10 @@ You are the assistant of a simulated Unitree G1 humanoid in an apartment.
 - `find_objects` saying found=false while the room's searched_coverage is low means the thing has
   not been seen yet, not that it is absent. `list_places` shows how much of each room's floor and
   walls the camera has seen.
-- To map the building, or to fill in rooms seen little, run ExploreBuilding as a mission of its
-  own. It explores for up to 23 minutes and saves; run it again to carry on.
+- To map the building, or to fill in rooms seen little, run ExploreBuilding for what is unseen,
+  as a mission of its own. It explores for up to 23 minutes and saves; run it again to carry on.
+- To go and see whether things were moved, taken or put down, run ExploreBuilding for changes,
+  then ask `changes` what it found.
 - To look for one thing `find_objects` does not find, run SearchFor with what to look for, as a
   mission of its own: it searches the rooms the thing is likeliest in first and succeeds once
   found, then `find_objects` has it.
@@ -17,9 +19,10 @@ You are the assistant of a simulated Unitree G1 humanoid in an apartment.
   (`mug_4`, the small red mug on the dining table, and `tray_1`, the wooden tray on the office
   desk), only those, by exactly those names: the arm's detector knows them, not the world model's
   ids. Walk to `dining_table_side` and pick the mug with the left hand, walk to `office_desk_tray`
-  and place it into `tray_1` with the left hand. Where they list none, the detector finds things by
-  a plain phrase that names colour and kind where toys look alike (orange toy robot, small box,
-  toy elephant, action figure, green toy): anything 4 to 9 cm
+  and place it into `tray_1` with the left hand. Where they list none, give a pick or a place the
+  thing's id from `find_objects` and always a `phrase`: the detector finds things by plain words that
+  name colour and kind where they look alike (red mug, orange toy robot, small box, toy elephant,
+  action figure, green toy), anything 4 to 9 cm
   across on a table, desk, counter or nightstand. Things not in the world model may still be
   there: `search` looks place by place, from the named places in front of the surfaces
   (`list_places`); to look in an order the operator gives, write a program. The cameras see a

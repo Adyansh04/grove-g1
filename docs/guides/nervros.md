@@ -191,7 +191,7 @@ none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s l
 - "Forget what you saw in the bedroom today." deletes the pictures and the events of a room or a time,
   after your approval: `nervros-cli forget` does the same from a terminal.
 - "Is anybody in the kitchen?" People are never mapped and never kept: canopy only knows where somebody
-  was seen in the last seconds, and blurs them in every picture it saves.
+  was seen in the last seconds, and both it and NervROS blur them in the pictures they keep.
 
 ### Things to ask: rules and corrections
 
@@ -408,7 +408,10 @@ usual speed.
   `learned_skills_dir`) and loads with the executor from then on.
 - A taught skill holds no authority of its own: the mission takes the arm as for any arm skill,
   and a stop cancels its MoveIt goal.
-- The Library tab lists the taught skills with Forget.
+- The Library tab lists the taught skills with Forget. Whether one earns its place can be tried:
+  `nervros-cli worth --skill PointAt <suite> --live` runs the suite's tasks with it and without it, and
+  the tab shows the verdict beside the skill. The same works for a saved program (`--program`) and a
+  note (`--note`).
 
 Gemini 3.5 Flash-Lite answered in the programs and teaching clips, the local Qwen3.5-9B in the
 search.
@@ -479,6 +482,11 @@ After your approval, the rooms turn from red to green in the viewer, objects app
 ask again to carry on. In the test run from empty, canopy called the apartment done after 22
 minutes: all 6 rooms and 32 objects, with about 80% of the floor and 62% of the walls seen. canopy
 wrote the rest off as out of sight from anywhere the robot could reach.
+
+In a building it knows, ask "Has anything changed since last night? Go and look." The agent plans
+`ExploreBuilding` for changes: the robot goes first to where a thing was likeliest moved, taken away
+or put down since it last looked, and then on to everything it has not seen for an hour. `changes`
+then says what it found, each with a picture from before and one from now.
 
 ## Mapping a world from nothing
 
@@ -553,9 +561,13 @@ not walk at all. That floor counts each slowdown alone: a slow zone and the coll
 The 3D view draws keep-out zones in red and slow zones in amber with their speed. The World tab
 lists them, with **Keep out** and **Slow zone** to start a new one and Remove on each; removing a
 keep-out zone asks for your approval every time. A plan saved or scheduled before a zone was added
-is checked again when it runs. Zones added in chat are kept for the next session, in
-`~/.local/state/nervros/zones/`, one file per robot; the profile's own (`[[geofence.zone]]`) stay
-until the profile changes.
+is checked again when it runs.
+
+A zone can also hold only while a hand carries something ("never carry a mug into the bedroom"), at
+some hours ("stay out of the office from 22:00 to 7:00"), in every room of a kind, those found later
+included ("go slowly in every hallway"), or for one walk ("go slowly this once"). Zones added in chat,
+but for those of one walk, are kept for the next session, in `~/.local/state/nervros/zones/`, one file
+per robot; the profile's own (`[[geofence.zone]]`) stay until the profile changes.
 
 ## The executor
 
@@ -713,8 +725,16 @@ cargo run -p nervros-cli -- --profile ../g1_bringup/config/nervros/nervros.toml 
 - Each model and trial keeps its own robot files (keep-out zones, missions, notes, programs,
   incidents) under the run's `state/`, so a case never touches your own.
 
-Three smaller suites sit beside it:
+Other suites sit beside it:
 
+- `eval/asking.toml` pairs requests that leave something open with ones that do not, and counts the
+  questions not asked and those not needed.
+- `eval/corrections.toml` corrects the robot, gives it rules and takes them back: what holds from now
+  on must be kept and applied, and what is said once must not.
+- `eval/memory.toml` tells the robot a day it has lived through and asks about it in new sessions.
+- `eval/failures.toml` lets a step fail in six ways and wants the cause named.
+- `eval/pointing.toml` is for `nervros-cli worth`, which tries tasks with and without a skill you
+  taught (see [taught skills](#programs-searches-and-taught-skills)).
 - `eval/jobs.toml` asks for programs, searches and taught skills, each more than one way. A kept
   skill carries to the cases after it, so they run in order.
 - `eval/incidents.toml` breaks one thing per case with the case's `inject` (a detector stopped with
@@ -760,9 +780,10 @@ start-up.
   and a use whose share is spent goes to the Flash-Lites, then Gemma 4, then the local model. A
   check's "no" flags a success; its "yes" never clears what the world model found missing.
 - After Claude, or without its key, the local model talks and looks. When it is not running, as
-  when SAM 3.1 holds the GPU (the two do not fit in 12 GB together), free models elsewhere do: Gemini 3.5 and 3.1 Flash-Lite, then
-  Nemotron 3 Super on OpenRouter's free tier (with `~/api_keys/openrouter.key`, then a second key in
-  `~/api_keys/openrouter_2.key`; NervROS refuses any model there that is not free), then Gemma 4.
+  when SAM 3.1 holds the GPU (the two do not fit in 16 GB beside the simulator), free models
+  elsewhere do: Gemini 3.5 and 3.1 Flash-Lite, then Nemotron 3 Super on OpenRouter's free tier (with
+  `~/api_keys/openrouter.key`, then a second key in `~/api_keys/openrouter_2.key`; NervROS refuses any
+  model there that is not free), then Gemma 4.
 - Each Flash-Lite takes 10 requests a minute and 250 a day here, and Gemma 16K input tokens a
   minute, which one or two agent calls use up. When every model is at its limit for the minute, a
   turn waits for the first to free up.

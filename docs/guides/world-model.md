@@ -103,6 +103,9 @@ walks every room with canopy's `reverify` strategy:
 ./scripts/demos/world-model.sh patrol
 ```
 
+NervROS sends the robot on the same patrol when asked whether anything changed
+([Exploring](nervros.md#exploring-watching-the-map-fill-in)).
+
 A pane prints canopy's `/canopy/object_events`: a piece seen at its new place, once two looks at
 its old place have found it gone, is reported `moved` and keeps its id.
 
