@@ -27,9 +27,10 @@ TETHER_FILTERED_CLOUD = "/livox/lidar/tether_filtered"
 
 MODES = ("mapping", "localization")
 
-# Isolated rather than the plain container: each component keeps its own single-threaded
-# executor, so one blocking callback cannot stall the others.
-CONTAINER_EXECUTABLE = "component_container_isolated"
+# Isolated: each component keeps an executor of its own, so one blocking callback cannot stall the
+# others. Driven by events: the wait-set executor spins on the scan's transform timers, most of a
+# core for nothing.
+CONTAINER_ARGUMENTS = ["--isolated", "--executor-type", "events-cbg"]
 
 
 def _include(name, **launch_args):
@@ -92,7 +93,8 @@ def _setup(context, *args, **kwargs):
             condition=IfCondition(use_composition),
             name=container_name,
             package="rclcpp_components",
-            executable=CONTAINER_EXECUTABLE,
+            executable="component_container",
+            arguments=CONTAINER_ARGUMENTS,
             output="both",
         ),
         _include(
