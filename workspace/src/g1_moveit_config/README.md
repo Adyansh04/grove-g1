@@ -37,7 +37,7 @@ arm channel and each hand's topic keep exactly one writer.
 | `joint_limits.yaml` | The velocity and acceleration limits trajectories are timed against. |
 | `moveit_controllers.yaml` | The three `FollowJointTrajectory` controllers, and `moveit_manage_controllers: false`. The hand controllers' joints are the Dex3's. |
 | `moveit_hand_controllers_inspire.yaml` | The hand controllers on the Inspire hand's six actuated joints, laid over the Dex3's with `hand_model:=inspire`. |
-| `ompl_planning.yaml` | RRTConnect on the arm groups. |
+| `ompl_planning.yaml` | RRTConnect on the arm groups, and the adapters around it. Two are this package's own (`g1_start_from_touch`): an arm that sagged into a touch of the torso or a table, from where MoveIt plans nothing, first steps out of it, at 0.2 rad/s and 0.3 rad a joint at most. |
 | `sensors_3d.yaml` | `/livox/lidar` into a 25 mm octomap. |
 | `servo.yaml` | MoveIt Servo on `both_arms`. Takes `control_msgs/JointJog` on `/servo_node/delta_joint_cmds` and `geometry_msgs/TwistStamped` on `/servo_node/delta_twist_cmds`, and streams to `/arm_trajectory_controller/joint_trajectory`. |
 

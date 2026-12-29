@@ -1,0 +1,8 @@
+<library path="g1_start_from_touch">
+  <class name="g1_moveit_config/StepOutOfTouch" type="g1_moveit_config::StepOutOfTouch" base_class_type="planning_interface::PlanningRequestAdapter">
+    <description>Has a plan whose start is in collision by a hair begin at the nearest posture that is clear.</description>
+  </class>
+  <class name="g1_moveit_config/FromMeasuredStart" type="g1_moveit_config::FromMeasuredStart" base_class_type="planning_interface::PlanningResponseAdapter">
+    <description>Puts the step out of the touch before such a plan. Goes behind the adapters that time and validate.</description>
+  </class>
+</library>

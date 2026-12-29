@@ -7,11 +7,15 @@ request_adapters:
   - default_planning_request_adapters/ResolveConstraintFrames
   - default_planning_request_adapters/ValidateWorkspaceBounds
   - default_planning_request_adapters/CheckStartStateBounds
+  # An arm that sagged into a touch of the torso or a table steps out of it; from there MoveIt plans.
+  - g1_moveit_config/StepOutOfTouch
   - default_planning_request_adapters/CheckStartStateCollision
 
 response_adapters:
   - default_planning_response_adapters/AddTimeOptimalParameterization
   - default_planning_response_adapters/ValidateSolution
+  # Behind ValidateSolution, which would refuse the touch the trajectory then begins with.
+  - g1_moveit_config/FromMeasuredStart
   - default_planning_response_adapters/DisplayMotionPath
 
 # No start_state_max_bounds_error: CheckStartStateBounds reads no parameter and aborts on any

@@ -11,6 +11,9 @@
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>moveit_core</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
 
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>g1_bringup</exec_depend>
@@ -46,7 +49,6 @@
   <test_depend>g1_navigation</test_depend>
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
-  <test_depend>moveit_core</test_depend>
   <test_depend>moveit_msgs</test_depend>
   <test_depend>python3-pytest</test_depend>
   <test_depend>python3-yaml</test_depend>

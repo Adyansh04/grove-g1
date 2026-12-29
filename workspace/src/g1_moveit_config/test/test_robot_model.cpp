@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include "g1_moveit_config/start_from_touch.hpp"
+
 namespace
 {
 constexpr const char*      kUrdfPath  = G1_TEST_URDF_PATH;
@@ -58,8 +60,8 @@ const std::vector<std::string> kReachingLinks = {
     "wrist_yaw_link", "hand_palm_link",  "hand_base_link",
 };
 
-/// Room every joint of a named posture needs before self-collision: an arm drooping under load
-/// into a colliding start state cannot be planned out of.
+/// Room every joint of a named posture needs before self-collision: an arm that droops into one
+/// has to step out of it before every plan.
 constexpr double kPostureMarginRad = 0.20;
 constexpr double kMarginStepRad    = 0.02;
 
@@ -145,9 +147,33 @@ TEST_F(RobotModelTest, NamedPosturesKeepRoomBeforeSelfCollision)
             EXPECT_GE(margin, kPostureMarginRad)
                 << group << "/" << posture << " has only " << margin << " rad of room on "
                 << tightest
-                << ". A posture this close to a self-collision deadlocks every later plan when "
-                   "the arm droops into it.";
+                << ". The arm droops into a self-collision this close, and has to step out of "
+                   "it before every later plan.";
         }
+    }
+}
+
+TEST_F(RobotModelTest, AnArmLeaningOnTheTorsoFindsItsWayOut)
+{
+    // Where the right arm came to rest after pointing at a shelf: its upper arm on the torso.
+    planning_scene::PlanningScene scene(model_);
+    moveit::core::RobotState      leaning(model_);
+    leaning.setToDefaultValues();
+    leaning.setJointGroupPositions(
+        "right_arm",
+        std::vector<double>{ -0.645, 0.14, 1.759, 1.965, 0.332, 0.194, 0.018 });
+    leaning.update();
+    ASSERT_TRUE(scene.isStateColliding(leaning, "right_arm"));
+
+    const auto clear = g1_moveit_config::clearOfTouch(scene, leaning, "right_arm");
+    ASSERT_TRUE(clear.has_value());
+    EXPECT_FALSE(scene.isStateColliding(*clear, "right_arm"));
+    for (const std::string& joint : kRightArm)
+    {
+        EXPECT_NEAR(
+            clear->getVariablePosition(joint),
+            leaning.getVariablePosition(joint),
+            0.3 + 1e-9);
     }
 }
 
