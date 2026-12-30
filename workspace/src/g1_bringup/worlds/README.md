@@ -5,7 +5,7 @@ camera-coverage exploration:
 
 | World | Size | What it tests |
 |---|---|---|
-| `studio` | 9.6 by 6.4 m, three rooms | A small flat for quick runs, explored in about five minutes: a living room and a kitchen in one open space, a bedroom through a door, a laden table with free floor to move it to, twin mugs, chairs and nightstands, and a box behind the wardrobe. |
+| `studio` | 9.6 by 6.4 m, three rooms | A small flat for quick runs, explored in about six minutes: a living room and a kitchen in one open space, a bedroom through a door, a laden table with free floor to move it to, twin mugs, chairs and nightstands, and a box behind the wardrobe. |
 | `apartment` | 20 by 12 m, six rooms | Five furnished rooms off a hallway, all of them rectangles. |
 | `home` | 14 by 10 m, seven rooms, about 130 m² | An irregular flat: an L-shaped living room with its kitchen in the arm, a 45° bay wall, a corridor bent round a cut corner, a study alcove behind a 2 m opening, a bathroom seen from its door and an L-shaped office. |
 | `warehouse` | 24 by 19 m and 5 m high, three rooms | A hall of shelving and pallet racks with 2.2 to 4 m aisles, pallets of boxes, a forklift, a pallet jack, columns, a loading dock, and a walled office and break room. Many objects look alike, the hall's zones have no walls between them, and the top shelves are above the cameras. |

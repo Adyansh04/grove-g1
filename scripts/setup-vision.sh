@@ -92,9 +92,8 @@ Check it against saved frames instead of serving:
 
   ./scripts/serve.sh vision --self-test frame.png --phrases "red block,green cylinder"
 
-SAM 3.1, g1_detector's default model, runs in canopy's semantic server instead
-(workspace/src/canopy/servers/setup.sh, then ./scripts/serve.sh canopy --detector sam3.1). This
-server keeps
-Grounded SAM 2 as the alternative and the instruction grounder (--vlm); with --backend none it
-loads no segmentation model at all.
+SAM 3.1, g1_detector's default model, needs no host server: it runs in the container
+(sam3_inference, which perception's launch starts). This server keeps Grounded SAM 2 as the
+alternative and the instruction grounder (--vlm); with --backend none it loads no segmentation
+model at all.
 EOF

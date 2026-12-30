@@ -20,9 +20,8 @@ them.
 local VLM in a container on 127.0.0.1:8080 and leaves it running.
 `workspace/src/canopy/servers/start-vlm.sh stop` ends it.
 
-Beside SAM 3.1 and the simulator, a 12 GB GPU has no room for the VLM. So `serve.sh canopy`
-stops one left running unless asked for YOLOE or `openai`, and the describer asks Gemini
-(`--describer gemini`).
+The VLM takes about 4 GB of the GPU, so `serve.sh canopy` stops one left running unless asked for
+YOLOE or `openai`. With SAM 3.1, SigLIP 2 and the simulator that makes about 9 GB.
 
 - `groot_server.py` wraps upstream's entry point to load the checkpoint in bf16. See [learned grasping](../docs/guides/learned-grasping.md).
 - `vision_server.py` is the command line and `vision/` its parts: masks, the segmentation backends, grounding and the ZMQ loop. The protocol and the backends are in [open-vocabulary perception](../docs/guides/open-vocabulary-grasping.md).

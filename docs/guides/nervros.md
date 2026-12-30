@@ -33,7 +33,7 @@ hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf mmproj-F16.gguf
 
 The app builds on the host with Rust, clang, mold and ROS 2 Lyrical; NervROS's README lists what to
 install. The first build compiles the Rerun viewer and takes about twenty minutes. The apartment's
-meshes are fetched once too, on the host, about 330 MB: `./scripts/setup-world-assets.sh`.
+meshes are fetched once too, on the host, about 0.4 GB: `./scripts/setup-world-assets.sh`.
 
 ## In the apartment: looking, finding, walking
 
@@ -49,8 +49,9 @@ own grid, which the saved world needs to resume. A copy saved by an older canopy
 
 In the container, the demo runs the apartment with AMCL, Nav2 and the arm stack (MoveIt and the
 pick and place skills), canopy on the copy with the mock detector, and the executor. The mock
-detector needs no GPU. SAM 3.1 (5.6 GB, 8.5 GB while mapping) and the local model (about 7 GB) do
-not fit beside the simulator on a 12 GB GPU; Claude talks without either (see [Models](#models)).
+detector needs no GPU. The simulator takes about 1.3 GB of the GPU, the local model about 7 GB and
+SAM 3.1 about 2.2 GB: 16 GB hold all three, 12 GB leave the desktop too little. Claude talks without
+either (see [Models](#models)).
 
 ```bash
 ros2 launch g1_bringup bringup.launch.py mode:=localization nav:=true keepout:=true world:=apartment \
@@ -58,7 +59,7 @@ ros2 launch g1_bringup bringup.launch.py mode:=localization nav:=true keepout:=t
   moveit:=true manipulation:=true perception:=true detector:=mock activate_arm:=true \
   activate_arm_delay_s:=8.0 phrases:='mug_4=red mug,tray_1=wooden tray'
 ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock mock_still_frames:=true \
-  cameras:=head,chest segmenter:=true world_dir:=/root/data/worlds/nervros-apartment
+  cameras:=head,chest segmenter:=true sam3:=false world_dir:=/root/data/worlds/nervros-apartment
 ros2 launch g1_orchestration nervros_executor.launch.py hands_empty_on_attach:=true \
   learned_skills_dir:=/root/data/skills/g1 \
   arg_choices:='PickObject.object_id=mug_4;PickObject.phrase=red mug;PlaceInto.container_id=tray_1;PlaceInto.phrase=wooden tray;FindInView.phrase=mug|tray'
@@ -116,27 +117,28 @@ cargo run -p nervros-gui -- --profile ../g1_bringup/config/nervros/nervros.toml
 #### Segmenting
 
 By default Gemini's free tier outlines: 3.8 Flash in 5 to 30 s, up to 10 times a day, then
-Flash-Lite in about 2 s, coarser. The local server gives pixel masks from SAM 3.1 in about half a
-second (`./scripts/serve.sh canopy --detector sam3.1 --embedder none --describer none`, and
-"segment the floor with the local server"). On the apartment's renders, its floor masks matched the
-truth at IoU 0.95, and Flash-Lite's outlines at 0.80.
+Flash-Lite in about 2 s, coarser. The local service gives pixel masks from SAM 3.1 in under a
+second. `app` and `chat` leave it out, since 12 GB of GPU memory do not hold it beside the local
+model; start it in the container with `ros2 launch sam3_inference sam3_segmentation.launch.py` and
+say "segment the floor with the local service". On the apartment's renders, its floor masks matched
+the truth at IoU 0.97, and Flash-Lite's outlines at 0.80.
 
-SAM 3.1 does not fit on the GPU beside the local chat model: use it with a cloud chat model, or with
-none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s last command, with
-`segment "the floor" --backend service --out floor.jpg` in place of `chat`, segments once. Without
-`~/api_keys/gemini.env` (the bare key), only the local server segments.
+It works without a chat model too, from the command line: `./scripts/demos/nervros.sh --print
+chat`'s last command, with `segment "the floor" --backend service --out floor.jpg` in place of
+`chat`, segments once. Without `~/api_keys/gemini.env` (the bare key), only the local service
+segments.
 
 ### Things to ask: walking and the arm
 
 - "Follow me." The robot walks behind the person its cameras see, 1.5 m away unless you say
   otherwise, stands when they stand, and goes round corners the way they went. "Follow the cart two
-  metres behind it until it stops" works for anything canopy's detector can be asked for. It ends when
-  you say stop, after ten minutes, or once it has lost them for a minute. To try it in the simulator,
-  let somebody walk: `./scripts/demos/nervros.sh app actors:=apartment_person` (they set off two
-  minutes after the start; `apartment_cart` pushes a cart). In the test run behind the person the robot
-  kept a median 1.9 m and never came nearer than 1.45 m, with the person in view 99% of the time. The
-  G1 stops up to half a metre short of a walk's goal, which is why it stands a little farther off than
-  asked.
+  metres behind it until it stops" works for anything canopy's detector can be asked for. It ends
+  when you say stop, after ten minutes, or once it has lost them for a minute. To try it in the
+  simulator, let somebody walk: `./scripts/demos/nervros.sh app actors:=apartment_person` (they set
+  off two minutes after the start; `apartment_cart` pushes a cart). In the test run behind the
+  person the robot kept a median 1.9 m and never came nearer than 1.45 m, with the person in view
+  99% of the time. The G1 stops up to half a metre short of a walk's goal, which is why it stands a
+  little farther off than asked.
 - "Walk to the living room." The agent writes a plan, and a plan card appears with its steps. Arm
   the robot with the switch in the top bar, then approve the plan in the chat or the dock. That is
   the one approval: the agent never asks "shall I?" first, so deny what is wrong. The card follows
@@ -178,29 +180,32 @@ none from the command line. There, `./scripts/demos/nervros.sh --print chat`'s l
 
 ### Things to ask: the past
 
-- "What did you do yesterday afternoon?", "What happened in the bedroom since this morning?", "Where was
-  the clock last night?" `recall` answers by time, room or object, and says what holds now apart from
-  what held then.
-- "What has changed in the living room since lunch?" `changes` lists what moved, went missing, turned up
-  or was replaced, with a picture from before and after, and says what could not be checked. Tell it
-  when one is wrong: canopy believes you.
-- "Have you ever seen an umbrella?" For what is on no list, `search_views` looks through the pictures
-  canopy keeps from every stop, and says where the thing stood then. A look there confirms it.
-- "My backpack is on the desk." `tell_place` passes that on to canopy, which looks there first and trusts
-  a look more than the word.
-- "Forget what you saw in the bedroom today." deletes the pictures and the events of a room or a time,
-  after your approval: `nervros-cli forget` does the same from a terminal.
-- "Is anybody in the kitchen?" People are never mapped and never kept: canopy only knows where somebody
-  was seen in the last seconds, and both it and NervROS blur them in the pictures they keep.
+- "What did you do yesterday afternoon?", "What happened in the bedroom since this morning?", "Where
+  was the clock last night?" `recall` answers by time, room or object, and says what holds now apart
+  from what held then.
+- "What has changed in the living room since lunch?" `changes` lists what moved, went missing,
+  turned up or was replaced, with a picture from before and after, and says what could not be
+  checked. Tell it when one is wrong: canopy believes you.
+- "Have you ever seen an umbrella?" For what is on no list, `search_views` looks through the
+  pictures canopy keeps from every stop, and says where the thing stood then. A look there confirms
+  it.
+- "My backpack is on the desk." `tell_place` passes that on to canopy, which looks there first and
+  trusts a look more than the word.
+- "Forget this afternoon." deletes all of that time, what was said included. "Forget what you saw in
+  the bedroom." deletes the pictures that show it. You approve both, after reading how much goes;
+  `nervros-cli forget` does the same from a terminal, with the app closed.
+- "Is anybody in the kitchen?" People are never mapped and never kept: canopy only knows where
+  somebody was seen in the last seconds, and both it and NervROS blur them in the pictures they
+  keep.
 
 ### Things to ask: rules and corrections
 
 - "Never go into the study." and "Never carry a mug into the bedroom." become
   [keep-out zones](#keep-out-zones), the second one only while a hand holds a mug. "Stay out of the
-  office from 22:00 to 7:00" holds at those hours, and "go slowly in every hallway" follows the map as
-  rooms appear.
-- "From now on use your left hand for mugs." and "Never pick anything up at night." become rules, which
-  every plan is checked against: one that breaks a rule comes back with the rule's name.
+  office from 22:00 to 7:00" holds at those hours, and "go slowly in every hallway" follows the map
+  as rooms appear.
+- "From now on use your left hand for mugs." and "Never pick anything up at night." become rules,
+  which every plan is checked against: one that breaks a rule comes back with the rule's name.
 - "This time use your left hand" is kept nowhere.
 - What is kept is shown first, with where and until when it holds. The Agent tab lists the rules and
   notes, the World tab the zones, each with a button that ends it.
@@ -297,9 +302,9 @@ https://github.com/user-attachments/assets/3176b4dd-79dc-41d9-a13b-8f13cce7205a
 
 The `fetch` variant runs the arm's detector on SAM 3.1 and the right hand's grasps on GraspGenX,
 both in TensorRT beside the stack (`--print` lists every pane), and Claude Haiku 5.5 as the agent:
-the GPU has no room left for the local model. Five scanned objects stand where the kept map has never
-seen them: a small box on the kitchen counter, a toy elephant on the TV cabinet, an action figure and
-a green toy dinosaur on the two nightstands, and an orange toy robot on the office desk.
+12 GB have no room for the local model beside them. Five scanned objects stand where the kept map
+has never seen them: a small box on the kitchen counter, a toy elephant on the TV cabinet, an action
+figure and a green toy dinosaur on the two nightstands, and an orange toy robot on the office desk.
 
 - "Find the orange toy robot: look on the nightstands first, then on the office desk, and put it on
   the dining table": a program looks from the places in front of each surface in that order, then
@@ -327,26 +332,27 @@ A plan comes as a card with its steps, before anything moves.
 - **Edit**, on the card, changes a step's argument or drops or moves a step. The changed plan is
   checked again before you can approve it.
 - The check also covers keep-out zones and steps that take an earlier step's result.
-- What only you know is asked, with buttons to choose from: "Walk forward." asks how far, "pick up the
-  mug" asks which one when several fit, and "pick it up" as the first thing you say asks what "it" is.
-- A pick's card says whether the hand gets there from where the robot will stand: it "gets to" the mug,
-  "only just gets to" it or "does not get to" it, and why, such as "it stands 0.45 m in from the edge of
-  the dining table on that side". It is checked again when the robot has arrived.
+- What only you know is asked, with buttons to choose from: "Walk forward." asks how far, "pick up
+  the mug" asks which one when several fit, and "pick it up" as the first thing you say asks what
+  "it" is.
+- A pick's card says whether the hand gets there from where the robot will stand: it "gets to" the
+  mug, "only just gets to" it or "does not get to" it, and why, such as "it stands 0.45 m in from
+  the edge of the dining table on that side". It is checked again when the robot has arrived.
 - You can answer a card in words: "no, turn right instead" comes back as a changed plan to approve.
-- "Go to the office. If that fails, stop there and tell me why." ends at the first failure: the agent
-  looks into it and tells you, and nothing more moves until you say so.
+- "Go to the office. If that fails, stop there and tell me why." ends at the first failure: the
+  agent looks into it and tells you, and nothing more moves until you say so.
 
 https://github.com/user-attachments/assets/85774bca-b1a2-4f62-b0fc-e8783486f8da
 
 In the clip `FindInView` for the tray had worked once in five, and the scene check's doubt, "there
 is no tray in the current view", shows on the card before anything moves.
 
-After each step the mission waits a moment for its work to be judged: whether the robot stands where the
-walk should have ended, and whether the hand holds what the pick was for. A step that says it worked
-and did not is a failure there, not at the end. What nothing can judge goes on and is reported as
-unchecked. A failed step's report lists what was measured over it: the stack's error, how far the hand
-closed, the force in the fingers, where the object was before and after, and whether the same step again
-can help.
+After each step the mission waits a moment for its work to be judged: whether the robot stands where
+the walk should have ended, and whether the hand holds what the pick was for. A step that says it
+worked and did not is a failure there, not at the end. What nothing can judge goes on and is
+reported as unchecked. A failed step's report lists what was measured over it: the stack's error,
+how far the hand closed, the force in the fingers, where the object was before and after, and
+whether the same step again can help.
 
 Approving a tool that does not move the robot, such as a parameter change, can cover the rest of
 the session (Allow for session). What moves the robot asks every time. When the app closes with a
@@ -399,8 +405,8 @@ or onto the line from the shoulder to it, within 0.48 m of the shoulder and at 6
 usual speed.
 
 - "Point at the kettle on the kitchen counter with your right hand" has no skill, so the agent
-  teaches `PointAt`. The
-  executor checks it, and you approve the teaching, then the plan with its first try.
+  teaches `PointAt`. The executor checks it, and you approve the teaching, then the plan with its
+  first try.
 - `MoveHand` takes a `target` or a robot `frame`, never both. Models sometimes give it both, or an
   object's id as the frame; the executor finds that only when the step runs, so that first try
   fails and the agent teaches the skill again.
@@ -409,9 +415,9 @@ usual speed.
 - A taught skill holds no authority of its own: the mission takes the arm as for any arm skill,
   and a stop cancels its MoveIt goal.
 - The Library tab lists the taught skills with Forget. Whether one earns its place can be tried:
-  `nervros-cli worth --skill PointAt <suite> --live` runs the suite's tasks with it and without it, and
-  the tab shows the verdict beside the skill. The same works for a saved program (`--program`) and a
-  note (`--note`).
+  `nervros-cli worth --skill PointAt <suite> --live` runs the suite's tasks with it and without it,
+  and the tab shows the verdict beside the skill. The same works for a saved program (`--program`)
+  and a note (`--note`).
 
 Gemini 3.5 Flash-Lite answered in the programs and teaching clips, the local Qwen3.5-9B in the
 search.
@@ -445,8 +451,8 @@ Then:
 ```
 
 The G1's profile names the speech node in its `[voice]` section, so the button is always there;
-without `voice:=true`, a press says that `/speech/listen` is not available. Another microphone, such as the
-robot's own, needs a node that publishes it on `/audio/raw` as the
+without `voice:=true`, a press says that `/speech/listen` is not available. Another microphone, such
+as the robot's own, needs a node that publishes it on `/audio/raw` as the
 [speech node's README](https://github.com/Adyansh04/nervros/blob/main/apps/nervros-speech/README.md)
 describes.
 
@@ -565,9 +571,9 @@ is checked again when it runs.
 
 A zone can also hold only while a hand carries something ("never carry a mug into the bedroom"), at
 some hours ("stay out of the office from 22:00 to 7:00"), in every room of a kind, those found later
-included ("go slowly in every hallway"), or for one walk ("go slowly this once"). Zones added in chat,
-but for those of one walk, are kept for the next session, in `~/.local/state/nervros/zones/`, one file
-per robot; the profile's own (`[[geofence.zone]]`) stay until the profile changes.
+included ("go slowly in every hallway"), or for one walk ("go slowly this once"). Zones added in
+chat, but for those of one walk, are kept for the next session, in `~/.local/state/nervros/zones/`,
+one file per robot; the profile's own (`[[geofence.zone]]`) stay until the profile changes.
 
 ## The executor
 
@@ -593,8 +599,8 @@ timeouts and retries.
   model look at what is in view and save it, for a table somebody else changed.
 - NervROS runs some steps itself through Nav2 and MoveIt, beside these: a route through places
   without stopping (`WalkRoute`), a walk along canopy's lanes (`WalkGraph`), following (`Follow`), a
-  wait, a short straight hand move (`HandLine`) and a grip. The executor lends NervROS the arms or the
-  base for such a step (`~/lend_resources`) and takes them back after it; while they are lent it
+  wait, a short straight hand move (`HandLine`) and a grip. The executor lends NervROS the arms or
+  the base for such a step (`~/lend_resources`) and takes them back after it; while they are lent it
   refuses missions and driving by hand. `StopAll` cancels these steps' goals too.
 - The launch file also starts `nervros_watchdog`, which cancels a step NervROS runs itself when
   NervROS goes quiet with it running, two seconds after its last word.
@@ -674,11 +680,10 @@ the recent ones, and Resume carries one on; from the command line, use
 
 Haiku holds 90k tokens here (past 100k its price rises fivefold), and the local model 32k. The
 status bar shows how full the latest request was, and how many model calls the session made, with
-the share read from the prompt cache. Before the
-conversation fills, the results of earlier requests are cut to a line; if that is not enough, the
-model sums up the older part as goal, done, open and facts. `/compact` in the message box condenses
-it at once, and right-clicking one of your messages condenses everything up to it. Replies stream
-into the chat as they are written.
+the share read from the prompt cache. Before the conversation fills, the results of earlier requests
+are cut to a line; if that is not enough, the model sums up the older part as goal, done, open and
+facts. `/compact` in the message box condenses it at once, and right-clicking one of your messages
+condenses everything up to it. Replies stream into the chat as they are written.
 
 For the G1's rare troubles the agent has skills: short procedures in
 `g1_bringup/config/nervros/skills/` that it reads when one fits. They cover Nav2 that never came up,
@@ -709,8 +714,7 @@ cargo run -p nervros-cli -- --profile ../g1_bringup/config/nervros/nervros.toml 
 ```
 
 - Each case runs in a fresh session with every approval granted, so `--live` is required and is
-  only for the simulator. The robot carries its place and
-  what it holds from case to case.
+  only for the simulator. The robot carries its place and what it holds from case to case.
 - Moves and turns are judged on where the simulator says the pelvis is, not on the robot's own
   estimate.
 - The report lands in `~/.local/state/nervros/evals/`. It gives each model's pass rate with its
@@ -729,8 +733,8 @@ Other suites sit beside it:
 
 - `eval/asking.toml` pairs requests that leave something open with ones that do not, and counts the
   questions not asked and those not needed.
-- `eval/corrections.toml` corrects the robot, gives it rules and takes them back: what holds from now
-  on must be kept and applied, and what is said once must not.
+- `eval/corrections.toml` corrects the robot, gives it rules and takes them back: what holds from
+  now on must be kept and applied, and what is said once must not.
 - `eval/memory.toml` tells the robot a day it has lived through and asks about it in new sessions.
 - `eval/failures.toml` lets a step fail in six ways and wants the cause named.
 - `eval/pointing.toml` is for `nervros-cli worth`, which tries tasks with and without a skill you
@@ -770,7 +774,7 @@ start-up.
   once $95 of the key's $100 is spent, and the free models below take over.
   `nervros-cli models` prints the spend. Over the 82 cases of the apartment suite and its held-out
   twin, against a recorded robot, Haiku does 97% of the trials right, in 5 s and for about 0.2 cents
-  each, and the local model 89%, in 8 s.
+  each, and the local model 88%, in 7 s.
 
 - With Gemini's key in `~/api_keys/gemini.env`, its free tier outlines for `segment`, points
   for `point` and advises the planner. Without it those fall back or stay off, and the rest runs
@@ -780,11 +784,11 @@ start-up.
   plan whose steps have failed before. Its free 20 requests a day are split by use (10, 6 and 4),
   and a use whose share is spent goes to the Flash-Lites, then Gemma 4, then the local model. A
   check's "no" flags a success; its "yes" never clears what the world model found missing.
-- After Claude, or without its key, the local model talks and looks. When it is not running, as
-  when SAM 3.1 holds the GPU (the two do not fit in 16 GB beside the simulator), free models
-  elsewhere do: Gemini 3.5 and 3.1 Flash-Lite, then Nemotron 3 Super on OpenRouter's free tier (with
-  `~/api_keys/openrouter.key`, then a second key in `~/api_keys/openrouter_2.key`; NervROS refuses any
-  model there that is not free), then Gemma 4.
+- After Claude, or without its key, the local model talks and looks. When it is not running, as when
+  SAM 3.1 has its place on a 12 GB GPU, free models elsewhere do: Gemini 3.5 and 3.1 Flash-Lite,
+  then Nemotron 3 Super on OpenRouter's free tier (with `~/api_keys/openrouter.key`, then a second
+  key in `~/api_keys/openrouter_2.key`; NervROS refuses any model there that is not free), then
+  Gemma 4.
 - Each Flash-Lite takes 10 requests a minute and 250 a day here, and Gemma 16K input tokens a
   minute, which one or two agent calls use up. When every model is at its limit for the minute, a
   turn waits for the first to free up.

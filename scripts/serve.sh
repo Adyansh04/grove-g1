@@ -44,8 +44,8 @@ case "$server" in
         ;;
     canopy)
         require "$CANOPY_HOME/.venv/bin/python" workspace/src/canopy/servers/setup.sh
-        # The offline describer's 4 GB fit beside YOLOE but not beside SAM 3.1 and the simulator: it
-        # starts with YOLOE or a --describer list naming openai; otherwise one left up stops.
+        # The offline describer takes 4 GB of the GPU: it starts with YOLOE or a --describer list
+        # naming openai; otherwise one left up stops.
         describers=""
         detector=""
         previous=""

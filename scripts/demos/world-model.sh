@@ -65,8 +65,7 @@ case "$VARIANT" in
         ;;
     real)
         container bringup "$BRINGUP"
-        # SAM 3.1 (in TensorRT, started by the launch) leaves no room for the offline describer on a
-        # 12 GB GPU; the server only embeds and describes.
+        # The launch starts SAM 3.1 itself; the server only embeds and describes.
         host server "./scripts/serve.sh canopy --describer gemini"
         container canopy "wait_for_port 'the semantic server' 5561 && $CANOPY detector:=true describe:=true$LAUNCH_ARGS"
         container explore "$EXPLORE"

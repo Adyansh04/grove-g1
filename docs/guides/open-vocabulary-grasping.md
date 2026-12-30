@@ -28,7 +28,7 @@ ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
   odometry:=ground_truth moveit:=true manipulation:=true perception:=true detector:=mock
 ```
 
-With the real models, once the server below is running:
+With the real model, once it is exported ([below](#the-detector)):
 
 ```bash
 ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
@@ -41,9 +41,9 @@ cylinder, so "white cup" finds nothing, where Grounded SAM 2 would take it anywa
 for colours ("red mug" is never a yellow one).
 
 `perception:=true` makes the object-pose source take measured poses instead of the simulator's. It
-also raises how old a pose the skills accept from 1 s to 8 s, because the detector answers in
-seconds. Each phrase costs the server a model pass, so ask only for what the task needs; the
-mission trees narrow the list themselves.
+also raises how old a pose the skills accept from 1 s to 8 s, because a detector looks once a second
+at most and the slowest answer in seconds. Each phrase costs time, so ask only for what the task
+needs; the mission trees narrow the list themselves.
 
 Objects arrive on `/objects` as `<phrase>_<index>`, such as `red_block_0`. The bare phrase,
 `red_block`, is an alias for the first object seen alone under that phrase, held until its track
@@ -75,15 +75,17 @@ first start on a GPU it builds TensorRT engines from them, in about two minutes,
 about a second after that.
 
 The engines take about 2.2 GB of VRAM on top of the simulator's. On an RTX 5080 a request takes
-about 42 ms with one phrase, 55 ms with six and 132 ms with 34. Checked against Meta's PyTorch SAM 3.1 on
-the same frames of the grasping table, every instance matched at a mean mask IoU of 0.999 and
+about 42 ms with one phrase, 55 ms with six and 132 ms with 34. Checked against Meta's PyTorch SAM
+3.1 on the same frames of the grasping table, every instance matched at a mean mask IoU of 0.999 and
 scores within 0.015 of each other. Run it on frames from a new scene before trusting the detector
 there.
 
-## The protocol
+## The protocol of the host servers
 
-msgpack, with `msgpack_numpy` for the arrays, over a ZeroMQ REQ/REP socket, the same shape the
-GR00T policy server uses. A request is `{"endpoint": <name>, "data": {...}}`.
+The vision server and canopy's semantic server, either of which can
+[stand in for SAM 3.1](#swapping-the-model), speak msgpack, with `msgpack_numpy` for the arrays,
+over a ZeroMQ REQ/REP socket, the same shape the GR00T policy server uses. A request is
+`{"endpoint": <name>, "data": {...}}`.
 
 | Endpoint | Data | Reply |
 |---|---|---|
@@ -115,11 +117,11 @@ and live in the tabletop world:
 | Found by name: precision, recall (threshold) | 1.00, 0.83 (0.4) | 0.93, 0.88 (0.4) | 1.00, 0.66 (0.3) |
 | Mask IoU | 0.98 | 0.97 | 0.88 |
 | "red mug" asked of a yellow one | refused, every time | matched, every time | matched 3 % |
-| Time a request, GPU memory | 0.53 s, 5.6 GB | 0.74 s, 3.2 GB | 23 ms, 1 GB |
-| Live: detections a second, pose error | 0.8-1.0, 2.2 mm | 0.4, 2.2 mm | |
+| Time a request, GPU memory | 42 ms with one phrase, 132 ms with 34, 2.2 GB | 0.74 s, 3.2 GB | 23 ms, 1 GB |
+| Live: detections a second (at most 1, `detect_rate_hz`), pose error | 1.0, 2 mm | 0.4, 2.2 mm | |
 
-SAM 3.1 is the default for its masks and for reading a description; Grounded SAM 2 is as good on a
-bare name at about half the memory. YOLOE wants `box_threshold` 0.3 and misses a third of the
+SAM 3.1 is the default for its masks, for reading a description and for its speed; Grounded SAM 2 is
+as good on a bare name. YOLOE wants `box_threshold` 0.3 and misses a third of the
 objects close up, but it is fast enough to run on every frame.
 
 ## Grasps

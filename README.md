@@ -36,8 +36,8 @@ adds the arms, lives on the
 - **World model.** [canopy](https://github.com/Adyansh04/canopy) explores a building until its
   cameras have seen every room. It keeps the rooms, the objects in them and the camera coverage on
   the SLAM map, so missions name their targets ("the dustbin in the office") instead of carrying
-  coordinates. On a patrol it tells what was moved, taken away or put down since the last one, and it
-  finds in its old pictures what nobody had asked it to look for.
+  coordinates. On a patrol it tells what was moved, taken away or put down since the last one, and
+  it finds in its old pictures what nobody had asked it to look for.
 - **Talking to it.** [NervROS](https://github.com/Adyansh04/nervros) looks through the cameras,
   asks canopy where things are, and turns what you ask into missions you approve.
   `nervros_executor` checks and runs them with the same skills as the hand-written trees. It keeps

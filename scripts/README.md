@@ -12,7 +12,7 @@ real G1 ([docs/guides/real-robot.md](../docs/guides/real-robot.md)).
 | `demos/*.sh` | One launcher per guide in [`docs/guides/`](../docs/guides). Opens a demo's commands in split panes. `stop` ends it. |
 | `serve.sh` | Starts a model server on the host: `groot` (5555), `vision` (5560) or `canopy` (5561). |
 | `setup-groot.sh`, `setup-vision.sh` | Installs the matching model server on the host. Both are optional: every simulator test runs on the mock engine or detector instead. |
-| `setup-world-assets.sh` | Fetches the apartment world's meshes and textures into `workspace/assets/`. Only `world:=apartment` needs them. |
+| `setup-world-assets.sh` | Fetches the meshes and textures of the furnished worlds into `workspace/assets/`: `apartment`, `studio`, `home` and `warehouse`, and with `--houses` the `house_*` ones. |
 | `lib/panes.sh` | Shared by the demo launchers: argument parsing, the pane layout, and waiting for the stack. |
 
 ## The real G1

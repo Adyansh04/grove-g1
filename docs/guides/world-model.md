@@ -6,13 +6,13 @@ which `g1_bringup/launch/world_model.launch.py` wires to the G1's topics. An exp
 the robot through the building until the camera has seen what it can. Missions then name their
 targets ("the dustbin in the office") instead of carrying coordinates.
 
-`./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left
-running, then opens a section's commands at once, in split panes of tilix (a window each in
-another terminal). `world:=home`, or any world of the table below, picks another building than the
-apartment; each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an older canopy
-saved is refused with the command that upgrades it). `stop` ends it, and
-`--print` lists the commands instead. Other arguments after the section, such as `rviz:=false`
-or `strategy:=two_pass`, go to both launches.
+`./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left running,
+then opens a section's commands at once, in split panes of tilix (a window each in another
+terminal). `world:=home`, or any world of the table below, picks another building than the
+apartment; each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an
+older canopy saved is refused with the command that upgrades it). `stop` ends it, and `--print`
+lists the commands instead. Other arguments after the section, such as `rviz:=false` or
+`strategy:=two_pass`, go to both launches.
 
 ## In simulation, with ground-truth masks
 
@@ -20,7 +20,7 @@ These worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<worl
 
 | World | Rooms | Objects | What it tests |
 |---|---|---|---|
-| `studio` | 3 | 31 | a small flat for quick runs, explored in five minutes: a living room and kitchen in one open space, a laden table with room to move it, twins, things that hide others |
+| `studio` | 3 | 31 | a small flat for quick runs, explored in six minutes: a living room and kitchen in one open space, a laden table with room to move it, twins, things that hide others |
 | `apartment` | 6 | 52 | rooms off one hallway, furnished |
 | `home` | 7 | 57 | an irregular flat: L-shaped and angled rooms, an open kitchen, a bent corridor |
 | `warehouse` | 3 | 83 | a hall of racks and pallets with a loading dock, a break room and an office |
@@ -247,11 +247,11 @@ per camera asks SAM 3.1 about the frames the robot took standing still and the s
 embeddings, each object gets a name and a caption, and a room whose objects do not settle its type
 is typed from those frames.
 
-SAM 3.1's engines and SigLIP 2 take about 3.5 GB of VRAM. Beside the simulator on a 12 GB GPU that
-leaves no room for the offline describer (Qwen3.5-4B in llama.cpp, about 4 GB), hence
-`--describer gemini`; past Gemini's daily limits, an object keeps its detector's word. YOLOE-26
-needs about 1.7 GB with SigLIP 2 and leaves room for the offline describer: serve with
-`./scripts/serve.sh canopy --detector yoloe`, which starts the offline VLM first, and launch with
+SAM 3.1's engines and SigLIP 2 take about 3.6 GB of VRAM, the simulator 1.3 GB. The offline
+describer (Qwen3.5-4B in llama.cpp) takes 4 GB more: `--describer gemini,openai` starts it and has
+it answer past Gemini's daily limits. Without it, an object then keeps its detector's word. YOLOE-26
+needs about 1.7 GB with SigLIP 2: serve with `./scripts/serve.sh canopy --detector yoloe`, which
+starts the offline VLM first, and launch with
 `detector_params:=/root/workspace/src/canopy/canopy_perception/config/detector_yoloe.yaml sam3:=false`.
 
 The acceptance test (`g1_bringup`'s `test_explore_apartment`) runs this way with

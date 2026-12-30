@@ -19,8 +19,9 @@ from 1 to it.
 
 CUDA 13 and TensorRT 11 (`libnvinfer-dev`, `libnvonnxparsers-dev`), which the dev image installs
 from NVIDIA's apt repository. TensorRT 10, as on JetPack 6, builds the graphs as strongly typed
-networks. Without CUDA and TensorRT the two headers that need neither are installed, and
-`tensorrt_engine_WITH_CUDA` tells the packages that find this one.
+networks. Without CUDA and TensorRT only the headers that need neither can be used
+(`cuda_failure.hpp`, `lazy_model.hpp`, `served_model.hpp`), and `tensorrt_engine_WITH_CUDA` tells
+the packages that find this one.
 
 ## Tests
 
@@ -28,4 +29,4 @@ networks. Without CUDA and TensorRT the two headers that need neither are instal
 ./scripts/manage.sh test tensorrt_engine
 ```
 
-runs `LazyModel`'s tests, which need no GPU.
+runs `LazyModel`'s and `ServedModel`'s tests, which need no GPU.
