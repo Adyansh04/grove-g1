@@ -14,7 +14,7 @@ request_adapters:
 response_adapters:
   - default_planning_response_adapters/AddTimeOptimalParameterization
   - default_planning_response_adapters/ValidateSolution
-  # Behind ValidateSolution, which would refuse the touch the trajectory then begins with.
+  # Behind AddTimeOptimalParameterization, which has the trajectory begin at once.
   - g1_moveit_config/FromMeasuredStart
   - default_planning_response_adapters/DisplayMotionPath
 

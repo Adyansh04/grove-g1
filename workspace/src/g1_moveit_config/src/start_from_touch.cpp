@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <moveit/collision_detection/collision_common.hpp>
 #include <moveit/robot_state/conversions.hpp>
 #include <moveit/robot_trajectory/robot_trajectory.hpp>
 #include <pluginlib/class_list_macros.hpp>
 #include <random>
 #include <rclcpp/logging.hpp>
+#include <string>
 #include <vector>
 
 namespace g1_moveit_config
@@ -15,14 +17,24 @@ namespace g1_moveit_config
 namespace
 {
 
+using collision_detection::CollisionResult;
+using planning_scene::PlanningScene;
+
+// m. An arm sags a millimetre or two into a touch. One that is not clear of it when the points that
+// touch have moved this far is no sagged arm, and its start is left for MoveIt to refuse.
+constexpr double kShallowM = 0.01;
 // How far round the touch is searched, rad a joint, nearest first, and how often at each distance:
 // a check takes a fraction of a millisecond.
-constexpr std::array<double, 4> kReachRad = { 0.02, 0.05, 0.10, 0.15 };
-constexpr int                   kTries    = 50;
+constexpr std::array<double, 2> kReachRad = { 0.01, 0.02 };
+constexpr int                   kTries    = 200;
 // Twice as far as it had to go, or the arm sags back into the touch.
 constexpr double kFurther = 2.0;
+// rad a joint between two states checked on the way out.
+constexpr double kCheckEveryRad = 0.005;
 // rad/s. Slower than any planned motion: the arm may lean on what it touches.
 constexpr double kStepRadps = 0.2;
+// More than any touch near its edge has: two meshes touch in a contact for each pair of triangles.
+constexpr std::size_t kMaxContacts = 1000;
 
 rclcpp::Logger logger() { return rclcpp::get_logger("start_from_touch"); }
 
@@ -39,28 +51,111 @@ double farthest(
     return most;
 }
 
+/// Every contact of @p group in @p state.
+CollisionResult::ContactMap contactsOf(
+    const PlanningScene& scene, const moveit::core::RobotState& state, const std::string& group)
+{
+    collision_detection::CollisionRequest request;
+    request.group_name            = group;
+    request.contacts              = true;
+    request.max_contacts          = kMaxContacts;
+    request.max_contacts_per_pair = kMaxContacts;
+    CollisionResult result;
+    scene.checkCollision(request, result, state);
+    return result.contacts;
+}
+
+/// The farthest a point of the robot that touches something in @p from has moved in @p to, m.
+double travel(
+    const CollisionResult::ContactMap& touching, const moveit::core::RobotState& from,
+    const moveit::core::RobotState& to)
+{
+    double most = 0.0;
+    for (const auto& [pair, contacts] : touching)
+    {
+        for (const std::string& name : { pair.first, pair.second })
+        {
+            const moveit::core::AttachedBody* held = from.getAttachedBody(name);
+            const moveit::core::LinkModel*    link = held != nullptr ?
+                                                         held->getAttachedLink() :
+                                                     from.getRobotModel()->hasLinkModel(name) ?
+                                                         from.getRobotModel()->getLinkModel(name) :
+                                                         nullptr;
+            if (link == nullptr)
+            {
+                continue;
+            }
+            const Eigen::Isometry3d moved =
+                to.getGlobalLinkTransform(link) * from.getGlobalLinkTransform(link).inverse();
+            for (const collision_detection::Contact& contact : contacts)
+            {
+                most = std::max(most, ((moved * contact.pos) - contact.pos).norm());
+            }
+        }
+    }
+    return most;
+}
+
+/// Whether the way from @p from to @p to only leaves what @p group touches at its start: nothing
+/// else is met on it, and no touch grows.
+bool leavesOnly(
+    const PlanningScene& scene, const moveit::core::RobotState& from,
+    const moveit::core::RobotState& to, const std::string& group,
+    const CollisionResult::ContactMap& touching)
+{
+    const moveit::core::JointModelGroup* joints = from.getJointModelGroup(group);
+    const int                            steps =
+        std::max(1, static_cast<int>(std::ceil(farthest(from, to, *joints) / kCheckEveryRad)));
+    moveit::core::RobotState here(from);
+    for (int step = 1; step <= steps; ++step)
+    {
+        from.interpolate(to, static_cast<double>(step) / steps, here, joints);
+        here.update();
+        for (const auto& [pair, contacts] : contactsOf(scene, here, group))
+        {
+            // Counted: the depth of two meshes is that of one pair of triangles, and jumps about.
+            const auto before = touching.find(pair);
+            if (before == touching.end() || contacts.size() > before->second.size())
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 std::optional<moveit::core::RobotState> clearOfTouch(
-    const planning_scene::PlanningScene& scene, const moveit::core::RobotState& touching,
-    const std::string& group)
+    const PlanningScene& scene, const moveit::core::RobotState& touching, const std::string& group)
 {
     const moveit::core::JointModelGroup* joints = touching.getJointModelGroup(group);
     if (joints == nullptr)
     {
         return std::nullopt;
     }
+    const CollisionResult::ContactMap at_start = contactsOf(scene, touching, group);
     // One seed: the same touch is always left the same way.
     std::mt19937                           random(1);
     std::uniform_real_distribution<double> aside(-1.0, 1.0);
     std::vector<double>                    from;
     touching.copyJointGroupPositions(joints, from);
-    std::vector<double>      to(from.size());
-    moveit::core::RobotState state(touching);
-    const auto               clear = [&](const std::vector<double>& positions) {
+    std::vector<double> to(from.size());
+    // The state at a share of the way to `to`, where it is clear and the way there allowed.
+    const auto stepped = [&](double share) -> std::optional<moveit::core::RobotState> {
+        std::vector<double> positions(from.size());
+        std::ranges::transform(from, to, positions.begin(), [share](double a, double b) {
+            return a + (share * (b - a));
+        });
+        moveit::core::RobotState state(touching);
         state.setJointGroupPositions(joints, positions);
         state.update();
-        return state.satisfiesBounds(joints) && !scene.isStateColliding(state, group);
+        if (state.satisfiesBounds(joints) && !scene.isStateColliding(state, group) &&
+            leavesOnly(scene, touching, state, group, at_start))
+        {
+            return state;
+        }
+        return std::nullopt;
     };
     for (const double reach : kReachRad)
     {
@@ -69,20 +164,13 @@ std::optional<moveit::core::RobotState> clearOfTouch(
             std::ranges::transform(from, to.begin(), [&](double position) {
                 return position + (reach * aside(random));
             });
-            if (!clear(to))
+            const auto clear = stepped(1.0);
+            if (!clear || travel(at_start, touching, *clear) > kShallowM)
             {
                 continue;
             }
-            std::vector<double> further(from.size());
-            std::ranges::transform(from, to, further.begin(), [](double a, double b) {
-                return a + (kFurther * (b - a));
-            });
-            if (!clear(further))
-            {
-                state.setJointGroupPositions(joints, to);
-                state.update();
-            }
-            return state;
+            const auto further = stepped(kFurther);
+            return further ? further : clear;
         }
     }
     return std::nullopt;
@@ -134,10 +222,9 @@ void FromMeasuredStart::adapt(
     {
         return;
     }
-    here.zeroVelocities();
-    here.zeroAccelerations();
-    res.trajectory->addPrefixWayPoint(here, 0.0);
-    res.trajectory->setWayPointDurationFromPrevious(1, away / kStepRadps);
+    // Time to get there, not a point of the plan's own where the arm is: MoveIt checks a plan's
+    // points again as it runs, and would stop the arm at one in the touch.
+    res.trajectory->setWayPointDurationFromPrevious(0, away / kStepRadps);
 }
 
 }  // namespace g1_moveit_config

@@ -1,7 +1,9 @@
 // A torso and an arm of two links that swings into it: the start of a plan in a touch.
 
+#include <geometric_shapes/shapes.h>
 #include <gtest/gtest.h>
 
+#include <Eigen/Geometry>
 #include <memory>
 #include <moveit/planning_scene/planning_scene.hpp>
 #include <moveit/robot_state/conversions.hpp>
@@ -15,9 +17,11 @@ namespace
 {
 
 constexpr const char* kArm = "arm";
-// rad the shoulder turns towards the torso: its upper arm just touches, and it is deep inside.
-constexpr double kTouch = 0.386;
-constexpr double kDeep  = 1.2;
+// rad the shoulder turns towards the torso: its upper arm just touches, is pushed in further than
+// an arm sags, and is deep inside.
+constexpr double kTouch  = 0.386;
+constexpr double kPushed = 0.45;
+constexpr double kDeep   = 1.2;
 
 geometry_msgs::msg::Pose at(double x, double y)
 {
@@ -113,23 +117,43 @@ TEST_F(StartFromTouch, APlanBeginsClearOfTheTouchAndTheArmGetsThereFirst)
     const moveit::core::RobotState start = startOf(stepped());
     EXPECT_FALSE(scene_->isStateColliding(start, kArm));
     EXPECT_LT(shoulderOf(start), kTouch);
-    EXPECT_NEAR(shoulderOf(start), kTouch, 0.3);
+    // Within the 0.05 rad MoveIt allows between the arm and a plan's first point.
+    EXPECT_NEAR(shoulderOf(start), kTouch, 0.04 + 1e-9);
 
+    // No point of the plan is in the touch: MoveIt would stop the arm there.
     const auto trajectory = planned(start).trajectory;
-    ASSERT_EQ(trajectory->getWayPointCount(), 3U);
-    EXPECT_NEAR(shoulderOf(trajectory->getWayPoint(0)), kTouch, 1e-9);
-    EXPECT_NEAR(shoulderOf(trajectory->getWayPoint(1)), shoulderOf(start), 1e-9);
+    ASSERT_EQ(trajectory->getWayPointCount(), 2U);
+    EXPECT_NEAR(shoulderOf(trajectory->getWayPoint(0)), shoulderOf(start), 1e-9);
     // No joint faster than 0.2 rad/s out of the touch.
     EXPECT_GE(
-        trajectory->getWayPointDurationFromPrevious(1),
+        trajectory->getWayPointDurationFromPrevious(0),
         (kTouch - shoulderOf(start)) / 0.2 - 1e-9);
+    EXPECT_GT(trajectory->getWayPointDurationFromStart(0), 0.0);
 }
 
-TEST_F(StartFromTouch, AnArmDeepInsideSomethingIsLeftForMoveItToRefuse)
+TEST_F(StartFromTouch, AnArmPushedIntoSomethingIsLeftForMoveItToRefuse)
 {
-    stand(kDeep);
+    for (const double shoulder : { kPushed, kDeep })
+    {
+        stand(shoulder);
+        ASSERT_TRUE(scene_->isStateColliding(kArm));
+        EXPECT_NEAR(shoulderOf(startOf(stepped())), shoulder, 1e-9);
+    }
+}
+
+TEST_F(StartFromTouch, ATouchWithSomethingOnTheOtherSideIsNotLeftIntoThat)
+{
+    // A wall a hair from the upper arm, on the side away from the torso.
+    stand(kTouch);
+    const moveit::core::RobotState& here = scene_->getCurrentState();
+    Eigen::Isometry3d               wall = here.getGlobalLinkTransform("upper");
+    wall.translate(Eigen::Vector3d(0.0125, 0.15, 0.0));
+    scene_->getWorldNonConst()->addToObject(
+        "wall",
+        std::make_shared<const shapes::Box>(0.004, 0.3, 0.4),
+        wall);
     ASSERT_TRUE(scene_->isStateColliding(kArm));
-    EXPECT_NEAR(shoulderOf(startOf(stepped())), kDeep, 1e-9);
+    EXPECT_NEAR(shoulderOf(startOf(stepped())), kTouch, 1e-9);
 }
 
 TEST_F(StartFromTouch, APlanAskedForFromAnotherPlaceKeepsItsStart)

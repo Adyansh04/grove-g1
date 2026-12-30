@@ -1,8 +1,9 @@
 # g1_moveit_config
 
 MoveIt 2 planning for the G1's two 7-DoF arms and its hands, Dex3 or Inspire RH56DFQ, layered on
-the controllers the control stack already runs. `ament_cmake`. Configuration and launch only: `move_group` and
-`servo_node` are upstream.
+the controllers the control stack already runs. `ament_cmake`. Configuration, launch files and two
+adapters for `move_group`'s planning pipeline, which have an arm that sagged into a touch step out of
+it before a plan; `move_group` and `servo_node` themselves are upstream.
 
 ```mermaid
 flowchart LR
@@ -239,6 +240,7 @@ other. `test_robot_model` asserts those stay enabled.
 |---|---|---|
 | `test_moveit_config_drift` | no | This package against `g1_controllers`' controller config and `g1_description`'s hand clamps, for both hand models. The hands' postures and the dual-arm group. The composite-group solver rule. The octomap sensor config. |
 | `test_robot_model_dex3`, `test_robot_model_inspire` | no | Per hand model: the planning frame. No hand or waist joints in an arm group. The collision matrix's adjacent, cross-arm and thumb-to-fingertip pairs. The end effectors and the named poses, the hands' free of self-collision. |
+| `test_start_from_touch` | no | The two adapters: an arm in a slight touch steps out of it, slowly and into nothing else; one pushed into something is left for MoveIt to refuse. |
 | `test_launch_threading` | no | What `g1_bringup`'s `moveit:=true` branch stages, the RViz choice, and that a workspace without this package still launches. |
 | `test_octomap_blocks_a_plan` | yes | The octomap fills from the LiDAR and MoveIt collision-checks against it: a reach into a mapped obstacle is rejected, with `<octomap>` named in the contact. |
 | `test_moveit_lowcmd` | yes | MoveIt with the pelvis unpinned. Every motor claimed before the acquire. The freeze traded for the trajectory controller and back. Both arms moving without the balance policy losing the robot. Both hands activating. The left hand closing and opening through MoveIt. |

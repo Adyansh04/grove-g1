@@ -155,7 +155,7 @@ TEST_F(RobotModelTest, NamedPosturesKeepRoomBeforeSelfCollision)
 
 TEST_F(RobotModelTest, AnArmLeaningOnTheTorsoFindsItsWayOut)
 {
-    // Where the right arm came to rest after pointing at a shelf: its upper arm on the torso.
+    // The right arm as it rests after pointing at a shelf: its upper arm on the torso.
     planning_scene::PlanningScene scene(model_);
     moveit::core::RobotState      leaning(model_);
     leaning.setToDefaultValues();
@@ -173,8 +173,15 @@ TEST_F(RobotModelTest, AnArmLeaningOnTheTorsoFindsItsWayOut)
         EXPECT_NEAR(
             clear->getVariablePosition(joint),
             leaning.getVariablePosition(joint),
-            0.3 + 1e-9);
+            0.04 + 1e-9);
     }
+
+    // The shoulder turned 0.1 rad further in: the arm is in the torso, not leaning on it.
+    leaning.setVariablePosition(
+        "right_shoulder_roll_joint",
+        leaning.getVariablePosition("right_shoulder_roll_joint") + 0.1);
+    leaning.update();
+    EXPECT_FALSE(g1_moveit_config::clearOfTouch(scene, leaning, "right_arm").has_value());
 }
 
 TEST_F(RobotModelTest, TheThumbTipMayTouchTheFingerTips)
