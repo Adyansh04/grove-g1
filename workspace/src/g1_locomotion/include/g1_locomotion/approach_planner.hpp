@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace g1_locomotion
 {
@@ -51,6 +52,9 @@ struct ApproachLimits
     /// How far beyond the window's far edge a stopped robot may find the object: stopped, the
     /// pelvis settles back over the feet, so the object reads further than it did on the move.
     double settle_slack_m = 0.040;
+
+    /// The same for a robot that gets no nearer, the furniture being in its way: the arm tries.
+    double blocked_slack_m = 0.080;
 
     /// How far outside the window sideways an object may settle and be nudged in, not driven.
     double nudge_band_m = 0.050;
@@ -131,10 +135,21 @@ ApproachCommand planApproach(
     const GaitLimits& gait);
 
 /**
- * @brief Whether a stopped robot has the object in reach: the window, with the settle slack on
- *        its far side.
+ * @brief Whether a stopped robot has the object in reach: the window, with a slack on its far
+ *        side, the settle slack or, for one that is @p blocked and gets no nearer, the blocked one.
  */
-bool settledInReach(double object_x_m, double object_y_m, const ApproachLimits& limits);
+bool settledInReach(
+    double object_x_m, double object_y_m, const ApproachLimits& limits, bool blocked = false);
+
+/**
+ * @brief What keeps an object out of a blocked robot's reach, in words such as "0.05 m too near for
+ *        the arm".
+ *
+ * @param object_x_m Where the object is ahead of the robot, metres.
+ * @param object_y_m Where it is to the robot's left, metres.
+ * @return Empty when it is in reach.
+ */
+std::string whyOutOfReach(double object_x_m, double object_y_m, const ApproachLimits& limits);
 
 /**
  * @brief The sideways pulse that nudges in an object that settled in reach ahead but just

@@ -73,7 +73,10 @@ So each linear axis is proportional with a floor (`min_speed_x_mps`, `min_speed_
 
 - Yaw has no deadband and no floor. Beyond `heading_tolerance_rad` it holds the working heading while closing, and it is not part of arriving.
 - Overshooting is recoverable, since the gait reverses. Only an object under the robot's footprint (`min_forward_m`) ends the goal.
-- On arrival the node holds zero for `settle_s`, re-measures, and closes again if the robot coasted out of the window.
+- On arrival the node holds zero for `settle_s`, re-measures, and closes again if the robot coasted
+  out of the window. After `max_closings` tries the furniture is in the way: an object up to
+  `blocked_slack_m` beyond the window's far edge is left to the arm, and one further off fails the
+  goal.
 
 Stopped, the pelvis comes back over the feet, so a settled object reads 20 to 70 mm further than it
 did on the move. Up to `settle_slack_m` beyond the window's far edge it counts as in reach. The near
@@ -94,6 +97,7 @@ need changing:
 | `standoff_object_ids`, `standoff_target_x_m` | `[brown_box, tray_1]`, `[0.350, 0.350]` | Objects reached over rather than onto, approached from further back. |
 | `min_speed_x_mps`, `min_speed_y_mps` | 0.20, 0.25 | Speed floors, set by the gait's deadband. |
 | `settle_slack_m` | 0.040 | How far beyond the window's far edge a stopped robot may find the object. |
+| `max_closings`, `blocked_slack_m` | 5, 0.080 | How often the robot closes again after it coasted back out, and how far beyond the far edge the object may then be. |
 | `nudge_band_m`, `nudge_y_s`, `max_nudges` | 0.050, 0.15, 12 | How far outside the window sideways an object is nudged in rather than driven, the pulse, and how many before driving again. |
 | `object_timeout_ms` | 30000 | How old an object's last sighting may be. Long, because the props stand still and the hand carrying the ball hides the box for the last half metre to the storage bench. |
 | `lookup_grace_s` | 5.0 | How long a missing pose or transform is waited out, standing still. |

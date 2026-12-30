@@ -64,6 +64,12 @@ g1_base_approach:
     # How far beyond the window's far edge a stopped robot may find the object and still reach it.
     settle_slack_m: 0.040
 
+    # Pressed against a desk whose object stands far in, the robot gets into the window and rocks
+    # back out each time: after max_closings the arm is to try where the object is no more than
+    # blocked_slack_m past the far edge, and further off the goal fails.
+    max_closings: 5
+    blocked_slack_m: 0.080
+
     # An object settled up to nudge_band_m outside the window sideways is nudged in with pulses of
     # nudge_y_s at the lateral floor, too short to commit a stride, up to max_nudges times.
     nudge_band_m: 0.050
