@@ -18,6 +18,7 @@
 #include <moveit/collision_detection/collision_matrix.hpp>
 #include <moveit/planning_scene/planning_scene.hpp>
 #include <moveit/robot_state/cartesian_interpolator.hpp>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <tf2/LinearMath/Matrix3x3.hpp>
@@ -58,7 +59,7 @@ constexpr double kSameObjectM       = 0.02;
 constexpr std::array<double, 5> kCloseShares = { 0.0, 0.25, 0.5, 0.75, 1.0 };
 // Kinematic solves tried per pregrasp: one from the arm as it stands, the rest from random seeds,
 // since one solve's elbow can collide, or stop the hand on its way in, where another's does not.
-constexpr int kPregraspSeeds = 8;
+constexpr int kIkSeeds = 8;
 // m. Steps a grasp that would strike is backed off along its approach, up to
 // grasp_max_backoff_m.
 constexpr double kBackoffStepM     = 0.005;
@@ -127,7 +128,7 @@ geometry_msgs::msg::Pose G1ManipulationServer::graspFrameGoal(
 
 std::optional<geometry_msgs::msg::Pose> G1ManipulationServer::heldPlaceGoal(
     MoveGroup& group, const ArmContext& arm, const moveit_msgs::msg::AttachedCollisionObject& held,
-    const geometry_msgs::msg::Point& object_at)
+    const geometry_msgs::msg::Point& object_at, double turn_rad)
 {
     if (held.object.header.frame_id != arm.palm_link || held.object.primitive_poses.empty())
     {
@@ -139,12 +140,59 @@ std::optional<geometry_msgs::msg::Pose> G1ManipulationServer::heldPlaceGoal(
     tf2::fromMsg(group.getCurrentPose(arm.palm_link).pose, palm);
     tf2::fromMsg(held.object.pose, origin);
     tf2::fromMsg(held.object.primitive_poses.front(), box);
-    const tf2::Vector3       now  = (palm * origin * box).getOrigin();
-    geometry_msgs::msg::Pose goal = group.getCurrentPose(arm.grasp_frame).pose;
-    goal.position.x += object_at.x - now.x();
-    goal.position.y += object_at.y - now.y();
-    goal.position.z += object_at.z - now.z();
-    return goal;
+    geometry_msgs::msg::Point held_at;
+    tf2::toMsg((palm * origin * box).getOrigin(), held_at);
+    return carriedTo(group.getCurrentPose(arm.grasp_frame).pose, held_at, object_at, turn_rad);
+}
+
+double G1ManipulationServer::placeTurn(
+    MoveGroup& group, const ArmContext& arm, const moveit_msgs::msg::AttachedCollisionObject& held,
+    const geometry_msgs::msg::Point& object_at)
+{
+    const moveit::core::RobotStatePtr now = group.getCurrentState(1.0);
+    if (now == nullptr)
+    {
+        return 0.0;
+    }
+    const moveit::core::JointModelGroup* jmg = now->getJointModelGroup(arm.arm_group);
+    moveit::core::RobotState             attempt(*now);
+    const auto reaches = [&](const geometry_msgs::msg::Pose& pose, bool clear_of_the_scene) {
+        for (int seed = 0; seed < kIkSeeds; ++seed)
+        {
+            attempt = *now;
+            if (seed > 0)
+            {
+                attempt.setToRandomPositions(jmg);
+            }
+            if (!attempt.setFromIK(jmg, pose, arm.grasp_frame, ik_timeout_s_))
+            {
+                continue;
+            }
+            attempt.update();
+            if (!clear_of_the_scene || touching(attempt, arm.arm_group).value_or("").empty())
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const int step : { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6 })
+    {
+        const double turn = step * std::numbers::pi / 6.0;
+        const auto   goal = heldPlaceGoal(group, arm, held, object_at, turn);
+        if (!goal)
+        {
+            return 0.0;
+        }
+        geometry_msgs::msg::Pose above = *goal;
+        above.position.z += place_approach_height_m_;
+        // At the surface itself the hand may touch it; the way down allows for that.
+        if (reaches(above, true) && reaches(*goal, false))
+        {
+            return turn;
+        }
+    }
+    return 0.0;
 }
 
 std::optional<double> G1ManipulationServer::handBelowHeldM(
@@ -276,6 +324,22 @@ atOffset(const geometry_msgs::msg::Pose& surface, const geometry_msgs::msg::Poin
     geometry_msgs::msg::Pose out = surface;
     out.position.x += std::cos(yaw) * offset.x - std::sin(yaw) * offset.y;
     out.position.y += std::sin(yaw) * offset.x + std::cos(yaw) * offset.y;
+    return out;
+}
+
+geometry_msgs::msg::Pose carriedTo(
+    const geometry_msgs::msg::Pose& hand, const geometry_msgs::msg::Point& held_at,
+    const geometry_msgs::msg::Point& object_at, double turn_rad)
+{
+    const auto            vector_of = [](const auto& p) { return tf2::Vector3(p.x, p.y, p.z); };
+    const tf2::Quaternion turn(tf2::Vector3(0.0, 0.0, 1.0), turn_rad);
+    tf2::Quaternion       held_so;
+    tf2::fromMsg(hand.orientation, held_so);
+    const tf2::Vector3 from_object = vector_of(hand.position) - vector_of(held_at);
+
+    geometry_msgs::msg::Pose out;
+    tf2::toMsg(vector_of(object_at) + tf2::quatRotate(turn, from_object), out.position);
+    out.orientation = tf2::toMsg(turn * held_so);
     return out;
 }
 
@@ -619,7 +683,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
         bool        pregrasp_solved = false;
         bool        stands_clear    = false;
         std::string pregrasp_touches;
-        for (int seed = 0; seed < kPregraspSeeds; ++seed)
+        for (int seed = 0; seed < kIkSeeds; ++seed)
         {
             attempt = *state;
             if (seed > 0)

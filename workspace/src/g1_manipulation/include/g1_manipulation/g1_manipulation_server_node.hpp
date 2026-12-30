@@ -116,6 +116,14 @@ geometry_msgs::msg::Pose
 atOffset(const geometry_msgs::msg::Pose& surface, const geometry_msgs::msg::Point& offset);
 
 /**
+ * @brief Where @p hand goes to bring what it holds, its centre at @p held_at, to @p object_at, both
+ *        turned by @p turn_rad about the vertical.
+ */
+geometry_msgs::msg::Pose carriedTo(
+    const geometry_msgs::msg::Pose& hand, const geometry_msgs::msg::Point& held_at,
+    const geometry_msgs::msg::Point& object_at, double turn_rad);
+
+/**
  * @brief Orientations to try a hand at a point in: @p current first, then @p count more spread
  *        evenly at random over all of them, the same ones every time.
  */
@@ -330,13 +338,26 @@ private:
         const ArmContext& arm) const;
 
     /**
-     * @brief The grasp-frame goal that brings the held object's box centre to @p object_at, the
-     *        hand turned as it holds it now, so a place keeps the hold the pick made.
+     * @brief The grasp-frame goal that brings the held object's box centre to @p object_at, in the
+     *        hold the pick made: hand and object as they are now, turned by @p turn_rad about the
+     *        vertical.
      *
      * @param held The attached object, as the planning scene returns it: relative to the palm.
      * @return Nothing when the attach is not relative to the palm; graspFrameGoal() then.
      */
     static std::optional<geometry_msgs::msg::Pose> heldPlaceGoal(
+        MoveGroup& group, const ArmContext& arm,
+        const moveit_msgs::msg::AttachedCollisionObject& held,
+        const geometry_msgs::msg::Point& object_at, double turn_rad);
+
+    /**
+     * @brief The least turn about the vertical, rad, with which the arm can hold the held object
+     *        above @p object_at, clear of the scene, and at it.
+     * @details What is put down may stand turned any way, and no arm takes the one hold the pick
+     * made over every spot.
+     * @return Zero also when no turn will do: the plan that then fails says why.
+     */
+    double placeTurn(
         MoveGroup& group, const ArmContext& arm,
         const moveit_msgs::msg::AttachedCollisionObject& held,
         const geometry_msgs::msg::Point&                 object_at);

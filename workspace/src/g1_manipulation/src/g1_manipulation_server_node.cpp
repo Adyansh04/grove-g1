@@ -13,6 +13,7 @@
 #include <memory>
 #include <moveit_msgs/msg/attached_collision_object.hpp>
 #include <moveit_msgs/msg/collision_object.hpp>
+#include <numbers>
 #include <rcl_interfaces/msg/parameter_descriptor.hpp>
 #include <stdexcept>
 #include <string>
@@ -934,13 +935,11 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     }
     // The hand keeps the hold the pick made, a generated side grasp or top-down, and carries the
     // object to the target; a top-down hand on a side-held object would turn it over.
+    double     turn    = 0.0;
     const auto placing = [&](const geometry_msgs::msg::Pose& object_target) {
-        return heldPlaceGoal(*arm_group, arm, held, object_target.position)
+        return heldPlaceGoal(*arm_group, arm, held, object_target.position, turn)
             .value_or(graspFrameGoal(object_target, held_height, arm));
     };
-    geometry_msgs::msg::Pose place_goal = placing(*target);
-    geometry_msgs::msg::Pose preplace   = place_goal;
-    preplace.position.z += place_approach_height_m_;
 
     if (goal_handle->is_canceling())
     {
@@ -952,6 +951,18 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     // The map has filled in around the carry pose, and the object and the fingers round it sit
     // in the voxels it casts, so the hand and the object stay exempt.
     clearOctomapKeeping(arm, touchables);
+    turn = placeTurn(*arm_group, arm, held, target->position);
+    if (turn != 0.0)
+    {
+        RCLCPP_INFO(
+            get_logger(),
+            "preplace: turning what the hand holds by %.0f deg, as the arm reaches the spot",
+            turn * 180.0 / std::numbers::pi);
+        clearOctomapKeeping(arm, touchables);  // It filled in again during the search.
+    }
+    geometry_msgs::msg::Pose place_goal = placing(*target);
+    geometry_msgs::msg::Pose preplace   = place_goal;
+    preplace.position.z += place_approach_height_m_;
     if (!moveTo(*arm_group, preplace, arm.grasp_frame, "preplace"))
     {
         fail(Place::Feedback::PHASE_PREPLACE, "could not reach the pose above the target");
@@ -962,6 +973,7 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
         fail(Place::Feedback::PHASE_PREPLACE, "the hand would not settle above the target");
         return;
     }
+    turn = 0.0;  // The hand is turned: a new aim keeps it as it is.
 
     // Re-resolved after the reach, since a loaded arm shifts the COM and the gait steps under it.
     // `expected` stays in the /objects frame, where the base's own travel cancels out.
