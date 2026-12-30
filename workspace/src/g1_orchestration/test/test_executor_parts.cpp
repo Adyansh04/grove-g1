@@ -40,13 +40,12 @@ RobotHealth::Params g1Health()
 TEST(ClosedHands, AreReadOffTheModelTheRobotWears)
 {
     const g1_orchestration::Fingers fingers{
-        .left       = { "left_hand_index_0_joint", "L_index_proximal_joint" },
-        .right      = { "right_hand_index_0_joint", "R_index_proximal_joint" },
-        .closed_rad = 0.3
+        .left  = { { "left_hand_index_0_joint", 0.3 }, { "L_index_proximal_joint", 0.1 } },
+        .right = { { "right_hand_index_0_joint", 0.3 }, { "R_index_proximal_joint", 0.1 } },
     };
     sensor_msgs::msg::JointState joints;
     joints.name       = { "L_index_proximal_joint", "R_index_proximal_joint" };
-    joints.position   = { 0.05, 0.5 };
+    joints.position   = { 0.05, 0.17 };  // The right one round something 11 cm wide.
     const auto closed = closedHands(joints, fingers);
     EXPECT_FALSE(closed.left);
     EXPECT_TRUE(closed.right);
@@ -56,8 +55,8 @@ TEST(ClosedHands, AreReadOffTheModelTheRobotWears)
     EXPECT_TRUE(closedHands(joints, fingers).left) << "not a number says nothing";
     joints.position = { -1.0 };
     EXPECT_TRUE(closedHands(joints, fingers).left) << "the left hand closes the other way";
-    joints.position = { 0.0 };
-    EXPECT_FALSE(closedHands(joints, fingers).left);
+    joints.position = { 0.17 };
+    EXPECT_FALSE(closedHands(joints, fingers).left) << "each model has its own limit";
     EXPECT_TRUE(closedHands(joints, fingers).right) << "no reading of it at all";
 }
 

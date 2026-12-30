@@ -308,7 +308,7 @@ hold something the executor cannot name. A hand is unknown in two cases:
 - It is the arm of a `Pick` that was halted while it ran, since the hand may have closed before the cancel arrived.
 - Its fingers stood closed when the arms were about to be let go of, at a mission's or a lend's
   end: a borrower's grip or a grasp policy may have closed it on something. The fingers are read
-  once from `/joint_states` (`left_finger_joints` and `right_finger_joints` past
+  once from `/joint_states` (`left_finger_joints` and `right_finger_joints`, each past its own
   `finger_closed_rad`, of whichever hand model is worn); with no reading within
   `finger_read_timeout_s`, both hands count as closed.
 
@@ -418,8 +418,10 @@ All in `config/nervros_executor.yaml`, commented there.
 | `teleop_max_x_mps`, `teleop_max_y_mps`, `teleop_max_yaw_radps` | 0.5, 0.3, 0.8 | The fastest teleop drives the base forward, sideways and round. |
 | `teleop_accel_xy_mps2`, `teleop_accel_yaw_radps2` | 1.0, 2.0 | How quickly teleop ramps the base's speed up and down. |
 | `max_pause_s` | 600 | The longest a mission may stay paused before it ends (`OUTCOME_CANCELED`). |
+| `checkpoint_wait_s` | 10 | The longest a mission waits at a `Checkpoint` for the agent's answer before it goes on. |
 | `authority_timeout_s` | 15 | Per-step budget for `controller_manager` calls. |
-| `finger_joints`, `finger_closed_rad`, `finger_read_timeout_s` | each hand's index and middle base joints, 0.3, 2.0 | A hand whose finger joints stand past this when the arms are about to be let go of counts as holding something, and keeps its arm held. |
+| `left_finger_joints`, `right_finger_joints` | the index and middle base joints of the Dex3 and the Inspire hand | The joints read to tell a closed hand. Those the robot does not have are passed over. |
+| `finger_closed_rad`, `finger_read_timeout_s` | `[0.3, 0.3, 0.1, 0.1]`, 2.0 | One value for each of those joints. A hand with one past its value when the arms are about to be let go of counts as holding something, and keeps its arm held. |
 | `dry_run_time_scale`, `dry_run_min_leaf_s` | 0.02, 0.05 | A dry run's share of a skill's catalog time per leaf, and its floor. |
 | `stop_action_servers` | every skill server | As `/name:type`. `test_catalog_drift` fails if a leaf uses one that is not listed. |
 | `agent_action_servers` | NervROS's own motions' servers | As `/name:type`: the servers NervROS sends its own steps to (routes, waits, MoveIt moves). `StopAll` cancels their goals too. |
@@ -463,11 +465,11 @@ A test keeps it valid.
 The manipulation trees take the arm with `AcquireArm` first. `g1_bt_executor` releases arms the run
 took on every exit path (success, tree failure, an exception, SIGINT or SIGTERM) through an RAII
 guard around the whole tree, but keeps them while a finger reading says a hand may hold something
-(`finger_joints`, `finger_closed_rad` in `config/g1_bt_executor.yaml`), since a released hand drops
-it. Arms taken before the run, by a bringup with `activate_arm:=true` or another executor, are
-left as they are. `ReleaseArm` hands the arms back early with the same finger check, and fails
-with the arms still held when a hand may hold something. `nervros_executor` keeps them while a hand
-holds something (see Authority).
+(`left_finger_joints`, `right_finger_joints` and `finger_closed_rad` in
+`config/g1_bt_executor.yaml`), since a released hand drops it. Arms taken before the run, by a
+bringup with `activate_arm:=true` or another executor, are left as they are. `ReleaseArm` hands the
+arms back early with the same finger check, and fails with the arms still held when a hand may hold
+something. `nervros_executor` keeps them while a hand holds something (see Authority).
 
 Acquiring trades `arm_freeze_controller` for `arm_trajectory_controller` in one `STRICT`
 `switch_controller` call.

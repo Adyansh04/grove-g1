@@ -172,9 +172,15 @@ StepNodes findStep(BT::TreeNode* node, BT::TreeNode* top, std::string_view name)
     }
     if (auto* control = dynamic_cast<BT::ControlNode*>(node))
     {
-        for (BT::TreeNode* child : control->children())
+        // A step and the checkpoint behind it are tried again together: what is wrapped around the
+        // two is the step's.
+        const auto& children = control->children();
+        const bool  checked =
+            children.size() == 2 && children.back()->registrationName() == "Checkpoint";
+        for (BT::TreeNode* child : children)
         {
-            if (StepNodes found = findStep(child, child, name); found.subtree != nullptr)
+            if (StepNodes found = findStep(child, checked ? top : child, name);
+                found.subtree != nullptr)
             {
                 return found;
             }
@@ -257,17 +263,7 @@ MissionExecutor::MissionExecutor(
     event_level_ = parseLevel(declare_parameter<std::string>("event_level", "steps"));
     const double authority_timeout_s =
         positive(declare_parameter<double>("authority_timeout_s", 15.0), "authority_timeout_s");
-    Fingers fingers;
-    fingers.left = declare_parameter<std::vector<std::string>>(
-        "left_finger_joints",
-        std::vector<std::string>{});
-    fingers.right = declare_parameter<std::vector<std::string>>(
-        "right_finger_joints",
-        std::vector<std::string>{});
-    fingers.closed_rad =
-        positive(declare_parameter<double>("finger_closed_rad", 0.3), "finger_closed_rad");
-    fingers.timeout_s =
-        positive(declare_parameter<double>("finger_read_timeout_s", 2.0), "finger_read_timeout_s");
+    Fingers fingers = declareFingers(*this);
 
     Limits limits;
     // A limit of zero or less would turn its check off: a negative byte cap wraps to no cap.
@@ -2332,9 +2328,9 @@ MissionExecutor::Ended MissionExecutor::tickLoop(
         }
 
         // Until the next tick, serve the leaves' callbacks, but leave at once for a stop, or for
-        // the answer to a checkpoint.
+        // the answer to a checkpoint, which nobody takes while the mission is paused.
         const auto next_tick = tick_start + period;
-        while (Clock::now() < next_tick && !checkpoints_.answered())
+        while (Clock::now() < next_tick && !(tick && checkpoints_.answered()))
         {
             skills_executor_.spin_once(
                 std::min<Clock::duration>(next_tick - Clock::now(), std::chrono::milliseconds(10)));

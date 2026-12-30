@@ -16,6 +16,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <control_msgs/action/follow_joint_trajectory.hpp>
+#include <ctime>
 #include <future>
 #include <g1_msgs/action/approach_object.hpp>
 #include <g1_msgs/action/pick.hpp>
@@ -47,9 +48,11 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <stdexcept>
 #include <string>
 #include <tf2_ros/static_transform_broadcaster.hpp>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <vision_msgs/msg/detection3_d_array.hpp>
 
@@ -732,6 +735,26 @@ sendOnAnotherClient(Harness& harness, const ExecuteMission::Goal& goal)
 }
 
 }  // namespace
+
+TEST(NervrosExecutor, ReadsALimitForEveryFingerJoint)
+{
+    using Lists        = std::vector<rclcpp::Parameter>;
+    const auto fingers = [](const Lists& overrides) {
+        rclcpp::Node node("fingers", rclcpp::NodeOptions().parameter_overrides(overrides));
+        return g1_orchestration::declareFingers(node);
+    };
+    const auto plain = fingers({});
+    ASSERT_EQ(plain.left.size(), 4U);
+    EXPECT_EQ(plain.left[2].name, "L_index_proximal_joint");
+    EXPECT_NEAR(plain.left[2].closed_rad, 0.1, 1e-9);
+
+    EXPECT_THROW(
+        (void)fingers({ { "finger_closed_rad", std::vector<double>{ 0.3 } } }),
+        std::invalid_argument);
+    EXPECT_THROW(
+        (void)fingers({ { "finger_closed_rad", std::vector<double>{ 0.3, 0.3, 0.1, 0.0 } } }),
+        std::invalid_argument);
+}
 
 TEST(NervrosExecutor, ServesTheCatalogItsMacrosAndItsVersion)
 {
@@ -2372,6 +2395,61 @@ TEST(NervrosExecutor, AStepWithRetriesRunsAgainAfterItsCheckpointFails)
     EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
         << run->result->failure_reason;
     EXPECT_EQ(robot.navigate->goals, 2);
+}
+
+TEST(NervrosExecutor, APausedStepStartsAfreshWithAllItsTriesAndItsCheckpoint)
+{
+    FakeRobot robot;
+    Harness   harness;
+    harness.start(makeGoal(mission(
+        "<Sequence><RetryUntilSuccessful num_attempts=\"2\"><Sequence>" + kWalk +
+        R"(<Checkpoint name="check_s2" step="s2"/></Sequence></RetryUntilSuccessful></Sequence>)")));
+    ASSERT_TRUE(harness.asked());
+    robot.navigate->duration_ms = 3000;
+    (void)harness.answer("s2", CheckpointRequest::VERDICT_FAILS, "it stands 2 m short");
+    ASSERT_TRUE(waitFor([&robot] { return robot.navigate->goals == 2; }));
+
+    (void)harness.pause(true);
+    ASSERT_TRUE(waitFor([&robot] { return robot.navigate->cancels == 1; }));
+    robot.navigate->duration_ms = 100;
+    (void)harness.pause(false);
+
+    // Of its two tries, the one before the pause and the one the pause cut off do not count.
+    ASSERT_TRUE(harness.asked(2));
+    (void)harness.answer("s2", CheckpointRequest::VERDICT_FAILS, "still 1 m short");
+    ASSERT_TRUE(harness.asked(3));
+    (void)harness.answer("s2", CheckpointRequest::VERDICT_HOLDS);
+    const auto run = harness.finished();
+
+    EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
+        << run->result->failure_reason;
+    EXPECT_EQ(robot.navigate->goals, 4);
+}
+
+TEST(NervrosExecutor, AnAnswerThatComesDuringAPauseWaitsForTheResume)
+{
+    FakeRobot robot;
+    robot.pick->duration_ms = 1000;
+    Harness harness;
+    harness.start(makeGoal(mission("<Sequence>" + kCheckedPick + kWalk + "</Sequence>")));
+    ASSERT_TRUE(waitFor([&robot] { return robot.pick->goals == 1; }));
+    (void)harness.pause(true);
+    ASSERT_TRUE(harness.asked());
+    ASSERT_TRUE(harness.stateWhere([](const RobotState& s) { return s.paused; }).paused);
+    EXPECT_TRUE(harness.answer("s1", CheckpointRequest::VERDICT_HOLDS)->ok);
+
+    // A mission that waits takes next to nothing of the processor.
+    const std::clock_t before = std::clock();
+    std::this_thread::sleep_for(1s);
+    const double busy_s = static_cast<double>(std::clock() - before) / CLOCKS_PER_SEC;
+    EXPECT_LT(busy_s, 0.5);
+    EXPECT_EQ(robot.navigate->goals, 0);
+
+    (void)harness.pause(false);
+    const auto run = harness.finished();
+    EXPECT_EQ(run->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS)
+        << run->result->failure_reason;
+    EXPECT_EQ(robot.navigate->goals, 1);
 }
 
 TEST(NervrosExecutor, WhatNobodyCanTellDoesNotHoldTheMissionUp)

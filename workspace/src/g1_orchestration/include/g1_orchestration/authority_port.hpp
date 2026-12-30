@@ -25,18 +25,33 @@ struct ClosedHands
     bool right = false;
 };
 
+/// A joint that closes a finger.
+struct FingerJoint
+{
+    std::string name;
+    /// The hand counts as closed once the joint stands past this, either way.
+    double closed_rad = 0.0;
+};
+
 /// How the fingers are read.
 struct Fingers
 {
     /// The joints that close each hand, those of every model the robot may wear: the ones it does
     /// not have are passed over.
-    std::vector<std::string> left;
-    std::vector<std::string> right;
-    /// A hand is closed once any of its joints stands past this.
-    double closed_rad = 0.0;
+    std::vector<FingerJoint> left;
+    std::vector<FingerJoint> right;
     /// How long to wait for /joint_states, s.
     double timeout_s = 0.0;
 };
+
+/**
+ * @brief Reads how the fingers are read from the parameters `left_finger_joints`,
+ *        `right_finger_joints`, `finger_closed_rad` and `finger_read_timeout_s` of @p node.
+ *
+ * @throws std::invalid_argument when `finger_closed_rad` has not a value above 0 for each joint of
+ *         either hand, in their order, or the timeout is not above 0.
+ */
+[[nodiscard]] Fingers declareFingers(rclcpp::Node& node);
 
 /**
  * @brief Which hands stand closed in @p joints.

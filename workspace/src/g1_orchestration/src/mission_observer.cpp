@@ -195,6 +195,11 @@ Failure MissionObserver::describe(const BT::TreeNode& node) const
     Failure failure;
     failure.path = node.fullPath();
     failure.step = stepOfPath(failure.path);
+    // A checkpoint says which step it checks; the last one started may be another.
+    if (node.registrationName() == "Checkpoint")
+    {
+        failure.step = node.getInput<std::string>("step").value_or(failure.step);
+    }
     if (failure.step.empty())
     {
         failure.step = stepBelow(node);

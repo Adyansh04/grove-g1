@@ -48,7 +48,7 @@ nervros_executor:
     # Per-step budget for controller_manager calls when taking or releasing the arms.
     authority_timeout_s: 15.0
     # Before letting go of the arms, the fingers are read once: a hand with one of its finger joints
-    # past finger_closed_rad (rad) counts as holding something, and keeps its arm held. Both hand
+    # past its finger_closed_rad counts as holding something, and keeps its arm held. Both hand
     # models are listed, and the joints the robot does not have are passed over. Open, they stand at
     # 0; closed, the Dex3's (left_hand_*) at 1.2 and the Inspire hand's (L_*) at 0.8.
     left_finger_joints:
@@ -61,7 +61,9 @@ nervros_executor:
       - right_hand_middle_0_joint
       - R_index_proximal_joint
       - R_middle_proximal_joint
-    finger_closed_rad: 0.3
+    # rad, for each of the joints above in their order, the same for both hands: the Inspire hand
+    # stands at only 0.17 round an object 11 cm wide.
+    finger_closed_rad: [0.3, 0.3, 0.1, 0.1]
     # s to wait for /joint_states; with none, both hands count as closed.
     finger_read_timeout_s: 2.0
     # When a mission needs the arms and finds them already taken, this executor cannot tell whether
