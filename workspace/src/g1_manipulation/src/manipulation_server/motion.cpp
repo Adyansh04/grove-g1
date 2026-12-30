@@ -30,6 +30,15 @@ constexpr auto kStateCheckTimeout = std::chrono::seconds(2);
 // arm only sags below a goal, never above it.
 constexpr double kBlockedRiseM = 0.010;
 
+/// @p state as a change to the scene's own: a full one would take what the hands hold off them.
+moveit_msgs::msg::RobotState asChange(const moveit::core::RobotState& state)
+{
+    moveit_msgs::msg::RobotState message;
+    moveit::core::robotStateToRobotStateMsg(state, message, /*copy_attached_bodies=*/false);
+    message.is_diff = true;
+    return message;
+}
+
 }  // namespace
 
 void G1ManipulationServer::setStartStateInBounds(MoveGroup& group)
@@ -42,7 +51,7 @@ void G1ManipulationServer::setStartStateInBounds(MoveGroup& group)
     }
     moveit::core::RobotState bounded(*state);
     bounded.enforceBounds(bounded.getRobotModel()->getJointModelGroup(group.getName()));
-    group.setStartState(bounded);
+    group.setStartState(asChange(bounded));
 }
 
 std::optional<geometry_msgs::msg::Point> G1ManipulationServer::residualTo(
@@ -72,7 +81,7 @@ std::optional<geometry_msgs::msg::Point> G1ManipulationServer::residualTo(
 
 double G1ManipulationServer::moveStraight(
     MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-    const std::string& what, double min_fraction)
+    const std::string& what, double min_fraction, const Cancelled& cancelled)
 {
     setStartStateInBounds(group);
     const std::string previous_tip = group.getEndEffectorLink();
@@ -94,6 +103,10 @@ double G1ManipulationServer::moveStraight(
     if (fraction < min_fraction)
     {
         return fraction;
+    }
+    if (stopAsked(cancelled))
+    {
+        return 0.0;
     }
     MoveGroup::Plan plan;
     plan.trajectory = path;
@@ -129,10 +142,10 @@ G1ManipulationServer::touching(const moveit::core::RobotState& state, const std:
     {
         return std::nullopt;
     }
-    auto request        = std::make_shared<moveit_msgs::srv::GetStateValidity::Request>();
-    request->group_name = group_name;
-    moveit::core::robotStateToRobotStateMsg(state, request->robot_state);
-    auto answer = check_state_->async_send_request(request);
+    auto request         = std::make_shared<moveit_msgs::srv::GetStateValidity::Request>();
+    request->group_name  = group_name;
+    request->robot_state = asChange(state);
+    auto answer          = check_state_->async_send_request(request);
     if (answer.wait_for(kStateCheckTimeout) != std::future_status::ready)
     {
         return std::nullopt;
@@ -173,16 +186,18 @@ geometry_msgs::msg::Pose G1ManipulationServer::stagingPose(
     return staging;
 }
 
-void G1ManipulationServer::backOff(const ArmContext& arm, MoveGroup& group)
+void G1ManipulationServer::backOff(
+    const ArmContext& arm, MoveGroup& group, const Cancelled& cancelled)
 {
     geometry_msgs::msg::Pose clear = group.getCurrentPose(arm.grasp_frame).pose;
     clear.position.z += reaim_clearance_m_;
-    moveStraight(group, clear, arm.grasp_frame, "back off", 0.0);
+    moveStraight(group, clear, arm.grasp_frame, "back off", 0.0, cancelled);
 }
 
 bool G1ManipulationServer::descendOnto(
     MoveGroup& group, const geometry_msgs::msg::Pose& pregrasp,
-    const geometry_msgs::msg::Pose& grasp, const std::string& link, double max_offset_m)
+    const geometry_msgs::msg::Pose& grasp, const std::string& link, double max_offset_m,
+    const Cancelled& cancelled)
 {
     if (stagingPose(pregrasp, grasp).position == grasp.position)
     {
@@ -193,6 +208,11 @@ bool G1ManipulationServer::descendOnto(
     geometry_msgs::msg::Pose commanded = grasp;
     for (int attempt = 0; attempt <= settle_attempts_; ++attempt)
     {
+        // A stop cuts the line short, which reads like one that ran out: no other after it.
+        if (stopAsked(cancelled))
+        {
+            return false;
+        }
         const geometry_msgs::msg::Pose staging = stagingPose(pregrasp, commanded);
         if (attempt > 0)
         {
@@ -203,7 +223,7 @@ bool G1ManipulationServer::descendOnto(
             raised.position.x += staging.position.x - commanded.position.x;
             raised.position.y += staging.position.y - commanded.position.y;
             raised.position.z += staging.position.z - commanded.position.z;
-            moveStraight(group, raised, link, "back up", 0.0);
+            moveStraight(group, raised, link, "back up", 0.0, cancelled);
         }
         // Planned, because a retry needs a fresh arm configuration to stop the line truncating
         // in the same place. The first attempt skips it when the caller already staged.
@@ -211,12 +231,12 @@ bool G1ManipulationServer::descendOnto(
         const bool staged =
             attempt == 0 && to_staging &&
             std::hypot(to_staging->x, to_staging->y, to_staging->z) <= settle_tolerance_m_;
-        if (!staged && !moveTo(group, staging, link, "re-stage"))
+        if (!staged && !moveTo(group, staging, link, "re-stage", cancelled))
         {
             RCLCPP_WARN(get_logger(), "approach: could not re-stage; descending from here");
         }
 
-        const double walked   = moveStraight(group, commanded, link, "approach", 0.0);
+        const double walked   = moveStraight(group, commanded, link, "approach", 0.0, cancelled);
         const auto   residual = residualTo(group, grasp, link, "approach");
         if (!residual)
         {
@@ -298,13 +318,17 @@ bool G1ManipulationServer::descendOnto(
 
 bool G1ManipulationServer::settleOnPose(
     MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-    const std::string& what)
+    const std::string& what, const Cancelled& cancelled)
 {
     // Re-commanding the residual beats raising gains, which the balance controller shares.
     geometry_msgs::msg::Pose commanded = pose;
     // One more measurement than nudges, so the last nudge is checked too.
     for (int attempt = 0; attempt <= settle_attempts_; ++attempt)
     {
+        if (stopAsked(cancelled))
+        {
+            return false;
+        }
         const auto residual = residualTo(group, pose, link, what);
         if (!residual)
         {
@@ -338,7 +362,8 @@ bool G1ManipulationServer::settleOnPose(
             residual->y * 1000.0,
             residual->z * 1000.0);
         // A straight line only: re-planning a small correction discards the arm's configuration.
-        if (moveStraight(group, commanded, link, what + " settle", 0.0) <= 0.0)
+        if (moveStraight(group, commanded, link, what + " settle", 0.0, cancelled) <= 0.0 &&
+            !stopAsked(cancelled))
         {
             RCLCPP_WARN(
                 get_logger(),
@@ -357,35 +382,45 @@ bool G1ManipulationServer::settleOnPose(
 
 bool G1ManipulationServer::moveTo(
     MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-    const std::string& what)
+    const std::string& what, const Cancelled& cancelled)
 {
     // The goal is for `link`, which is not the group's own tip.
     group.setPoseTarget(pose, link);
-    return moveToTarget(group, what);
+    return moveToTarget(group, what, cancelled);
 }
 
 bool G1ManipulationServer::moveToPregrasp(
-    MoveGroup& group, const GraspPlan& plan, const std::string& link)
+    MoveGroup& group, const GraspPlan& plan, const std::string& link, const Cancelled& cancelled)
 {
     if (!plan.arm_at_pregrasp.empty())
     {
         group.setJointValueTarget(plan.arm_at_pregrasp);
-        if (moveToTarget(group, "pregrasp"))
+        if (moveToTarget(group, "pregrasp", cancelled))
         {
             return true;
         }
     }
-    return moveTo(group, plan.pregrasp, link, "pregrasp");
+    return moveTo(group, plan.pregrasp, link, "pregrasp", cancelled);
 }
 
-bool G1ManipulationServer::moveToTarget(MoveGroup& group, const std::string& what)
+bool G1ManipulationServer::moveToTarget(
+    MoveGroup& group, const std::string& what, const Cancelled& cancelled)
 {
+    if (stopAsked(cancelled))
+    {
+        return false;
+    }
     setStartStateInBounds(group);
     MoveGroup::Plan plan;
     const auto      planned = planWithinBudget(group, plan);
     if (planned != moveit::core::MoveItErrorCode::SUCCESS)
     {
         RCLCPP_ERROR(get_logger(), "%s: planning failed (%d)", what.c_str(), planned.val);
+        return false;
+    }
+    // A stop that came while planning.
+    if (stopAsked(cancelled))
+    {
         return false;
     }
     const auto executed = group.execute(plan);
@@ -403,7 +438,7 @@ bool G1ManipulationServer::moveToTarget(MoveGroup& group, const std::string& wha
 }
 
 bool G1ManipulationServer::moveToNamed(
-    MoveGroup& group, const std::string& named_target, const std::function<bool()>& cancelled)
+    MoveGroup& group, const std::string& named_target, const Cancelled& cancelled)
 {
     setStartStateInBounds(group);
     if (!group.setNamedTarget(named_target))
@@ -426,7 +461,7 @@ bool G1ManipulationServer::moveToNamed(
         return false;
     }
     // A cancel that came while planning, such as a pause, holds the arm before it moves.
-    if (cancelled && cancelled())
+    if (stopAsked(cancelled))
     {
         return false;
     }

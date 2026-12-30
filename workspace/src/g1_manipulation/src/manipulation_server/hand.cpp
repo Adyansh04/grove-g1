@@ -322,7 +322,8 @@ G1ManipulationServer::closeFractions(double widest_m, double narrowest_m) const
 }
 
 bool G1ManipulationServer::closeHandOn(
-    MoveGroup& hand, const ArmContext& arm, double widest_m, double narrowest_m)
+    MoveGroup& hand, const ArmContext& arm, double widest_m, double narrowest_m,
+    const Cancelled& cancelled)
 {
     const double range       = hand_span_open_m_ - hand_span_closed_m_;
     const auto [start, stop] = closeFractions(widest_m, narrowest_m);
@@ -345,6 +346,10 @@ bool G1ManipulationServer::closeHandOn(
     std::string  why;
     for (int i = 0; i <= steps; ++i)
     {
+        if (stopAsked(cancelled))
+        {
+            return false;
+        }
         const double f = std::min(stop, start + (i * step));
         if (!moveHandToFraction(hand, f, "grasp"))
         {

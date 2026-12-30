@@ -48,6 +48,7 @@
   <test_depend>python3-yaml</test_depend>
   <!-- Repeated for the launch tests' Python imports: their environment is built from test
        dependencies, and a plain <depend> does not put these on it. -->
+  <test_depend>action_msgs</test_depend>
   <test_depend>g1_msgs</test_depend>
   <test_depend>vision_msgs</test_depend>
   <test_depend>launch_testing</test_depend>

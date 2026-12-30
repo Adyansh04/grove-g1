@@ -118,9 +118,10 @@ void expectSamePose(const geometry_msgs::msg::Pose& a, const geometry_msgs::msg:
 
 TEST(GripperOffset, AMirroredGraspPutsTheOtherHandWhereTheMirrorImageIs)
 {
-    // The adapter's answer for the other hand is a grasp found in the mirrored scene, reflected
-    // back with the gripper's own x reversed. The other hand's grasp frame must land on the mirror
-    // image of the first hand's, its y reversed: the G1's hands mirror through their x-z planes.
+    // The grasp source's answer for the other hand is a grasp found in the mirrored scene,
+    // reflected back with the gripper's own x reversed. The other hand's grasp frame must land on
+    // the mirror image of the first hand's, its y reversed: the G1's hands mirror through their
+    // x-z planes.
     const std::array<double, 6> offset = kInspireOffset;
     for (const geometry_msgs::msg::Pose& found : { poseAt(0.3, -0.2, 0.9, M_PI, 0.0, 0.0),
                                                    poseAt(0.1, 0.25, 0.6, 2.4, -0.3, 1.1),

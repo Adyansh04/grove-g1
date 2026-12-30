@@ -66,6 +66,8 @@ constexpr double kBackoffStepM     = 0.005;
 constexpr double kGraspAxisLengthM = 0.05;
 constexpr double kLabelHeightM     = 0.02;
 constexpr double kLabelLiftM       = 0.03;
+// How soon a stop is noticed while a grasp generator works.
+constexpr auto kCancelPoll = std::chrono::milliseconds(100);
 
 Eigen::Isometry3d isometryOf(const geometry_msgs::msg::Pose& pose)
 {
@@ -147,35 +149,37 @@ std::optional<geometry_msgs::msg::Pose> G1ManipulationServer::heldPlaceGoal(
 
 double G1ManipulationServer::placeTurn(
     MoveGroup& group, const ArmContext& arm, const moveit_msgs::msg::AttachedCollisionObject& held,
-    const geometry_msgs::msg::Point& object_at)
+    const geometry_msgs::msg::Point& object_at, const Cancelled& cancelled)
 {
     const moveit::core::RobotStatePtr now = group.getCurrentState(1.0);
     if (now == nullptr)
     {
         return 0.0;
     }
-    const moveit::core::JointModelGroup* jmg = now->getJointModelGroup(arm.arm_group);
-    moveit::core::RobotState             attempt(*now);
-    const auto reaches = [&](const geometry_msgs::msg::Pose& pose, bool clear_of_the_scene) {
-        for (int seed = 0; seed < kIkSeeds; ++seed)
+    const moveit::core::JointModelGroup*     jmg = now->getJointModelGroup(arm.arm_group);
+    moveit::core::RobotState                 attempt(*now);
+    std::vector<moveit::core::RobotStatePtr> way;
+    // The arm at a pose, from where it is and from random seeds, until one solution is accepted.
+    const auto solves = [&](const geometry_msgs::msg::Pose& pose, const auto& accepted) {
+        for (int seed = 0; seed < kIkSeeds && !stopAsked(cancelled); ++seed)
         {
             attempt = *now;
             if (seed > 0)
             {
                 attempt.setToRandomPositions(jmg);
             }
-            if (!attempt.setFromIK(jmg, pose, arm.grasp_frame, ik_timeout_s_))
+            if (attempt.setFromIK(jmg, pose, arm.grasp_frame, ik_timeout_s_))
             {
-                continue;
-            }
-            attempt.update();
-            if (!clear_of_the_scene || touching(attempt, arm.arm_group).value_or("").empty())
-            {
-                return true;
+                attempt.update();
+                if (accepted())
+                {
+                    return true;
+                }
             }
         }
         return false;
     };
+    std::optional<double> both_ends;
     for (const int step : { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6 })
     {
         const double turn = step * std::numbers::pi / 6.0;
@@ -186,13 +190,43 @@ double G1ManipulationServer::placeTurn(
         }
         geometry_msgs::msg::Pose above = *goal;
         above.position.z += place_approach_height_m_;
-        // At the surface itself the hand may touch it; the way down allows for that.
-        if (reaches(above, true) && reaches(*goal, false))
+        bool stands = false;
+        // Only above is checked against the scene: at the surface itself the hand may touch it.
+        const bool lowers = solves(above, [&] {
+            if (!touching(attempt, arm.arm_group).value_or("").empty())
+            {
+                return false;
+            }
+            stands = true;
+            return lineFrom(attempt, *jmg, arm.grasp_frame, *goal, way) >= 1.0;
+        });
+        if (lowers)
         {
             return turn;
         }
+        if (stands && !both_ends && solves(*goal, [] { return true; }))
+        {
+            both_ends = turn;
+        }
     }
-    return 0.0;
+    return both_ends.value_or(0.0);
+}
+
+double G1ManipulationServer::lineFrom(
+    const moveit::core::RobotState& from, const moveit::core::JointModelGroup& group,
+    const std::string& link, const geometry_msgs::msg::Pose& to,
+    std::vector<moveit::core::RobotStatePtr>& way) const
+{
+    way.clear();
+    return moveit::core::CartesianInterpolator::computeCartesianPath(
+        &from,
+        &group,
+        way,
+        from.getLinkModel(link),
+        EigenSTL::vector_Isometry3d{ isometryOf(to) },
+        /*global_reference_frame=*/true,
+        moveit::core::MaxEEFStep(cartesian_step_m_),
+        moveit::core::CartesianPrecision());
 }
 
 std::optional<double> G1ManipulationServer::handBelowHeldM(
@@ -262,7 +296,8 @@ std::optional<double> G1ManipulationServer::handBelowHeldM(
 }
 
 std::optional<g1_msgs::srv::GenerateGrasps::Response> G1ManipulationServer::requestGrasps(
-    const std::string& object_id, const ArmContext& arm, std::string& why)
+    const std::string& object_id, const ArmContext& arm, std::string& why,
+    const Cancelled& cancelled)
 {
     if (!grasps_->wait_for_service(std::chrono::milliseconds(500)))
     {
@@ -274,22 +309,27 @@ std::optional<g1_msgs::srv::GenerateGrasps::Response> G1ManipulationServer::requ
     request->hand      = arm.is_left ? "left" : "right";
 
     // Waited on, not spun: re-entering the executor from a goal thread deadlocks.
-    auto future = grasps_->async_send_request(request);
-    if (future.wait_for(std::chrono::duration<double>(grasp_timeout_s_)) !=
-        std::future_status::ready)
+    using Clock         = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::duration<double>(grasp_timeout_s_);
+    auto       future   = grasps_->async_send_request(request);
+    while (future.wait_for(kCancelPoll) != std::future_status::ready)
     {
-        why = std::format("the grasp generator did not answer within {:.1f} s", grasp_timeout_s_);
+        const bool stopped = stopAsked(cancelled);
+        if (!stopped && Clock::now() < deadline)
+        {
+            continue;
+        }
+        grasps_->remove_pending_request(future);
+        why =
+            stopped ?
+                "cancelled" :
+                std::format("the grasp generator did not answer within {:.1f} s", grasp_timeout_s_);
         return std::nullopt;
     }
     const auto response = future.get();
     if (!response->ok)
     {
         why = "the grasp generator refused: " + response->message;
-        return std::nullopt;
-    }
-    if (response->grasps.empty())
-    {
-        why = "the grasp generator found no grasp on '" + object_id + "'";
         return std::nullopt;
     }
     return std::move(*response);
@@ -343,9 +383,9 @@ geometry_msgs::msg::Pose carriedTo(
     return out;
 }
 
-std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
+std::optional<std::vector<G1ManipulationServer::GraspPlan>> G1ManipulationServer::chooseGrasps(
     const Detection& detection, const geometry_msgs::msg::Pose& object_pose, const ArmContext& arm,
-    std::string& why, std::vector<ConsideredGrasp>* verdicts)
+    std::string& why, std::vector<ConsideredGrasp>* verdicts, const Cancelled& cancelled)
 {
     // GraspGenX describes one hand; the other keeps the grasp from the object's box.
     const bool generated =
@@ -359,25 +399,30 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
         plan.pregrasp = plan.grasp;
         plan.pregrasp.position.z += approach_height_m_;
         plan.origin = "top-down";
-        return { plan };
+        return std::vector{ plan };
     }
 
-    const auto response = requestGrasps(idOf(detection), arm, why);
+    const auto response = requestGrasps(idOf(detection), arm, why, cancelled);
     if (!response)
     {
-        return {};
+        return std::nullopt;
+    }
+    if (response->grasps.empty())
+    {
+        why = "the grasp generator found no grasp on '" + idOf(detection) + "'";
+        return std::vector<GraspPlan>{};
     }
     MoveGroup* group = groupFor(arm.arm_group);
     if (group == nullptr)
     {
         why = "no planning group called " + arm.arm_group;
-        return {};
+        return std::nullopt;
     }
     const moveit::core::RobotStatePtr state = group->getCurrentState();
     if (state == nullptr)
     {
         why = "no current state to solve a grasp against";
-        return {};
+        return std::nullopt;
     }
     const moveit::core::JointModelGroup* jmg      = state->getJointModelGroup(arm.arm_group);
     const moveit::core::JointModelGroup* hand_jmg = state->getJointModelGroup(arm.hand_group);
@@ -389,7 +434,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
         !hand_jmg->getVariableDefaultPositions("closed", closed))
     {
         why = "no '" + arm.hand_group + "' group with pinch_ready, open and closed states";
-        return {};
+        return std::nullopt;
     }
     // No generator sees what the object stands on. The arm carries the hand in, so the wrist and
     // the hand as it comes keep their margin from the object's base; the closing fingers may reach
@@ -500,12 +545,15 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
         return at;
     };
     std::vector<Fingers> way;
-    way.reserve(kCloseShares.size() + 1);
+    way.reserve(2 * kCloseShares.size());
     for (const double share : kCloseShares)
     {
         way.push_back(between(ready, between(open, closed, start), share));
     }
-    way.push_back(between(open, closed, stop));
+    for (const double share : kCloseShares)
+    {
+        way.push_back(between(open, closed, start + (share * (stop - start))));
+    }
     // What blocked the candidates, so a pick with none left says what to move.
     std::map<std::string, int> struck;
     const auto                 clears = [&](moveit::core::RobotState& candidate) {
@@ -560,23 +608,18 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
     std::vector<GraspPlan> grasp_only;
     int                    solved_for = 0;
     // The arm followed from a pregrasp along the straight line in, the hand as it is. Both ends can
-    // have solutions that no line joins: the arm runs into a joint's limit between them.
-    const auto follows_in = [&](const moveit::core::RobotState& from,
+    // have solutions that no line joins: the arm runs into a joint's limit between them. Only this
+    // arm's touches count: the other may rest against the body.
+    collision_detection::CollisionRequest of_this_arm;
+    of_this_arm.group_name = arm.arm_group;
+    std::vector<moveit::core::RobotStatePtr> line;
+    const auto                               follows_in = [&](const moveit::core::RobotState& from,
                                 const geometry_msgs::msg::Pose& to) {
-        std::vector<moveit::core::RobotStatePtr> way;
-        const double walked = moveit::core::CartesianInterpolator::computeCartesianPath(
-            &from,
-            jmg,
-            way,
-            from.getLinkModel(arm.grasp_frame),
-            EigenSTL::vector_Isometry3d{ isometryOf(to) },
-            /*global_reference_frame=*/true,
-            moveit::core::MaxEEFStep(cartesian_step_m_),
-            moveit::core::CartesianPrecision());
-        return walked >= 1.0 && std::ranges::none_of(way, [&](const auto& on_the_way) {
+        return lineFrom(from, *jmg, arm.grasp_frame, to, line) >= 1.0 &&
+               std::ranges::none_of(line, [&](const auto& on_the_way) {
                    collision_detection::CollisionResult result;
                    on_the_way->update();
-                   support.checkCollision({}, result, *on_the_way, arriving);
+                   support.checkCollision(of_this_arm, result, *on_the_way, arriving);
                    return result.collision;
                });
     };
@@ -679,7 +722,7 @@ std::vector<G1ManipulationServer::GraspPlan> G1ManipulationServer::chooseGrasps(
             back_m > 0.0 ? std::format(", backed off {:.0f} mm", 1000.0 * back_m) : "");
         // The planner fails a pregrasp the arm cannot stand at only after its whole budget, and a
         // solve from kinematics alone may put the arm through the scene or the robot: a few
-        // solves, from the arm as it is and from random seeds, until one stands clear.
+        // solves, from the arm as it is and from random seeds, for one clear with a way in.
         bool        pregrasp_solved = false;
         bool        stands_clear    = false;
         std::string pregrasp_touches;

@@ -380,12 +380,14 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         goal_handle->abort(result);
         return;
     }
-    MoveGroup* arm_group  = groupFor(arm.arm_group);
-    MoveGroup* hand_group = groupFor(arm.hand_group);
+    MoveGroup*      arm_group  = groupFor(arm.arm_group);
+    MoveGroup*      hand_group = groupFor(arm.hand_group);
+    const Cancelled stop       = [&goal_handle] { return goal_handle->is_canceling(); };
 
     // Every exit leaves the hand open, nothing attached and the scene restored, so a retry starts
     // from a defined state.
     bool       descended = false;
+    bool       holding   = false;
     const auto clean_up  = [&] {
         moveHandTo(*hand_group, "pinch_ready");
         // A thumb that rests on the surface would fail the way up at its start.
@@ -393,34 +395,40 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         // Up before the exemptions go, or the arm is left standing in the map.
         if (descended)
         {
-            backOff(arm, *arm_group);
+            backOff(arm, *arm_group, {});
         }
         removeFromScene(goal->object_id);
         setHandContact(arm, { "<octomap>", goal->object_id, kPickSupportId }, false);
     };
+    const auto cancelled = [&](const std::string& phase) {
+        result->success = false;
+        result->message = phase + ": cancelled";
+        if (holding)
+        {
+            // Opening the hand would drop the object, and the stop behind the cancel holds the arm
+            // where it is, so nothing moves. The object maps itself while held, as after a pick.
+            removeFromScene(kPickSupportId);
+            setHandContact(arm, { "<octomap>", goal->object_id, kPickSupportId }, false);
+            setHandContact(arm, { "<octomap>", goal->object_id }, true, /*include_links=*/false);
+            result->message += "; the " + goal->arm + " hand keeps " + goal->object_id;
+        }
+        else
+        {
+            clean_up();
+        }
+        goal_handle->canceled(result);
+    };
     const auto fail = [&](const std::string& phase, const std::string& why) {
+        // A stop cuts the arm's motion short, which reads as a motion that failed.
+        if (stop())
+        {
+            cancelled(phase);
+            return;
+        }
         clean_up();
         result->success = false;
         result->message = phase + ": " + why;
         goal_handle->abort(result);
-    };
-    const auto cancelled = [&](const std::string& phase) {
-        clean_up();
-        result->success = false;
-        result->message = phase + ": cancelled";
-        goal_handle->canceled(result);
-    };
-    // Once the hand has closed on the object a cancel keeps it: opening the hand would drop it,
-    // and the stop behind the cancel holds the arm where it is, so nothing moves.
-    const auto cancelled_holding = [&](const std::string& phase) {
-        removeFromScene(kPickSupportId);
-        // The object maps itself while held, as after a finished pick.
-        setHandContact(arm, { "<octomap>", goal->object_id, kPickSupportId }, false);
-        setHandContact(arm, { "<octomap>", goal->object_id }, true, /*include_links=*/false);
-        result->success = false;
-        result->message =
-            phase + ": cancelled; the " + goal->arm + " hand keeps " + goal->object_id;
-        goal_handle->canceled(result);
     };
 
     feedback->phase = Pick::Feedback::PHASE_LOCATING;
@@ -436,13 +444,14 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         fail(Pick::Feedback::PHASE_LOCATING, "no fresh pose for '" + goal->object_id + "'");
         return;
     }
-    const auto object_pose =
+    const auto located =
         toPlanningFrame(detection->results.front().pose.pose, detection->header.frame_id);
-    if (!object_pose)
+    if (!located)
     {
         fail(Pick::Feedback::PHASE_LOCATING, "could not transform the object pose");
         return;
     }
+    geometry_msgs::msg::Pose object_pose = *located;
     // The Dex3 closes round so much at most: a wider object would be pushed, not held.
     if (const double across = std::min(detection->bbox.size.x, detection->bbox.size.y);
         across > max_grasp_width_m_)
@@ -457,22 +466,23 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
                 max_grasp_width_m_ * 1000.0));
         return;
     }
-    moveit_msgs::msg::CollisionObject object = publishCollisionObject(*detection, *object_pose);
+    moveit_msgs::msg::CollisionObject object = publishCollisionObject(*detection, object_pose);
     // A hand by or below the table top would sweep its edge on the way to the object: straight up
     // first, so the reach comes down from above.
     if (geometry_msgs::msg::Pose hand = arm_group->getCurrentPose(arm.grasp_frame).pose;
         hand.position.z <
-        object_pose->position.z - (0.5 * detection->bbox.size.z) + arm_clear_height_m_)
+        object_pose.position.z - (0.5 * detection->bbox.size.z) + arm_clear_height_m_)
     {
         hand.position.z =
-            object_pose->position.z - (0.5 * detection->bbox.size.z) + arm_clear_height_m_;
+            object_pose.position.z - (0.5 * detection->bbox.size.z) + arm_clear_height_m_;
         // A hand by the table's edge stands in voxels it casts itself, which fail the line at its
         // start: exempt for this move alone, as a lift away from the table.
         setHandContact(arm, { "<octomap>" }, true);
         // An arm hanging straight down is singular, so the line cannot start there: a planned
         // move takes the hand up instead, round the table.
-        const bool raised = moveStraight(*arm_group, hand, arm.grasp_frame, "clear", 0.0) > 0.0 ||
-                            moveTo(*arm_group, hand, arm.grasp_frame, "clear");
+        const bool raised =
+            moveStraight(*arm_group, hand, arm.grasp_frame, "clear", 0.0, stop) > 0.0 ||
+            moveTo(*arm_group, hand, arm.grasp_frame, "clear", stop);
         setHandContact(arm, { "<octomap>" }, false);
         if (!raised)
         {
@@ -480,7 +490,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
             return;
         }
     }
-    publishSupport(arm, *object_pose, detection->bbox.size.z, pick_support_margin_m_);
+    publishSupport(arm, object_pose, detection->bbox.size.z, pick_support_margin_m_);
     // pinch_ready, not open: an open thumb hangs low enough to ground on the table first. Opened
     // before the grasps are chosen, whose pregrasps are checked with the hand as it will be.
     if (!moveHandTo(*hand_group, "pinch_ready"))
@@ -494,20 +504,43 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
 
     std::string                  why;
     std::vector<ConsideredGrasp> verdicts;
-    const auto                   choose = [&] {
-        std::vector<GraspPlan> usable;
-        // A generator draws other grasps each time it is asked.
-        for (int round = 0;
-             usable.empty() && round < std::max(grasp_rounds_, 1) && !goal_handle->is_canceling();
-             ++round)
+    // The object and the slab under it, moved with the robot's sway to where they are.
+    const auto follow = [&] {
+        const auto shift = shiftSince(goal->object_id, object_pose);
+        if (!shift)
         {
+            return;
+        }
+        for (geometry_msgs::msg::Point* at :
+             { &object_pose.position, &object.primitive_poses.front().position })
+        {
+            at->x += shift->x;
+            at->y += shift->y;
+            at->z += shift->z;
+        }
+        planning_scene_.applyCollisionObject(object);
+        publishSupport(arm, object_pose, detection->bbox.size.z, pick_support_margin_m_);
+    };
+    const auto choose = [&] {
+        std::vector<GraspPlan> usable;
+        // A generator draws other grasps each time it is asked. One that gave none for want of an
+        // answer is not asked again: it would take as long.
+        for (int round = 0; usable.empty() && round < std::max(grasp_rounds_, 1) && !stop(); ++round)
+        {
+            follow();
             verdicts.clear();
-            usable = chooseGrasps(
+            auto drawn = chooseGrasps(
                 *detection,
-                *object_pose,
+                object_pose,
                 arm,
                 why,
-                grasp_plan_pub_ ? &verdicts : nullptr);
+                grasp_plan_pub_ ? &verdicts : nullptr,
+                stop);
+            if (!drawn)
+            {
+                break;
+            }
+            usable = std::move(*drawn);
         }
         if (grasp_plan_pub_)
         {
@@ -516,14 +549,12 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         return usable;
     };
     std::vector<GraspPlan> plans = choose();
-    if (plans.empty() && !goal_handle->is_canceling())
+    if (plans.empty())
     {
         fail(Pick::Feedback::PHASE_LOCATING, "no usable grasp: " + why);
         return;
     }
-
-    // Cancels are honoured between phases; a trajectory already executing cannot be unwound here.
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Pick::Feedback::PHASE_PREGRASP);
         return;
@@ -534,9 +565,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     const auto first_reached = [&]() -> const GraspPlan* {
         for (const GraspPlan& plan : plans)
         {
-            // A stop cancels the trajectory, which reads as a failed move: the next plan would
-            // set the arm moving again after it.
-            if (goal_handle->is_canceling())
+            if (stop())
             {
                 return nullptr;
             }
@@ -545,7 +574,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
                 "picking '%s' with the %s grasp",
                 goal->object_id.c_str(),
                 plan.origin.c_str());
-            if (moveToPregrasp(*arm_group, plan, arm.grasp_frame))
+            if (moveToPregrasp(*arm_group, plan, arm.grasp_frame, stop))
             {
                 return &plan;
             }
@@ -553,7 +582,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         return nullptr;
     };
     const GraspPlan* chosen = first_reached();
-    if (chosen == nullptr && !goal_handle->is_canceling())
+    if (chosen == nullptr && !stop())
     {
         // Every plan fails at its start when a finger stands in voxels it cast itself: lift the
         // hand straight out of them, exempt for that move alone, and plan again.
@@ -561,7 +590,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
             get_logger(),
             "pregrasp: no way to any pregrasp; lifting the hand clear and retrying");
         setHandContact(arm, { "<octomap>" }, true);
-        backOff(arm, *arm_group);
+        backOff(arm, *arm_group, stop);
         setHandContact(arm, { "<octomap>" }, false);
         clearOctomap();
         if (std::vector<GraspPlan> others = choose(); !others.empty())
@@ -569,11 +598,6 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
             plans = std::move(others);
         }
         chosen = first_reached();
-    }
-    if (goal_handle->is_canceling())
-    {
-        cancelled(Pick::Feedback::PHASE_PREGRASP);
-        return;
     }
     if (chosen == nullptr)
     {
@@ -593,13 +617,13 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     }
     const geometry_msgs::msg::Pose& pregrasp_goal = chosen->pregrasp;
     // The droop comes out up here in clear air, not by dragging the hand sideways at the object.
-    if (!settleOnPose(*arm_group, pregrasp_goal, arm.grasp_frame, "pregrasp"))
+    if (!settleOnPose(*arm_group, pregrasp_goal, arm.grasp_frame, "pregrasp", stop))
     {
         fail(Pick::Feedback::PHASE_PREGRASP, "the hand would not settle on the pregrasp pose");
         return;
     }
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Pick::Feedback::PHASE_APPROACH);
         return;
@@ -610,66 +634,55 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     // Re-measured at the pregrasp: on its legs the robot's pelvis moves while the arm reaches,
     // and the pelvis-frame target moves with it. Only the position follows the object's shift.
     geometry_msgs::msg::Pose descent_goal = chosen->grasp;
-    if (const auto fresh = lookUpObject(goal->object_id))
+    if (const auto shift = shiftSince(goal->object_id, object_pose))
     {
-        if (const auto fresh_pose =
-                toPlanningFrame(fresh->results.front().pose.pose, fresh->header.frame_id))
+        // The attached body has to sit where the object is now.
+        for (geometry_msgs::msg::Point* at :
+             { &descent_goal.position, &object.primitive_poses.front().position })
         {
-            const double dx    = fresh_pose->position.x - object_pose->position.x;
-            const double dy    = fresh_pose->position.y - object_pose->position.y;
-            const double dz    = fresh_pose->position.z - object_pose->position.z;
-            const double shift = std::hypot(dx, dy, dz);
-            // Larger than body sway is a different object or a bad frame.
-            if (shift > grasp_refresh_max_shift_m_)
-            {
-                RCLCPP_WARN(
-                    get_logger(),
-                    "approach: '%s' moved %.0f mm since it was located, past the %.0f mm this "
-                    "correction trusts; descending on the original pose",
-                    goal->object_id.c_str(),
-                    shift * 1000.0,
-                    grasp_refresh_max_shift_m_ * 1000.0);
-            }
-            else
-            {
-                descent_goal.position.x += dx;
-                descent_goal.position.y += dy;
-                descent_goal.position.z += dz;
-                // The attached body has to sit where the object is now.
-                geometry_msgs::msg::Point& at = object.primitive_poses.front().position;
-                at.x += dx;
-                at.y += dy;
-                at.z += dz;
-                RCLCPP_INFO(
-                    get_logger(),
-                    "approach: re-aimed %.0f mm for body sway since the object was located",
-                    shift * 1000.0);
-            }
+            at->x += shift->x;
+            at->y += shift->y;
+            at->z += shift->z;
         }
+        RCLCPP_INFO(
+            get_logger(),
+            "approach: re-aimed %.0f mm for body sway since the grasp was chosen",
+            1000.0 * std::hypot(shift->x, shift->y, shift->z));
     }
 
     // Staged while the object is still in the scene, so the way there avoids it: along the line,
     // which keeps the posture it was checked in, or planned where the scene blocks that.
     const geometry_msgs::msg::Pose staging = stagingPose(pregrasp_goal, descent_goal);
-    if (moveStraight(*arm_group, staging, arm.grasp_frame, "stage", 1.0) < 1.0 &&
-        !moveTo(*arm_group, staging, arm.grasp_frame, "stage"))
+    if (moveStraight(*arm_group, staging, arm.grasp_frame, "stage", 1.0, stop) < 1.0 &&
+        !moveTo(*arm_group, staging, arm.grasp_frame, "stage", stop) && !stop())
     {
         RCLCPP_WARN(get_logger(), "approach: could not stage above the object; descending anyway");
+    }
+    if (stop())
+    {
+        cancelled(Pick::Feedback::PHASE_APPROACH);
+        return;
     }
     // Then remove-descend-close-attach, as MoveIt's own pick does. Contact is allowed only for
     // the last few centimetres: exempt all skill long, a plan could route through the table.
     removeFromScene(goal->object_id);
     // The grasp stands closer to the table than the margin allows; the descent is a short line.
-    publishSupport(arm, *object_pose, detection->bbox.size.z, 0.0);
+    publishSupport(arm, object_pose, detection->bbox.size.z, 0.0);
     clearOctomapKeeping(arm, { "<octomap>" });
     descended = true;
-    if (!descendOnto(*arm_group, pregrasp_goal, descent_goal, arm.grasp_frame, max_grasp_offset_m_))
+    if (!descendOnto(
+            *arm_group,
+            pregrasp_goal,
+            descent_goal,
+            arm.grasp_frame,
+            max_grasp_offset_m_,
+            stop))
     {
         fail(Pick::Feedback::PHASE_APPROACH, "could not reach the grasp pose");
         return;
     }
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Pick::Feedback::PHASE_GRASP);
         return;
@@ -679,7 +692,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     // Both horizontal sides: depth sees only the near surface, so one of them reads short.
     const double widest_m    = std::max(detection->bbox.size.x, detection->bbox.size.y);
     const double narrowest_m = std::min(detection->bbox.size.x, detection->bbox.size.y);
-    if (!closeHandOn(*hand_group, arm, widest_m, narrowest_m))
+    if (!closeHandOn(*hand_group, arm, widest_m, narrowest_m, stop))
     {
         fail(Pick::Feedback::PHASE_GRASP, "the hand did not close");
         return;
@@ -690,6 +703,7 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
         fail(Pick::Feedback::PHASE_GRASP, "the hand closed on nothing: " + grip);
         return;
     }
+    holding = true;
 
     // Built here rather than attachObject(id, link), which only promotes an object still in the
     // world. The hand, palm and wrist may touch it, as allowHandContact() exempts them.
@@ -710,48 +724,36 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     // it, so the lift starts exempt from both.
     setHandContact(arm, { "<octomap>", goal->object_id, kPickSupportId }, true);
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
-        cancelled_holding(Pick::Feedback::PHASE_LIFT);
+        cancelled(Pick::Feedback::PHASE_LIFT);
         return;
     }
     feedback->phase = Pick::Feedback::PHASE_LIFT;
     goal_handle->publish_feedback(feedback);
     // Straight up from where the hand closed. A free planner with the table exempt would drag
     // the object across it, so each retry starts a new line from wherever the last one stopped.
-    // A stop cancels the arm's trajectory too and cuts a line short, so the cancel is checked
-    // before each attempt, not taken for a failed lift.
     geometry_msgs::msg::Pose lifted = descent_goal;
     lifted.position.z += lift_height_m_;
     double lift_fraction = 0.0;
     bool   lifted_some   = false;
     for (int attempt = 0; attempt < lift_attempts_; ++attempt)
     {
-        if (goal_handle->is_canceling())
-        {
-            cancelled_holding(Pick::Feedback::PHASE_LIFT);
-            return;
-        }
-        lift_fraction = moveStraight(*arm_group, lifted, arm.grasp_frame, "lift", 0.0);
+        lift_fraction = moveStraight(*arm_group, lifted, arm.grasp_frame, "lift", 0.0, stop);
         lifted_some   = lifted_some || lift_fraction > 0.0;
         if (lift_fraction <= 0.0 || lift_fraction >= kLineComplete)
         {
             break;
         }
     }
-    if (goal_handle->is_canceling())
+    if (!lifted_some && !moveTo(*arm_group, lifted, arm.grasp_frame, "lift", stop))
     {
-        cancelled_holding(Pick::Feedback::PHASE_LIFT);
+        fail(Pick::Feedback::PHASE_LIFT, "could not lift clear of the surface");
         return;
     }
-    if (!lifted_some && !moveTo(*arm_group, lifted, arm.grasp_frame, "lift"))
+    if (stop())
     {
-        if (goal_handle->is_canceling())
-        {
-            cancelled_holding(Pick::Feedback::PHASE_LIFT);
-            return;
-        }
-        fail(Pick::Feedback::PHASE_LIFT, "could not lift clear of the surface");
+        cancelled(Pick::Feedback::PHASE_LIFT);
         return;
     }
     // The gap to the target is mostly sag under load; only a short line is an obstacle.
@@ -773,12 +775,10 @@ void G1ManipulationServer::executePick(const std::shared_ptr<GoalHandle<Pick>>& 
     // with the hand, the hand came up without it. Held, the hand hides it or carries it up.
     const geometry_msgs::msg::Point& stood = detection->results.front().pose.pose.position;
     const std::vector<Detection>     after_lift =
-        sightingsAfter(goal->object_id, now(), place_confirm_timeout_s_, [&goal_handle] {
-            return goal_handle->is_canceling();
-        });
-    if (goal_handle->is_canceling())
+        sightingsAfter(goal->object_id, now(), place_confirm_timeout_s_, stop);
+    if (stop())
     {
-        cancelled_holding(Pick::Feedback::PHASE_LIFT);
+        cancelled(Pick::Feedback::PHASE_LIFT);
         return;
     }
     for (const Detection& after : after_lift)
@@ -825,8 +825,9 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
         refuse("arm must be 'left' or 'right', got '" + goal->arm + "'");
         return;
     }
-    MoveGroup* arm_group  = groupFor(arm.arm_group);
-    MoveGroup* hand_group = groupFor(arm.hand_group);
+    MoveGroup*      arm_group  = groupFor(arm.arm_group);
+    MoveGroup*      hand_group = groupFor(arm.hand_group);
+    const Cancelled stop       = [&goal_handle] { return goal_handle->is_canceling(); };
 
     // What this arm holds, from the planning scene; the attach in executePick put it there.
     std::string                               held_id;
@@ -859,22 +860,28 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     const auto                     clean_up = [&] {
         if (lowered)
         {
-            backOff(arm, *arm_group);
+            backOff(arm, *arm_group, {});
         }
         setHandContact(arm, touchables, false);
-    };
-    const auto fail = [&](const std::string& phase, const std::string& why) {
-        clean_up();
-        result->success = false;
-        result->message = phase + ": " + why;
-        RCLCPP_ERROR(get_logger(), "%s", result->message.c_str());
-        goal_handle->abort(result);
     };
     const auto cancelled = [&](const std::string& phase) {
         clean_up();
         result->success = false;
         result->message = phase + ": cancelled";
         goal_handle->canceled(result);
+    };
+    const auto fail = [&](const std::string& phase, const std::string& why) {
+        // A stop cuts the arm's motion short, which reads as a motion that failed.
+        if (stop())
+        {
+            cancelled(phase);
+            return;
+        }
+        clean_up();
+        result->success = false;
+        result->message = phase + ": " + why;
+        RCLCPP_ERROR(get_logger(), "%s", result->message.c_str());
+        goal_handle->abort(result);
     };
 
     // A named surface beats a coordinate: a tree writes its coordinates in map, and map-to-odom
@@ -941,7 +948,7 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
             .value_or(graspFrameGoal(object_target, held_height, arm));
     };
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Place::Feedback::PHASE_PREPLACE);
         return;
@@ -951,7 +958,7 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     // The map has filled in around the carry pose, and the object and the fingers round it sit
     // in the voxels it casts, so the hand and the object stay exempt.
     clearOctomapKeeping(arm, touchables);
-    turn = placeTurn(*arm_group, arm, held, target->position);
+    turn = placeTurn(*arm_group, arm, held, target->position, stop);
     if (turn != 0.0)
     {
         RCLCPP_INFO(
@@ -963,12 +970,12 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     geometry_msgs::msg::Pose place_goal = placing(*target);
     geometry_msgs::msg::Pose preplace   = place_goal;
     preplace.position.z += place_approach_height_m_;
-    if (!moveTo(*arm_group, preplace, arm.grasp_frame, "preplace"))
+    if (!moveTo(*arm_group, preplace, arm.grasp_frame, "preplace", stop))
     {
         fail(Place::Feedback::PHASE_PREPLACE, "could not reach the pose above the target");
         return;
     }
-    if (!settleOnPose(*arm_group, preplace, arm.grasp_frame, "preplace"))
+    if (!settleOnPose(*arm_group, preplace, arm.grasp_frame, "preplace", stop))
     {
         fail(Place::Feedback::PHASE_PREPLACE, "the hand would not settle above the target");
         return;
@@ -1017,7 +1024,7 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
         }
     }
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Place::Feedback::PHASE_LOWER);
         return;
@@ -1042,13 +1049,13 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     }
     // A release a little off still lands the object, and the landing check judges it; far off,
     // the hand keeps it rather than dropping it in the air.
-    if (!descendOnto(*arm_group, preplace, place_goal, arm.grasp_frame, max_place_offset_m_))
+    if (!descendOnto(*arm_group, preplace, place_goal, arm.grasp_frame, max_place_offset_m_, stop))
     {
         fail(Place::Feedback::PHASE_LOWER, "could not lower onto the target");
         return;
     }
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Place::Feedback::PHASE_RELEASE);
         return;
@@ -1062,7 +1069,7 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     }
     removeFromScene(held_id);
 
-    if (goal_handle->is_canceling())
+    if (stop())
     {
         cancelled(Place::Feedback::PHASE_RETREAT);
         return;
@@ -1072,8 +1079,8 @@ void G1ManipulationServer::executePlace(const std::shared_ptr<GoalHandle<Place>>
     // Straight up with the hand still exempt: it is wrapped round what it let go of. The map is
     // fresh because the forearm stood in it through the lower and the release.
     clearOctomapKeeping(arm, touchables);
-    if (moveStraight(*arm_group, preplace, arm.grasp_frame, "retreat", 0.0) <= 0.0 &&
-        !moveTo(*arm_group, preplace, arm.grasp_frame, "retreat"))
+    if (moveStraight(*arm_group, preplace, arm.grasp_frame, "retreat", 0.0, stop) <= 0.0 &&
+        !moveTo(*arm_group, preplace, arm.grasp_frame, "retreat", stop))
     {
         fail(Place::Feedback::PHASE_RETREAT, "could not retreat clear of the object");
         return;

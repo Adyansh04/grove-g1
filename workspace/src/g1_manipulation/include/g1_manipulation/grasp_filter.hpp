@@ -27,7 +27,7 @@ applyGripperOffset(const geometry_msgs::msg::Pose& generated, const std::array<d
 /**
  * @brief The gripper offset for the hand a generator answers by mirroring.
  *
- * g1_perception's grasp adapter answers the hand its generator does not describe with grasps found
+ * g1_perception's grasp source answers the hand its generator does not describe with grasps found
  * in the mirrored scene, each reflected back through the camera's y-z plane with the gripper's own
  * x axis reversed. For hands whose grasp frames mirror each other through their x-z planes, as the
  * G1's do, this is the offset from such a grasp to the other hand's grasp frame.
