@@ -14,6 +14,7 @@ import launch_testing.asserts
 import launch_testing.util
 import pytest
 import rclpy
+import yaml
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from launch import LaunchDescription
 from launch_ros.actions import Node
@@ -25,13 +26,16 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_srvs.srv import Empty
 
 PARAMS_FILE = os.path.join(os.environ["G1_NAVIGATION_CONFIG_DIR"], "localization.yaml")
+with open(PARAMS_FILE) as _params:
+    AMCL_PARAMS = yaml.safe_load(_params)["amcl"]["ros__parameters"]
 SCANS = 4
 START = {
     "global_frame_id": "map",
     "initial_pose.x": 1.0,
     "initial_pose.y": -2.0,
     "initial_pose.yaw": 0.5,
-    "tf_broadcast": True,
+    # As the stack starts it: held back, or its first scan would send the given start.
+    "tf_broadcast": AMCL_PARAMS["tf_broadcast"],
 }
 
 

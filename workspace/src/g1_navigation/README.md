@@ -128,10 +128,10 @@ detects nothing. The robot's own `body` circle is never reshaped.
 `navigate_through_poses` is on for NervROS's routes (`WalkRoute`).
 
 `route_server` runs under its own lifecycle manager, for NervROS's walks along fixed lanes
-(`WalkGraph`). Its lanes lie beside the map Nav2 localizes on. For a committed map the build lays them
-with canopy's `make_route_graph`, for the costmaps' `robot_radius`, as `maps/<map>.geojson`; a world
-canopy saved brings its own `route_graph.geojson`. While canopy runs, it hands the server a new graph
-with each save that changed one, so a map that is still growing gets its lanes too.
+(`WalkGraph`). Its lanes lie beside the map Nav2 localizes on. For a committed map the build lays
+them with canopy's `make_route_graph`, for the costmaps' `robot_radius`, as `maps/<map>.geojson`; a
+world canopy saved brings its own `route_graph.geojson`. While canopy runs, it hands the server a
+new graph with each save that changed one, so a map that is still growing gets its lanes too.
 
 The simulated sweep never sees the robot's own links. The real one does: about 330 returns a sweep
 from the head and shoulders, 1.08 to 1.12 m up inside the body circle. So on the robot the high band
@@ -154,7 +154,11 @@ The mission tree runs `NavigateToPose` and `ApproachObject` in sequence, never t
 - `/scan` drops returns nearer than 0.45 m, the costmaps' `robot_radius`. The real robot's arms
   and shoulders return within 0.3 m, and `slam_toolbox` mapped them as walls around the robot,
   which then could not plan its way out.
-- `g1_start_pose` has AMCL find where the robot stands before it walks. AMCL takes its `initial_pose` as exact and weighs scans only while the robot moves, while the robot slips up to 0.26 m and 15 degrees off its spawn before the odometry starts. The node gives AMCL that pose again with a spread of 0.5 m and 15 degrees, has it weigh 30 scans on the spot (3 s) and exits. `map` to `odom` is held back until then, when it is within 0.05 m and 1 degree.
+- `g1_start_pose` has AMCL find where the robot stands before it walks. AMCL takes its
+  `initial_pose` as exact and weighs scans only while the robot moves, while the robot slips up to
+  0.26 m and 15 degrees off its spawn before the odometry starts. The node gives AMCL that pose
+  again with a spread of 0.5 m and 15 degrees, has it weigh 30 scans on the spot (3 s) and exits.
+  `map` to `odom` is held back until then, when it is within 0.05 m and 1 degree.
 - AMCL uses `OmniMotionModel` because the robot strafes: `g1_base_approach` commands lateral velocity and the gait drifts sideways. The alphas stay at Nav2's defaults, since neither simulated odometry source says anything about the real robot's noise.
 
 ## Configuration

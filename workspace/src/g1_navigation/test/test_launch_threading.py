@@ -252,6 +252,16 @@ def test_the_route_graph_is_the_one_beside_the_map(bringup, tmp_path, monkeypatc
     assert bringup._route_graph("mapping", "apartment", "") == ""
 
 
+def test_the_lanes_are_those_of_the_map_the_robot_localizes_on(bringup, tmp_path, monkeypatch):
+    localization = _load(NAVIGATION_LAUNCH_DIR, "localization.launch.py")
+    (tmp_path / "maps").mkdir()
+    monkeypatch.setattr(bringup, "_share", lambda package: str(tmp_path))
+    for world, map_file in localization.WORLD_MAPS.items():
+        lanes = tmp_path / "maps" / map_file.replace(".yaml", ".geojson")
+        lanes.write_text("{}")
+        assert bringup._route_graph("localization", world, "") == str(lanes), world
+
+
 @pytest.mark.parametrize("mode", ["none", "mapping", "localization"])
 def test_world_threads_through_unchanged(bringup, mode):
     assert _sim_args(_run_setup(bringup, mode=mode, world="perception"))["world"] == "perception"

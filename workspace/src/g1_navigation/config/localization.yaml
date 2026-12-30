@@ -61,7 +61,9 @@ amcl:
     beam_skip_threshold: 0.3
 
     save_pose_rate: 0.5
-    tf_broadcast: true
+    # g1_start_pose turns it on once AMCL has found the robot: from its first scan until then the
+    # transform would come from the start pose as given.
+    tf_broadcast: false
     # Generous against 50 Hz odometry and 10 Hz scans; TF timing is this stack's usual failure.
     transform_tolerance: 1.0
 

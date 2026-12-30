@@ -5,7 +5,8 @@
  * AMCL takes its `initial_pose` as exact and weighs scans only while the robot moves, so a robot
  * that starts a little beside that pose is taken to be on it for as long as it stands. This gives
  * AMCL the pose again with the doubt it deserves, has it weigh scans on the spot, and exits. AMCL
- * holds its transform back meanwhile, so nothing is mapped or planned from a wrong start.
+ * starts with its transform held back (`tf_broadcast` in localization.yaml) and sends it once this
+ * has the pose, so nothing is mapped or planned from a wrong start.
  */
 
 #include <chrono>
@@ -73,8 +74,7 @@ public:
             executor_.spin_once(100ms);
         }
         const auto start = startPose();
-        if (!start || !broadcast(false) ||
-            !ask(*set_pose_, [&] { return set_pose_->async_send_request(start); }))
+        if (!start || !ask(*set_pose_, [&] { return set_pose_->async_send_request(start); }))
         {
             return;
         }
@@ -91,7 +91,7 @@ public:
             }
             weighed += found_ ? 1 : 0;
         }
-        if (broadcast(true) && found_)
+        if (sendTransform() && found_)
         {
             const auto&  given = start->pose.pose.pose;
             const auto&  found = found_->pose.pose;
@@ -129,12 +129,12 @@ private:
         return std::nullopt;
     }
 
-    /// Has AMCL send its transform or hold it back; false at shutdown.
-    bool broadcast(bool sent)
+    /// Has AMCL send its transform; false at shutdown.
+    bool sendTransform()
     {
         return ask(*amcl_,
                    [&] {
-                       return amcl_->set_parameters({ rclcpp::Parameter("tf_broadcast", sent) });
+                       return amcl_->set_parameters({ rclcpp::Parameter("tf_broadcast", true) });
                    })
             .has_value();
     }

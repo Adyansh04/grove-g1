@@ -12,8 +12,8 @@ rooms, the doorways, the shelving, the workbench and the pillars.
 
 The others are rasterized from their scenes by `g1_bringup`'s `tools/build_world.py` instead of
 mapped, as a scan would show them: the outlines of walls and furniture occupied, what is behind them
-unknown. Furniture drawn solid would let AMCL drift into it (0.12 m off in the studio against 0.05 m).
-See [worlds/README.md](../../g1_bringup/worlds/README.md).
+unknown. Furniture drawn solid would let AMCL drift into it (0.12 m off in the studio against 0.05
+m). See [worlds/README.md](../../g1_bringup/worlds/README.md).
 
 | Map | Cells at 5 cm | Origin |
 |---|---|---|
