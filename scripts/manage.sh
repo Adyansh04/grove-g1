@@ -25,7 +25,7 @@ else
 fi
 
 # Our packages. The vendored ones' lint targets fail by design.
-OUR_PACKAGES='^(g1_|canopy|sam3_)'
+OUR_PACKAGES='^(g1_|canopy|sam3_|graspgenx_|tensorrt_)'
 
 # Run before every command in the container: ROS, then the workspace once it has been built.
 IN_WORKSPACE='source "/opt/ros/$ROS_DISTRO/setup.bash" && cd /root/workspace && if [[ -f install/setup.bash ]]; then source install/setup.bash; fi'
