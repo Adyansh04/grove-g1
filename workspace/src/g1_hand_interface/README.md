@@ -61,6 +61,7 @@ one.
 - `motor_cmd` is an unbounded sequence, not a fixed array. Unresized, DDS accepts the message and nothing moves. `on_init` resizes the preallocated frame once, so the write path never allocates.
 - Joint order is positional and matches the URDF: thumb_0, thumb_1, thumb_2, middle_0, middle_1, index_0, index_1, for both hands. `on_init` refuses any other order, since the failure is a hand that closes the wrong fingers. Unitree's `Dex3_1_Right_JointIndex` enum lists index before middle. Do not copy it.
 - There is no blend weight. The first write takes full authority. The component seeds its command from the measured position on activate and slews toward the target.
+- The channels open on the first activation and stay open until the component goes, a released hand included. The SDK's DDS library aborts the whole process when a reader is closed as a message arrives, which would take the controllers and the balance with it.
 - The motors' own timeout is armed only in the release frame. While driving, the controller is the heartbeat, and arming it would stop the fingers a second after any hiccup in the control loop.
 - Limits are the URDF's, which match Unitree's published spec. Their SDK example allows a wider `thumb_1` (0.724 rad against 0.611), so the conservative pair wins.
 
