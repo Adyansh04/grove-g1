@@ -39,7 +39,7 @@ if(tensorrt_engine_WITH_CUDA AND GRASPGENX_RUNTIME_INCLUDE_DIR AND GRASPGENX_RUN
     graspgenx_inference_core
     rclcpp::rclcpp
     rclcpp_components::component
-    tensorrt_engine::tensorrt_engine_plain
+    tensorrt_engine::tensorrt_engine_node
     tf2_eigen::tf2_eigen
     ${graspgenx_inference_msgs_TARGETS}
     ${rcl_interfaces_TARGETS}

@@ -1,10 +1,7 @@
 #include <ament_index_cpp/get_package_share_path.hpp>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cv_bridge/cv_bridge.hpp>
-#include <exception>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -21,35 +18,21 @@
 
 #include "sam3_inference/request_checks.hpp"
 #include "sam3_inference/sam3_engine.hpp"
-#include "tensorrt_engine/cuda_failure.hpp"
-#include "tensorrt_engine/lazy_model.hpp"
+#include "tensorrt_engine/served_model.hpp"
 
 namespace sam3_inference
 {
 namespace
 {
 
-// The preload runs once, right after the executor starts spinning.
-constexpr std::chrono::milliseconds kPreloadDelay{ 100 };
-
-using Clock = std::chrono::steady_clock;
-
-Clock::duration seconds(double s)
-{
-    return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(s));
-}
-
 struct Settings
 {
-    EngineConfig engine;
-    float        min_score;
-    double       max_image_age_s;
-    double       idle_unload_s;
-    double       idle_check_s;
-    double       load_retry_s;
-    bool         preload;
-    std::string  image_topic;
-    std::string  service;
+    EngineConfig                     engine;
+    float                            min_score;
+    double                           max_image_age_s;
+    tensorrt_engine::ServingSettings serving;
+    std::string                      image_topic;
+    std::string                      service;
 };
 
 Settings readSettings(rclcpp::Node& node)
@@ -77,19 +60,14 @@ Settings readSettings(rclcpp::Node& node)
     s.engine.vocabulary_path = words;
     s.min_score              = static_cast<float>(read("min_score", 0.5));
     s.max_image_age_s        = read("max_image_age_s", 1.0);
-    s.idle_unload_s          = read("idle_unload_s", 0.0);
-    s.idle_check_s           = read("idle_check_s", 5.0);
-    s.load_retry_s           = read("load_retry_s", 60.0);
-    s.preload                = read("preload", true);
+    s.serving                = tensorrt_engine::ServingSettings::declare(node);
     s.image_topic            = read("image_topic", std::string());
     s.service                = read("service", std::string("segment_objects"));
-    if (workspace < 1 || cached < 1 || at_once < 1 || s.max_image_age_s <= 0.0 ||
-        s.idle_check_s <= 0.0 || s.idle_unload_s < 0.0 || s.load_retry_s < 0.0)
+    if (workspace < 1 || cached < 1 || at_once < 1 || s.max_image_age_s <= 0.0)
     {
         throw std::invalid_argument(
-            "sam3_segmentation: engine_workspace_mb, max_cached_prompts, phrases_at_once, "
-            "max_image_age_s and idle_check_s must be positive, idle_unload_s and load_retry_s "
-            "not negative");
+            "sam3_segmentation: engine_workspace_mb, max_cached_prompts, phrases_at_once and "
+            "max_image_age_s must be positive");
     }
     s.engine.workspace_bytes    = static_cast<std::size_t>(workspace) << 20U;
     s.engine.max_cached_prompts = static_cast<std::size_t>(cached);
@@ -116,8 +94,10 @@ public:
     explicit Sam3SegmentationNode(const rclcpp::NodeOptions& options)
       : rclcpp::Node("sam3_segmentation", options)
       , settings_(readSettings(*this))
-      , engine_([this] { return loadEngine(); }, seconds(settings_.load_retry_s))
       , service_group_(create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive))
+      , engine_(
+            *this, "SAM 3.1", [this] { return std::make_unique<Sam3Engine>(settings_.engine); },
+            settings_.serving, service_group_)
     {
         if (!settings_.image_topic.empty())
         {
@@ -140,31 +120,6 @@ public:
                 const std::shared_ptr<SegmentObjects::Response>& res) { onSegment(req, *res); },
             rclcpp::ServicesQoS(),
             service_group_);
-        if (settings_.idle_unload_s > 0.0)
-        {
-            idle_timer_ = create_wall_timer(
-                std::chrono::duration<double>(settings_.idle_check_s),
-                [this] {
-                    if (engine_.freeIfIdle(seconds(settings_.idle_unload_s)))
-                    {
-                        RCLCPP_INFO(
-                            get_logger(),
-                            "SAM 3.1 idle for %.0f s: engines freed",
-                            settings_.idle_unload_s);
-                    }
-                },
-                service_group_);
-        }
-        if (settings_.preload)
-        {
-            preload_timer_ = create_wall_timer(
-                kPreloadDelay,
-                [this] {
-                    preload_timer_->cancel();
-                    preload();
-                },
-                service_group_);
-        }
         RCLCPP_INFO(
             get_logger(),
             "SAM 3.1 segmentation ready; engines from %s",
@@ -172,55 +127,14 @@ public:
     }
 
 private:
-    [[nodiscard]] std::unique_ptr<Sam3Engine> loadEngine()
-    {
-        const auto start  = Clock::now();
-        auto       engine = std::make_unique<Sam3Engine>(settings_.engine);
-        RCLCPP_INFO(
-            get_logger(),
-            "SAM 3.1 engines loaded in %.1f s",
-            std::chrono::duration<double>(Clock::now() - start).count());
-        return engine;
-    }
-
-    void preload()
-    {
-        try
-        {
-            static_cast<void>(engine_.get());
-        }
-        catch (const std::exception& e)
-        {
-            RCLCPP_ERROR(get_logger(), "SAM 3.1 engines did not load: %s", e.what());
-        }
-    }
-
     void
     onSegment(const std::shared_ptr<SegmentObjects::Request>& req, SegmentObjects::Response& res)
     {
         res.success = false;
-        try
-        {
-            serve(req, res);
-        }
-        catch (const tensorrt_engine::CudaFailure& e)
+        if (const auto why = engine_.answer([&] { serve(req, res); }))
         {
             res.success = false;
-            res.message = std::format("SAM 3.1 failed: {}", e.what());
-            RCLCPP_ERROR(get_logger(), "%s", res.message.c_str());
-            // The error stays for this process's life: launch's respawn starts a clean one, a
-            // second from now, once this request has its answer.
-            if (!e.outOfMemory())
-            {
-                exit_timer_ =
-                    create_wall_timer(std::chrono::seconds(1), [] { std::_Exit(EXIT_FAILURE); });
-            }
-        }
-        catch (const std::exception& e)
-        {
-            res.success = false;
-            res.message = std::format("SAM 3.1 failed: {}", e.what());
-            RCLCPP_ERROR(get_logger(), "%s", res.message.c_str());
+            res.message = *why;
         }
     }
 
@@ -308,16 +222,13 @@ private:
         res.message = std::format("{} instances", instances.size());
     }
 
-    const Settings settings_;
+    const Settings                   settings_;
+    rclcpp::CallbackGroup::SharedPtr service_group_;
     // Used in service_group_, which runs one callback at a time.
-    tensorrt_engine::LazyModel<Sam3Engine>                   engine_;
-    rclcpp::CallbackGroup::SharedPtr                         service_group_;
+    tensorrt_engine::ServedModel<Sam3Engine>                 engine_;
     rclcpp::CallbackGroup::SharedPtr                         image_group_;
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
     rclcpp::Service<SegmentObjects>::SharedPtr               service_;
-    rclcpp::TimerBase::SharedPtr                             idle_timer_;
-    rclcpp::TimerBase::SharedPtr                             preload_timer_;
-    rclcpp::TimerBase::SharedPtr                             exit_timer_;
     // Guards latest_, written by the image callback and read by the service.
     std::mutex                              image_mutex_;
     sensor_msgs::msg::Image::ConstSharedPtr latest_;

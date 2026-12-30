@@ -4,8 +4,11 @@
 #include <driver_types.h>
 
 #include <cstddef>
+#include <exception>
 #include <source_location>
 #include <string_view>
+
+#include "tensorrt_engine/cuda_failure.hpp"
 
 namespace tensorrt_engine
 {
@@ -20,6 +23,31 @@ namespace tensorrt_engine
 void checkCuda(
     cudaError_t status, std::string_view what,
     std::source_location where = std::source_location::current());
+
+/**
+ * @brief Runs a call of a library that throws plain errors for CUDA's too.
+ * @details A CUDA error that stays shows at any later call, so one is made when the library throws.
+ * @param call What to run.
+ * @return What it returns.
+ * @throws CudaFailure In place of the library's error when CUDA works no more in this process.
+ */
+template <typename Call>
+decltype(auto) namingCudaFailures(const Call& call)
+{
+    try
+    {
+        return call();
+    }
+    catch (const CudaFailure&)
+    {
+        throw;
+    }
+    catch (const std::exception& e)
+    {
+        checkCuda(cudaDeviceSynchronize(), e.what());
+        throw;
+    }
+}
 
 /** @brief GPU memory with an owner. */
 class DeviceBuffer

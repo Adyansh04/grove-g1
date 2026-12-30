@@ -9,6 +9,7 @@ It depends on no grove-g1 or canopy package. `sam3_inference` and `graspgenx_inf
 | `cuda.hpp` | GPU and page-locked host memory, streams and events that free themselves, and `checkCuda`, which turns a failed call into an exception naming the call and its place. |
 | `cuda_failure.hpp` | That exception, without CUDA's headers. A node ends its process after one: apart from running out of memory, a CUDA error stays for the life of the process. |
 | `lazy_model.hpp` | `LazyModel`: a model that loads when it is first asked for, is freed while idle, and does not repeat a load that has just failed. |
+| `served_model.hpp` | `ServedModel`: such a model in a node (target `tensorrt_engine_node`): loaded at the node's start, answers a failed request in words, and ends the process after a CUDA error that stays, for launch to start a clean one. |
 
 An `EngineSource` names the graph and the engine. A graph may leave the first axis of some inputs
 open: `fixed` gives such an input one size at build time, `max_batch` lets the engine take any size

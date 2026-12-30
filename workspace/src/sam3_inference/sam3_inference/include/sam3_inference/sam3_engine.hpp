@@ -31,9 +31,9 @@ struct EngineConfig
     /// external weight files.
     std::filesystem::path model_dir;
     /// Engines are loaded from here as `sam3_<part>.<precision>.engine`. One is built from its
-    /// ONNX graph when it is missing, or when the graph, the TensorRT version or `phrases_at_once`
-    /// changed since it was built (recorded next to it in `<engine>.source`). Engines only run on
-    /// the GPU and TensorRT version they were built with.
+    /// ONNX graph when it is missing, or when the graph, the GPU, the TensorRT version or
+    /// `phrases_at_once` changed since it was built (recorded next to it in `<engine>.source`).
+    /// Engines only run on the GPU and TensorRT version they were built with.
     std::filesystem::path engine_dir;
     /// The graphs' precision, as in their file names: `export_sam3.py --precision`.
     std::string precision{ "fp16" };

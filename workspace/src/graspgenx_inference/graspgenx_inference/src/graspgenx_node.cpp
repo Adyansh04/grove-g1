@@ -4,8 +4,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <exception>
 #include <format>
 #include <graspgenx_inference_msgs/msg/grasp.hpp>
 #include <graspgenx_inference_msgs/srv/propose_grasps.hpp>
@@ -22,8 +20,7 @@
 #include <vector>
 
 #include "graspgenx_inference/grasp_planner.hpp"
-#include "tensorrt_engine/cuda_failure.hpp"
-#include "tensorrt_engine/lazy_model.hpp"
+#include "tensorrt_engine/served_model.hpp"
 
 namespace graspgenx_inference
 {
@@ -32,11 +29,6 @@ namespace
 
 using Clock = std::chrono::steady_clock;
 
-Clock::duration seconds(double s)
-{
-    return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(s));
-}
-
 double millisecondsSince(Clock::time_point start)
 {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -44,12 +36,9 @@ double millisecondsSince(Clock::time_point start)
 
 struct Settings
 {
-    PlannerConfig planner;
-    std::string   service;
-    double        idle_unload_s;
-    double        idle_check_s;
-    double        load_retry_s;
-    bool          preload;
+    PlannerConfig                    planner;
+    std::string                      service;
+    tensorrt_engine::ServingSettings serving;
 };
 
 Settings readSettings(rclcpp::Node& node)
@@ -82,10 +71,7 @@ Settings readSettings(rclcpp::Node& node)
     const auto top_down                = read("top_down_grasps", std::int64_t{ 50 });
     const auto workspace               = read("engine_workspace_mb", std::int64_t{ 2048 });
     s.service                          = read("service", std::string("propose_grasps"));
-    s.idle_unload_s                    = read("idle_unload_s", 0.0);
-    s.idle_check_s                     = read("idle_check_s", 5.0);
-    s.load_retry_s                     = read("load_retry_s", 60.0);
-    s.preload                          = read("preload", true);
+    s.serving                          = tensorrt_engine::ServingSettings::declare(node);
 
     const auto positive = [](const std::array<float, 3>& v) {
         return std::ranges::all_of(v, [](float x) { return x > 0.0F; });
@@ -103,11 +89,9 @@ Settings readSettings(rclcpp::Node& node)
             "graspgenx_inference: diffusion_grasps must be at least 1, top_down_grasps not "
             "negative, both together at most 4096");
     }
-    if (workspace < 1 || s.idle_check_s <= 0.0 || s.idle_unload_s < 0.0 || s.load_retry_s < 0.0)
+    if (workspace < 1)
     {
-        throw std::invalid_argument(
-            "graspgenx_inference: engine_workspace_mb and idle_check_s must be positive, "
-            "idle_unload_s and load_retry_s not negative");
+        throw std::invalid_argument("graspgenx_inference: engine_workspace_mb must be positive");
     }
     s.planner.diffusion_grasps = static_cast<int>(diffusion);
     s.planner.top_down_grasps  = static_cast<int>(top_down);
@@ -148,8 +132,11 @@ public:
     explicit GraspGenXNode(const rclcpp::NodeOptions& options)
       : rclcpp::Node("graspgenx", options)
       , settings_(readSettings(*this))
-      , planner_([this] { return loadPlanner(); }, seconds(settings_.load_retry_s))
       , group_(create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive))
+      , planner_(
+            *this, "GraspGenX",
+            [this] { return std::make_unique<GraspPlanner>(settings_.planner); }, settings_.serving,
+            group_)
       , service_(create_service<ProposeGrasps>(
             settings_.service,
             [this](
@@ -157,32 +144,6 @@ public:
                 const std::shared_ptr<ProposeGrasps::Response>& res) { onRequest(*req, *res); },
             rclcpp::ServicesQoS(), group_))
     {
-        if (settings_.idle_unload_s > 0.0)
-        {
-            idle_timer_ = create_wall_timer(
-                std::chrono::duration<double>(settings_.idle_check_s),
-                [this] {
-                    if (planner_.freeIfIdle(seconds(settings_.idle_unload_s)))
-                    {
-                        RCLCPP_INFO(
-                            get_logger(),
-                            "GraspGenX idle for %.0f s: model freed",
-                            settings_.idle_unload_s);
-                    }
-                },
-                group_);
-        }
-        if (settings_.preload)
-        {
-            // Right after the executor starts spinning.
-            preload_timer_ = create_wall_timer(
-                std::chrono::milliseconds(100),
-                [this] {
-                    preload_timer_->cancel();
-                    preload();
-                },
-                group_);
-        }
         RCLCPP_INFO(
             get_logger(),
             "GraspGenX ready; model from %s",
@@ -190,54 +151,13 @@ public:
     }
 
 private:
-    [[nodiscard]] std::unique_ptr<GraspPlanner> loadPlanner()
-    {
-        const auto start   = Clock::now();
-        auto       planner = std::make_unique<GraspPlanner>(settings_.planner);
-        RCLCPP_INFO(get_logger(), "GraspGenX loaded in %.1f s", millisecondsSince(start) / 1000.0);
-        return planner;
-    }
-
-    void preload()
-    {
-        try
-        {
-            static_cast<void>(planner_.get());
-        }
-        catch (const std::exception& e)
-        {
-            RCLCPP_ERROR(get_logger(), "GraspGenX did not load: %s", e.what());
-        }
-    }
-
     void onRequest(const ProposeGrasps::Request& req, ProposeGrasps::Response& res)
     {
-        try
+        if (const auto why = planner_.answer([&] { propose(req, res); }))
         {
-            propose(req, res);
+            res         = ProposeGrasps::Response{};
+            res.message = *why;
         }
-        catch (const tensorrt_engine::CudaFailure& e)
-        {
-            fail(res, e);
-            // The error stays for this process's life: launch's respawn starts a clean one, a
-            // second from now, once this request has its answer.
-            if (!e.outOfMemory())
-            {
-                exit_timer_ =
-                    create_wall_timer(std::chrono::seconds(1), [] { std::_Exit(EXIT_FAILURE); });
-            }
-        }
-        catch (const std::exception& e)
-        {
-            fail(res, e);
-        }
-    }
-
-    void fail(ProposeGrasps::Response& res, const std::exception& error)
-    {
-        res         = ProposeGrasps::Response{};
-        res.message = std::format("GraspGenX failed: {}", error.what());
-        RCLCPP_ERROR(get_logger(), "%s", res.message.c_str());
     }
 
     void propose(const ProposeGrasps::Request& req, ProposeGrasps::Response& res)
@@ -288,15 +208,12 @@ private:
             static_cast<double>(grasps.front().score));
     }
 
-    const Settings settings_;
+    const Settings                   settings_;
+    rclcpp::CallbackGroup::SharedPtr group_;
     // Used in group_, which runs one callback at a time.
-    tensorrt_engine::LazyModel<GraspPlanner>  planner_;
-    std::mt19937_64                           draw_{ std::random_device{}() };
-    rclcpp::CallbackGroup::SharedPtr          group_;
-    rclcpp::Service<ProposeGrasps>::SharedPtr service_;
-    rclcpp::TimerBase::SharedPtr              idle_timer_;
-    rclcpp::TimerBase::SharedPtr              preload_timer_;
-    rclcpp::TimerBase::SharedPtr              exit_timer_;
+    tensorrt_engine::ServedModel<GraspPlanner> planner_;
+    std::mt19937_64                            draw_{ std::random_device{}() };
+    rclcpp::Service<ProposeGrasps>::SharedPtr  service_;
 };
 
 }  // namespace graspgenx_inference

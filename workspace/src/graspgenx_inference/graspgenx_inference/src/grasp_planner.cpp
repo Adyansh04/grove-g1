@@ -174,17 +174,6 @@ Embeddings encode(const PlannerConfig& config)
     return out;
 }
 
-// From a handler: NVIDIA's runtime throws plain errors for CUDA's too, and one that lasts shows at
-// the next call.
-[[noreturn]] void rethrowAsCuda(const std::exception& error)
-{
-    if (cudaDeviceSynchronize() != cudaSuccess)
-    {
-        throw tensorrt_engine::CudaFailure(error.what(), false);
-    }
-    throw;
-}
-
 }  // namespace
 
 class GraspPlanner::Impl
@@ -204,19 +193,14 @@ public:
     std::vector<ScoredGrasp> propose(std::span<const Eigen::Vector3f> points, std::uint64_t seed)
     {
         static_assert(sizeof(Eigen::Vector3f) == 3 * sizeof(float));
-        try
-        {
+        tensorrt_engine::namingCudaFailures([&] {
             runtime_.InferHostAsync(
                 points.front().data(),
                 static_cast<std::int64_t>(points.size()),
                 seed,
                 0,
                 stream_.get());
-        }
-        catch (const std::exception& e)
-        {
-            rethrowAsCuda(e);
-        }
+        });
         const graspgenx::DeviceOutputs out = runtime_.outputs();
         std::array<bool, 4>            overflow{};
         stream_.copy(poses_.at(), out.grasps, poses_.bytes(), cudaMemcpyDeviceToHost);
@@ -267,7 +251,7 @@ private:
 };
 
 GraspPlanner::GraspPlanner(const PlannerConfig& config)
-  : impl_(std::make_unique<Impl>(config))
+  : impl_(tensorrt_engine::namingCudaFailures([&] { return std::make_unique<Impl>(config); }))
 {}
 
 GraspPlanner::~GraspPlanner() = default;

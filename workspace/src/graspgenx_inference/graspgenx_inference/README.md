@@ -31,10 +31,11 @@ In `config/graspgenx.yaml`. The ones worth knowing:
 | `model_dir` | The exported model. Engines are built from it into its `engines/` on the first start on a GPU (about a minute). |
 | `idle_unload_s` | Frees the model after this long without a request; 0 keeps it loaded. |
 
-GraspGenX's [gripper descriptions](https://huggingface.co/datasets/adithyamurali/gripper_descriptions)
-list the measures of known grippers, in each one's `config.json`: `sweep_volume` (`extents`, `offset`,
-`extents2`, `offset2`) and `fingertip`. For another gripper, measure the box between its fingers when
-open and half open, and the distance from its base to the fingertips.
+GraspGenX's
+[gripper descriptions](https://huggingface.co/datasets/adithyamurali/gripper_descriptions) list the
+measures of known grippers, in each one's `config.json`: `sweep_volume` (`extents`, `offset`,
+`extents2`, `offset2`) and `fingertip`. For another gripper, measure the box between its fingers
+when open and half open, and the distance from its base to the fingertips.
 
 ## Model
 

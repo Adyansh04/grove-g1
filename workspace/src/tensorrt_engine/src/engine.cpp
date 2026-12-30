@@ -246,14 +246,31 @@ std::unique_ptr<nvinfer1::ICudaEngine>
 loadEngine(nvinfer1::IRuntime& runtime, const EngineSource& source, std::size_t workspace_bytes)
 {
     ensureEngine(source, workspace_bytes);
-    const std::vector<char>                data = readFile(source.engine);
-    std::unique_ptr<nvinfer1::ICudaEngine> engine(
-        runtime.deserializeCudaEngine(data.data(), data.size()));
+    const auto load = [&] {
+        const std::vector<char> data = readFile(source.engine);
+        return std::unique_ptr<nvinfer1::ICudaEngine>(
+            runtime.deserializeCudaEngine(data.data(), data.size()));
+    };
+    std::unique_ptr<nvinfer1::ICudaEngine> engine = load();
     if (!engine)
     {
-        throw std::runtime_error(std::format(
-            "Cannot load {}: built for another GPU or TensorRT? Delete it to build it again",
-            source.engine.string()));
+        checkCuda(cudaDeviceSynchronize(), std::format("loading {}", source.engine.string()));
+        if (!fs::exists(source.onnx))
+        {
+            throw std::runtime_error(std::format(
+                "Cannot load {}: built for another GPU or TensorRT? {} is not there to build it "
+                "again",
+                source.engine.string(),
+                source.onnx.string()));
+        }
+        // Its stamp fits its graph, so the file is damaged.
+        buildEngine(source, workspace_bytes);
+        engine = load();
+    }
+    if (!engine)
+    {
+        throw std::runtime_error(
+            std::format("Cannot load {}, though just built", source.engine.string()));
     }
     return engine;
 }

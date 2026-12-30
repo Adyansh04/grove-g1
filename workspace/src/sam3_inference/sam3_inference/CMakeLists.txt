@@ -70,7 +70,7 @@ if(tensorrt_engine_WITH_CUDA)
     ${rcl_interfaces_TARGETS}
     ${sam3_inference_msgs_TARGETS}
     ${sensor_msgs_TARGETS}
-    tensorrt_engine::tensorrt_engine_plain
+    tensorrt_engine::tensorrt_engine_node
   )
   sam3_target_defaults(sam3_segmentation_component)
   # Images keep arriving while a request runs.
