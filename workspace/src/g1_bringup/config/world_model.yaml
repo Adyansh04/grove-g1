@@ -17,8 +17,8 @@
       # Measured on the AGILE gait: Nav2 averages about 0.35 m/s, turning is 1:1 up to 0.84 rad/s.
       travel_speed: 0.35
       turn_speed: 0.8
-      # explore.xml's dwell at each heading: since a still frame comes about 1 s into it on a
-      # standing G1, 2 s leaves room for it; SAM 3.1 answers later from the frame's history.
+      # explore.xml's longest dwell at a heading: a still frame comes about 1 s into it on a
+      # standing G1, so 2 s leaves room for it; SAM 3.1 answers later from the frame's history.
       dwell_time: 2.0
       # Exploration over completeness: on the 13 Nov lab run two thirds of 71 viewpoints turned to
       # 3 headings, and the camera pass kept on until every room's floor was 90 % seen and its

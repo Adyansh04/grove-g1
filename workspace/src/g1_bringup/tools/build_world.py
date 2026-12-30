@@ -235,7 +235,7 @@ def wall_segments(plan):
     return segments, lintels
 
 
-def shifted_walls(plan, most, seed):
+def shifted_walls(plan: dict, most: float, seed: int) -> dict:
     """`plan` with each wall moved square to itself by 0.05 m to `most` m, either way: what ends on a
     wall follows it, and its doorways move with it."""
     corners = outline_corners(plan)
@@ -281,7 +281,7 @@ def shifted_walls(plan, most, seed):
     }
 
 
-def widest_place(corners):
+def widest_place(corners: list) -> np.ndarray:
     """The point of a room farthest from its walls, to 0.1 m: where its name goes on a plan."""
     low = np.min(corners, axis=0)
     cells = Image.new("1", tuple(int(v) for v in np.ceil((np.max(corners, axis=0) - low) * 10) + 3))
@@ -293,7 +293,7 @@ def widest_place(corners):
     return low + (np.array([columns[nearest], rows[nearest]]) - 1) / 10.0
 
 
-def drawing_svg(plan):
+def drawing_svg(plan: dict) -> str:
     """The world's floor plan as a drawing: walls, the swing of each door, and each room's name."""
     scale, margin = 100.0, 0.6
     (x0, y0), (x1, y1) = outline_bounds(plan)
@@ -681,7 +681,7 @@ PERSON = (
 PERSON_BOX_M = (0.66, 0.52, 1.77)
 
 
-def person_xml(top):
+def person_xml(top: str | None) -> list[str]:
     """The shapes of a PERSON whose clothes are of colour `top`, from the middle of its box."""
     colours = PERSON_COLOURS | ({"top": top} if top else {})
     half = PERSON_BOX_M[2] / 2
@@ -697,7 +697,7 @@ def person_xml(top):
     return lines
 
 
-def actor_prop(actor, manifest):
+def actor_prop(actor: dict, manifest: dict) -> Prop:
     """An actor as a prop: a model whose front, facing -y, is turned to +x, the way actors walk, or
     the hidden box of a figure."""
     entry = {"body": actor["body"], "pose": [*actor["path"][0][:2], 0]}
@@ -712,7 +712,7 @@ def actor_prop(actor, manifest):
     return Prop(None, entry | {"meshes": meshes, "scale": actor.get("scale", 1.0)}, manifest)
 
 
-def actors_xml(name, actors, manifest, root):
+def actors_xml(name: str, actors: list[dict], manifest: dict, root: str) -> tuple[str, list[Prop]]:
     """What walks through a world: mocap bodies, and the path of each for the simulator, which moves
     them (unitree_mujoco's scripted_motion.cc). Its names keep clear of the world's, whose props may
     be of the same models."""
@@ -770,7 +770,7 @@ def actors_xml(name, actors, manifest, root):
     return text, props
 
 
-def check_paths(world, actors, props):
+def check_paths(world: str, actors: list[dict], props: list[Prop]) -> None:
     """Refuses a path that touches what the world's map shows."""
     meta = yaml.safe_load((MAPS / f"{world}.yaml").read_text())
     with Image.open(MAPS / meta["image"]) as image:
@@ -791,7 +791,7 @@ def check_paths(world, actors, props):
                     )
 
 
-def build_actors(path, manifest):
+def build_actors(path: pathlib.Path, manifest: dict) -> None:
     """Writes mjcf/actors/<name>.xml from worlds/actors/<name>.yaml, tried in the world it is for."""
     plan = yaml.safe_load(path.read_text())
     text, props = actors_xml(path.stem, plan["actors"], manifest, PLACEHOLDER)

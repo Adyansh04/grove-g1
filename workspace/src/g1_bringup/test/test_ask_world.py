@@ -50,6 +50,10 @@ TRUTH = {
 }
 
 
+def mapped(id_="O1", x=0.0, y=0.0, *, room="", on="", label="table"):
+    return Mapped(id_, x, y, room, on, label)
+
+
 def ask(kind, moves="", elsewhere=()):
     return [q for q in questions(TRUTH, parse_moves(moves), list(elsewhere)) if q.kind == kind]
 
@@ -70,9 +74,23 @@ def test_absent_things_go_by_none_of_the_words_used_here():
 def test_a_count_allows_for_what_goes_by_the_same_word():
     mugs = next(q for q in ask("count") if q.label == "mug")
     assert mugs.answer == (2, 3)
-    found = [Mapped(f"O{i}", 0, 0, "", "") for i in range(3)]
+    found = [mapped(f"O{i}", label="mug") for i in range(3)]
     assert answer(mugs, found[:2]) and answer(mugs, found)
     assert not answer(mugs, found[:1])
+
+
+def test_what_only_sounds_like_the_word_is_not_counted():
+    # The search for "mug" brings these too.
+    alike = [mapped("O7", label="mug tree"), mapped("O8", label="cup")]
+    mugs = next(q for q in ask("count") if q.label == "mug")
+    assert answer(mugs, [mapped("O1", label="mug"), mapped("O2", label="mug"), *alike])
+    assert not answer(mugs, [mapped("O1", label="mug"), *alike])
+    table = next(q for q in ask("exists") if q.label == "table")
+    assert answer(table, [mapped(label="desk")]), "its synonym"
+    assert not answer(table, [mapped(label="table lamp")])
+    (jack,) = ask("absent", elsewhere=["pallet jack"])
+    assert answer(jack, [mapped(label="pallet")])
+    assert not answer(jack, [mapped(label="pallet jack")])
 
 
 def test_a_room_goes_by_every_word_for_it():
@@ -92,7 +110,7 @@ def test_a_moved_thing_is_looked_for_in_its_new_place_and_room():
     (moved,) = ask("moved", moves)
     room = next(q for q in ask("room", moves) if q.label == "table")
     assert room.answer == ("bedroom",)
-    new, old = Mapped("O1", 6.1, 1.0, "R2", ""), Mapped("O2", 1.0, 1.1, "R1", "")
+    new, old = mapped("O1", 6.1, 1.0, room="R2"), mapped("O2", 1.0, 1.1, room="R1")
     assert answer(moved, [new])
     assert not answer(moved, [new, old]), "it cannot stand in both places"
     assert not answer(moved, [old])
@@ -101,7 +119,7 @@ def test_a_moved_thing_is_looked_for_in_its_new_place_and_room():
 
 def test_the_same_thing_has_come_from_where_it_stood():
     (same,) = ask("same", "table_1:5,0")
-    new = Mapped("O1", 6.1, 1.0, "R2", "")
+    new = mapped("O1", 6.1, 1.0, room="R2")
     assert answer(same, [new], came_from=[(1.0, 1.0)])
     assert not answer(same, [new], came_from=[(3.0, 3.0)])
     assert not answer(same, [new])
@@ -111,17 +129,17 @@ def test_what_left_the_building_is_gone():
     (gone,) = ask("gone", "table_1:50,0")
     assert not ask("moved", "table_1:50,0")
     assert "table" not in [q.label for q in ask("exists", "table_1:50,0")]
-    assert answer(gone, []) and not answer(gone, [Mapped("O1", 1.0, 1.0, "R1", "")])
+    assert answer(gone, []) and not answer(gone, [mapped("O1", 1.0, 1.0, room="R1")])
 
 
 @pytest.mark.parametrize(
     ("kind", "label", "said", "is_right"),
     [
-        ("room", "table", Mapped("O1", 1, 1, "R1", ""), True),
-        ("room", "table", Mapped("O1", 1, 1, "R9", ""), False),
-        ("where", "table", Mapped("O1", 1.8, 1, "R1", ""), True),
-        ("where", "table", Mapped("O1", 2.0, 1, "R1", ""), False),
-        ("where", "table", Mapped("O1", 1, 1.7, "R1", ""), False),
+        ("room", "table", mapped("O1", 1, 1, room="R1"), True),
+        ("room", "table", mapped("O1", 1, 1, room="R9"), False),
+        ("where", "table", mapped("O1", 1.8, 1, room="R1"), True),
+        ("where", "table", mapped("O1", 2.0, 1, room="R1"), False),
+        ("where", "table", mapped("O1", 1, 1.7, room="R1"), False),
     ],
 )
 def test_rooms_and_places(kind, label, said, is_right):
@@ -131,9 +149,21 @@ def test_rooms_and_places(kind, label, said, is_right):
 
 def test_what_a_thing_rests_on_may_go_by_another_word():
     question = Question("on", "", "mug", ("table", "desk"))
-    assert answer(question, [Mapped("O1", 1, 1, "R1", "desk")])
-    assert not answer(question, [Mapped("O1", 1, 1, "R1", "")])
+    assert answer(question, [mapped(on="desk", label="mug")])
+    assert not answer(question, [mapped(label="mug")])
     assert not answer(question, [])
+
+
+def test_what_a_thing_stands_on_is_not_asked_once_only_one_of_them_moved():
+    truth = {"rooms": ROOMS, "objects": [TRUTH["objects"][0], TRUTH["objects"][1]]}
+
+    def on(moves):
+        return [q for q in questions(truth, parse_moves(moves), []) if q.kind == "on"]
+
+    assert len(on("")) == 1
+    assert len(on("table_1:1,0;mug_1:1,0")) == 1, "it went with its table"
+    assert not on("mug_1:1,0")
+    assert not on("table_1:1,0")
 
 
 def test_every_built_world_has_enough_questions():

@@ -215,7 +215,7 @@ TEXTURES = {
 }
 
 
-def house_models():
+def house_models() -> dict[str, dict]:
     """The models that house plans bring with them, by id: `assets` of worlds/*.yaml."""
     models = {}
     for plan in sorted(WORLDS.glob("*.yaml")):
@@ -223,7 +223,9 @@ def house_models():
     return models
 
 
-def fetch(url, dest, span=None):
+def fetch(
+    url: str, dest: pathlib.Path, span: tuple[int, int] | list[int] | None = None
+) -> pathlib.Path:
     """Downloads url to dest once; a finished file is never fetched again. With `span`, only its
     `(first byte, length)` part."""
     if dest.exists():
@@ -240,7 +242,13 @@ def fetch(url, dest, span=None):
                 urllib.request.urlopen(request, timeout=120) as response,
                 open(partial, "wb") as out,
             ):
+                if span and response.status != 206:
+                    raise OSError(f"asked for {span[1]} bytes, was sent the whole file")
                 shutil.copyfileobj(response, out)
+                wanted = int(response.headers.get("Content-Length") or 0)
+            # A connection that drops ends the copy like a file that is through.
+            if wanted and partial.stat().st_size != wanted:
+                raise OSError(f"{partial.stat().st_size} of {wanted} bytes came")
             partial.replace(dest)
             return dest
         except OSError as error:
@@ -526,7 +534,7 @@ def nvidia_credit(ref):
     }
 
 
-def scenesmith_parts(spec, cache):
+def scenesmith_parts(spec: dict, cache: pathlib.Path) -> list[Part]:
     """The parts of one thing in a SceneSmith house, in the thing's own frame. Each file is a byte
     range of the house's archive, which is over a gigabyte."""
     archive = f"{SCENESMITH_RAW}/scene_{spec['scenesmith']:03d}.tar"
@@ -546,7 +554,7 @@ def scenesmith_parts(spec, cache):
     return parts
 
 
-def scenesmith_credit(spec):
+def scenesmith_credit(spec: dict) -> dict:
     return {
         **SOURCES["scenesmith"],
         "name": f"House {spec['scenesmith']}, {spec['class'].replace('_', ' ')}",

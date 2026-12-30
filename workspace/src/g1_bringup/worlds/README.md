@@ -26,8 +26,8 @@ ros2 launch g1_bringup bringup.launch.py world:=home mode:=localization nav:=tru
 | `../config/sim_sensors_<world>.yaml` | `sim_sensors.yaml` with every prop in `object_bodies`. `sim.launch.py` takes `sim_sensors_<world>.yaml` when one exists. |
 | `../../g1_navigation/maps/<world>.{pgm,yaml}` | The occupancy grid, which localization picks for `world:=<world>`. |
 
-`actors/<name>.yaml` says who walks through a world while it runs, and where; `../mjcf/actors/<name>.xml`
-is generated from it, and `actors:=<name>` adds it to the scene. See
+`actors/<name>.yaml` says who walks through a world while it runs, and where;
+`../mjcf/actors/<name>.xml` is generated from it, and `actors:=<name>` adds it to the scene. See
 [Somebody walking](#somebody-walking).
 
 All but the plans are generated. The meshes and textures are not committed. `setup-world-assets.sh`
@@ -50,11 +50,11 @@ model becomes one OBJ per material and 1K diffuse PNGs:
 
 ## Somebody walking
 
-An actor is a body the simulator moves along a path: a model from the manifest (`asset`), or a person of
-simple shapes (`figure: person`, `top` for the colour of their clothes). Each point of the path has the
-place (x, y), how long they wait there (s) and how fast they go on (m/s); `round: true` starts over at the
-end. They walk facing the way they go, the cameras and the LiDAR see them, and they push what they walk
-into: keep the path out of the robot's.
+An actor is a body the simulator moves along a path: a model from the manifest (`asset`), or a
+person of simple shapes (`figure: person`, `top` for the colour of their clothes). Each point of the
+path has the place (x, y), how long they wait there (s) and how fast they go on (m/s); `round: true`
+starts over at the end. They walk facing the way they go, the cameras and the LiDAR see them, and
+they push what they walk into: keep the path out of the robot's.
 
 ```bash
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --actors workspace/src/g1_bringup/worlds/actors/apartment_person.yaml
@@ -62,15 +62,15 @@ ros2 launch g1_bringup bringup.launch.py world:=apartment actors:=apartment_pers
 ```
 
 The builder refuses a path that touches a wall or a thing. In MuJoCo an actor is a
-[mocap body](https://mujoco.readthedocs.io/en/stable/modeling.html#cmocap), which nothing moves but the
-simulator: `simulate/src/scripted_motion.cc` in our fork of `unitree_mujoco` sets its place from the
-`path_<body>` numbers in the scene.
+[mocap body](https://mujoco.readthedocs.io/en/stable/modeling.html#cmocap), which nothing moves but
+the simulator: `simulate/src/scripted_motion.cc` in our fork of `unitree_mujoco` sets its place from
+the `path_<body>` numbers in the scene.
 
 ## Floor plans to try the map editor on
 
 `tools/build_world.py --draw` draws a world as an architect might have, with each room's name in it,
-for the [map editor](../../canopy/editor/doc/guide.md)'s **Floor plan…**. With `--wall-shift` each wall
-is 5 cm up to that far from where it stands, as buildings differ from their plans:
+for the [map editor](../../canopy/editor/doc/guide.md)'s **Floor plan…**. With `--wall-shift` each
+wall is 5 cm up to that far from where it stands, as buildings differ from their plans:
 
 ```bash
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py \

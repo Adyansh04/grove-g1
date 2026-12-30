@@ -238,7 +238,7 @@ def _parse_moves(text):
     return moves
 
 
-def _actors_file(name):
+def _actors_file(name: str) -> str:
     path = os.path.join(ACTORS_DIR, f"{name}.xml")
     if not os.path.isfile(path):
         known = sorted(file.removesuffix(".xml") for file in os.listdir(ACTORS_DIR))
@@ -246,7 +246,7 @@ def _actors_file(name):
     return path
 
 
-def _actor_bodies(name):
+def _actor_bodies(name: str) -> list[str]:
     """The bodies that actors:=@p name adds to a world."""
     return re.findall(r'<body mocap="true" name="([^"]+)"', _read_text(_actors_file(name)))
 

@@ -25,7 +25,7 @@ import yaml
 
 # How far past a thing's footprint its mapped centre may lie, m (as compare_truth.py matches).
 MARGIN_M = 0.4
-# Questions of a kind that a world with many things would otherwise fill the set with.
+# Most questions of each kind, so that no one kind fills the set in a world with many things.
 MOST = {"exists": 12, "absent": 8, "count": 8, "room": 8, "where": 8, "on": 6}
 
 
@@ -45,6 +45,8 @@ class Question:
     text: str
     label: str
     answer: tuple
+    #: What the things asked about go by: canopy's search also brings what only sounds like them.
+    words: tuple[str, ...] = ()
     #: Where a moved thing stood before: its old footprint.
     before: tuple = ()
 
@@ -60,6 +62,7 @@ class Mapped:
     room: str
     #: The label of what it rests on; empty on the floor.
     on: str
+    label: str
 
 
 def inside(polygon: list[list[float]], x: float, y: float) -> bool:
@@ -150,11 +153,26 @@ def questions(
     of_label = {label: [t for t in here if t["label"] == label] for label in labels}
     alone = [things[0] for things in of_label.values() if len(things) == 1]
     names = {t["body"]: (t["label"], *t["synonyms"]) for t in truth["objects"]}
+    # A synonym that is another thing's own label counts that thing, not this one.
+    called = {
+        label: tuple(
+            dict.fromkeys(
+                word
+                for t in things
+                for word in (label, *t["synonyms"])
+                if word == label or word not in of_label
+            )
+        )
+        for label, things in of_label.items()
+    }
 
     asked = {
-        "exists": [Question("exists", f"Is there a {label}?", label, (True,)) for label in labels],
+        "exists": [
+            Question("exists", f"Is there a {label}?", label, (True,), called[label])
+            for label in labels
+        ],
         "absent": [
-            Question("absent", f"Is there a {label}?", label, (False,))
+            Question("absent", f"Is there a {label}?", label, (False,), (label,))
             for label in sorted(set(elsewhere) - words)
         ],
         "count": [
@@ -164,6 +182,7 @@ def questions(
                 label,
                 # Something else that goes by the same word may be counted or not.
                 (len(things), sum(label in (t["label"], *t["synonyms"]) for t in here)),
+                called[label],
             )
             for label, things in of_label.items()
         ],
@@ -178,7 +197,8 @@ def questions(
         "on": [
             Question("on", f"What is the {t['label']} on?", t["label"], names[t["on"]])
             for t in alone
-            if t["on"]
+            # Moved without what it stood on, or that without it, it stands on something else now.
+            if t["on"] and moves.get(t["body"]) == moves.get(t["on"])
         ],
     }
     out = [q for kind, qs in asked.items() for q in spread(qs, MOST[kind])]
@@ -212,11 +232,12 @@ def right(
     """
     best = found[0] if found else None
     kind = question.kind
+    named = [m for m in found if m.label in question.words]
     if kind in ("exists", "absent"):
-        return bool(found) == question.answer[0], "yes" if found else "no"
+        return bool(named) == question.answer[0], "yes" if named else "no"
     if kind == "count":
         least, most = question.answer
-        return least <= len(found) <= most, str(len(found))
+        return least <= len(named) <= most, str(len(named))
     if kind == "gone":
         left = [m for m in found if near(question.answer, m.x, m.y)]
         return not left, f"{left[0].id} is" if left else "no"
@@ -282,7 +303,7 @@ def ask(asked: list[Question], timeout_s: float) -> list[dict]:
         return [
             (e.from_position.x, e.from_position.y)
             for e in events
-            if e.id == object_id and e.kind in ("moved", "placed")
+            if e.id == object_id and e.kind in ("moved", "placed", "rode_along")
         ]
 
     labels: dict[str, str] = {}
@@ -295,7 +316,12 @@ def ask(asked: list[Question], timeout_s: float) -> list[dict]:
             labels.update({o.id: o.label for o in named.objects})
         return [
             Mapped(
-                o.id, o.pose.position.x, o.pose.position.y, o.room_id, labels.get(o.support_id, "")
+                o.id,
+                o.pose.position.x,
+                o.pose.position.y,
+                o.room_id,
+                labels.get(o.support_id, ""),
+                o.label,
             )
             for o in reply.objects
             if o.state == WorldObject.STATE_ACTIVE

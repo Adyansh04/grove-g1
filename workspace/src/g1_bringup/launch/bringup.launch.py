@@ -138,6 +138,10 @@ def _sim_args(context, navigating, want_manipulation, want_perception, want_move
     }
 
 
+# The world whose committed map bears another name, as g1_navigation's localization.launch.py has it.
+MAP_NAMES = {"navigation": "facility"}
+
+
 def _route_graph(mode, world, map_file):
     """The lanes of the map Nav2 localizes on: canopy's beside a saved world's map, those laid with the
     build for a committed one. None on a map that still grows, whose lanes canopy hands over."""
@@ -146,7 +150,7 @@ def _route_graph(mode, world, map_file):
     graph = (
         os.path.join(os.path.dirname(map_file), "route_graph.geojson")
         if map_file
-        else os.path.join(_share("g1_navigation"), "maps", f"{world}.geojson")
+        else os.path.join(_share("g1_navigation"), "maps", f"{MAP_NAMES.get(world, world)}.geojson")
     )
     return graph if os.path.isfile(graph) else ""
 
