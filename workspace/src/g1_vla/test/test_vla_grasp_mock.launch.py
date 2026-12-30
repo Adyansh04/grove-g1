@@ -8,6 +8,7 @@ Run via `colcon test --packages-select g1_vla`.
 """
 
 import os
+import re
 import time
 import unittest
 
@@ -45,6 +46,9 @@ FREE_TARGET = [0.0, -0.55, 0.3]
 # the blocked target's very first chunk already reaches it: its pitch and elbow are that target's,
 # so only the roll differs.
 STAGING_TARGET = [0.06, 0.0, 0.09]
+# The gate also refuses a chunk the arm has outrun in the replan period since it was asked for, and
+# asks for a fresh one: a free walk may lose this share of its chunks that way.
+MAX_OUTRUN_SHARE = 0.05
 
 
 @launch_testing.ready_to_test_action_timeout(READY_TIMEOUT_S)
@@ -165,11 +169,13 @@ class TestVlaGraspMock(unittest.TestCase):
         result = self._run_grasp(GOAL_TIMEOUT_S + 60.0)
 
         # Never a success, since the mock grasps nothing; what is tested is the path in between.
-        self.assertIn("executed", result.message)
-        self.assertIn(
-            "0 rejected", result.message, f"a free-space walk was refused: {result.message}"
-        )
-        self.assertNotIn("[0 executed", result.message, f"nothing ran: {result.message}")
+        counts = re.search(r"\[(\d+) executed, (\d+) rejected\]", result.message)
+        self.assertIsNotNone(counts, result.message)
+        executed, rejected = (int(count) for count in counts.groups())
+        self.assertGreater(executed, 0, f"nothing ran: {result.message}")
+        refused = f"a free-space walk was refused: {result.message}"
+        self.assertFalse(result.message.startswith("blocked:"), refused)
+        self.assertLessEqual(rejected, MAX_OUTRUN_SHARE * executed, refused)
 
         self._spin(2.0)
         moved = max(abs(a - b) for a, b in zip(self._watched(), before, strict=True))
