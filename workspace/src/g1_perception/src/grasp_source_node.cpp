@@ -31,9 +31,6 @@ namespace g1_perception
 namespace
 {
 
-/// Longer than any answer: what is still open then belongs to a model that went away.
-constexpr std::chrono::seconds kForgetAfter{ 120 };
-
 /// Best effort, as the relay publishes; a reliable reader never matches it.
 rclcpp::QoS sensorQos()
 {
@@ -98,6 +95,7 @@ G1GraspSource::G1GraspSource(const rclcpp::NodeOptions& options)
   , mirror_other_hand_(declare_parameter<bool>("mirror_other_hand", false))
   , max_grasps_(static_cast<int>(declare_parameter<int>("max_grasps", 600)))
   , max_mask_age_s_(declare_parameter<double>("max_mask_age_s", 5.0))
+  , model_timeout_s_(declare_parameter<double>("model_timeout_s", 30.0))
   , up_frame_(declare_parameter<std::string>("up_frame", "odom"))
   , mask_erosion_px_(static_cast<int>(declare_parameter<int>("mask_erosion_px", 1)))
   , min_depth_m_(declare_parameter<double>("min_depth_m", 0.15))
@@ -126,6 +124,7 @@ G1GraspSource::G1GraspSource(const rclcpp::NodeOptions& options)
         [this](
             const std::shared_ptr<rmw_request_id_t>&        id,
             const std::shared_ptr<GenerateGrasps::Request>& request) { onRequest(id, request); });
+    overdue_timer_ = create_wall_timer(std::chrono::milliseconds(500), [this] { refuseOverdue(); });
 }
 
 void G1GraspSource::onDepth(sensor_msgs::msg::Image::ConstSharedPtr depth)
@@ -298,16 +297,16 @@ void G1GraspSource::onRequest(
         refuse(*id, std::format("nothing serves {}; is GraspGenX up?", model_->get_service_name()));
         return;
     }
-    model_->prune_requests_older_than(std::chrono::system_clock::now() - kForgetAfter);
     auto query          = std::make_shared<ProposeGrasps::Request>();
     query->object_cloud = *cloud;
     query->max_grasps   = static_cast<std::uint32_t>(std::max(max_grasps_, 0));
-    model_->async_send_request(
+    const auto sent     = model_->async_send_request(
         query,
         [this, id, other_hand, object = request->object_id](
             // rclcpp takes only callbacks that take the future by value.
             // NOLINTNEXTLINE(performance-unnecessary-value-param)
             rclcpp::Client<ProposeGrasps>::SharedFuture future) {
+            std::erase_if(asked_, [&id](const Asked& asked) { return asked.id == id; });
             const auto& found = future.get();
             if (!found->success)
             {
@@ -329,6 +328,33 @@ void G1GraspSource::onRequest(
             }
             service_->send_response(*id, answer);
         });
+    asked_.push_back({ .id        = id,
+                       .object_id = request->object_id,
+                       .sent      = sent.request_id,
+                       .until     = std::chrono::steady_clock::now() +
+                                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                    std::chrono::duration<double>(model_timeout_s_)) });
+}
+
+void G1GraspSource::refuseOverdue()
+{
+    const auto now = std::chrono::steady_clock::now();
+    for (const Asked& asked : asked_)
+    {
+        if (now < asked.until)
+        {
+            continue;
+        }
+        model_->remove_pending_request(asked.sent);
+        refuse(
+            *asked.id,
+            std::format(
+                "no grasp on '{}': {} did not answer within {:.0f} s; did GraspGenX end?",
+                asked.object_id,
+                model_->get_service_name(),
+                model_timeout_s_));
+    }
+    std::erase_if(asked_, [now](const Asked& asked) { return now >= asked.until; });
 }
 
 void G1GraspSource::refuse(rmw_request_id_t& id, const std::string& why)

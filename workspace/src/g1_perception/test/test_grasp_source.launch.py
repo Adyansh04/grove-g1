@@ -35,8 +35,15 @@ FOCAL = 432.98
 DEPTH_M = 0.5
 CAMERA_HEIGHT_M = 1.2
 OBJECT_ID = "red_block_0"
-#: One source as configured for one hand, one that mirrors, and one whose model is not there.
-SOURCES = {"plain": {}, "mirroring": {"mirror_other_hand": True}, "alone": {}}
+#: One source as configured for one hand, one that mirrors, one whose model is not there and one
+#: whose model takes a request and never answers.
+SOURCES = {
+    "plain": {},
+    "mirroring": {"mirror_other_hand": True},
+    "alone": {},
+    "waiting": {"model_timeout_s": 1.0},
+}
+MODELS = {"alone": "/nobody", "waiting": "/silent"}
 #: The stand-in's grasps, best first: an offset from the points' centre and a turn about z, degrees.
 GRASPS = (((0.0, 0.0, 0.0), 0.0, 0.91), ((0.01, -0.02, 0.03), 30.0, 0.64))
 
@@ -54,7 +61,7 @@ def generate_test_description():
                     ("tracked_masks", MASK_TOPIC),
                     ("depth/image_raw", DEPTH_TOPIC),
                     ("depth/camera_info", INFO_TOPIC),
-                    ("propose_grasps", "/nobody" if name == "alone" else "/propose_grasps"),
+                    ("propose_grasps", MODELS.get(name, "/propose_grasps")),
                 ],
                 parameters=[parameters],
             )
@@ -269,7 +276,21 @@ class TestGraspSource(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertIn("/nobody", result.message)
 
-    def test_09_masks_long_behind_the_camera_are_refused(self):
+    def test_09_a_model_that_never_answers_is_not_waited_for_for_ever(self):
+        # Nobody spins its node: it is there and takes the request, as a process that hangs.
+        hung = RclpyNode("hung_model")
+        hung.create_service(ProposeGrasps, "/silent", lambda _, response: response)
+        client = self.node.create_client(ProposeGrasps, "/silent")
+        self.assertTrue(client.wait_for_service(timeout_sec=10.0))
+        self._publish()
+
+        result = self._call(source="waiting")
+        hung.destroy_node()
+
+        self.assertFalse(result.ok)
+        self.assertIn("did not answer within 1 s", result.message)
+
+    def test_10_masks_long_behind_the_camera_are_refused(self):
         # Last: the camera's clock runs ahead from here on.
         self._publish()
         self._publish(ahead_s=10.0, masks=False)

@@ -9,7 +9,12 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    GroupAction,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
 from launch.conditions import IfCondition
 from launch.substitutions import EnvironmentVariable, EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
@@ -30,6 +35,15 @@ GRASP_SERVICE = "/g1_grasp_engine/generate_grasps"
 
 def _config(name):
     return os.path.join(SHARE, "config", name)
+
+
+def _included(package, launch_file, condition, **arguments):
+    """Another package's launch file, in a scope of its own: two of them have a `config` argument, and
+    what the first sets would be the second's too."""
+    path = os.path.join(get_package_share_directory(package), "launch", launch_file)
+    return GroupAction(
+        [IncludeLaunchDescription(path, launch_arguments=arguments.items())], condition=condition
+    )
 
 
 def _nodes(context, *args, **kwargs):
@@ -70,11 +84,10 @@ def _nodes(context, *args, **kwargs):
     )
 
     # The segmentation service g1_detector.yaml's segment_service names.
-    sam3 = IncludeLaunchDescription(
-        os.path.join(
-            get_package_share_directory("sam3_inference"), "launch", "sam3_segmentation.launch.py"
-        ),
-        condition=IfCondition(EqualsSubstitution(detector, "vision")),
+    sam3 = _included(
+        "sam3_inference",
+        "sam3_segmentation.launch.py",
+        IfCondition(EqualsSubstitution(detector, "vision")),
     )
     vision = Node(
         package="canopy_perception",
@@ -127,12 +140,11 @@ def _nodes(context, *args, **kwargs):
     )
 
     generated = IfCondition(EqualsSubstitution(grasp_engine, "graspgen"))
-    graspgen = IncludeLaunchDescription(
-        os.path.join(
-            get_package_share_directory("graspgenx_inference"), "launch", "graspgenx.launch.py"
-        ),
-        launch_arguments={"gripper": _config(f"graspgenx_{hand_model}.yaml")}.items(),
-        condition=generated,
+    graspgen = _included(
+        "graspgenx_inference",
+        "graspgenx.launch.py",
+        generated,
+        gripper=_config(f"graspgenx_{hand_model}.yaml"),
     )
     grasps = Node(
         package="g1_perception",

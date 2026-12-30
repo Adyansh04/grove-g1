@@ -17,6 +17,10 @@ g1_grasp_source:
     # the detector last saw it.
     max_mask_age_s: 5.0
 
+    # s. A request GraspGenX has not answered by then is refused with that reason. Below the
+    # manipulation server's grasp_timeout_s, or the pick gives up first and never hears it.
+    model_timeout_s: 30.0
+
     # Frame the object's points are handed over in, and the grasps come back in: z must point up,
     # since some grasps are proposed from above.
     up_frame: "odom"
