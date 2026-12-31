@@ -14,6 +14,10 @@ older canopy saved is refused with the command that upgrades it). `stop` ends it
 lists the commands instead. Other arguments after the section, such as `rviz:=false` or
 `strategy:=two_pass`, go to both launches.
 
+https://github.com/user-attachments/assets/ea1e355c-df28-4d11-b519-77a570908792
+
+*A home nobody has mapped, explored with SAM 3.1 on the head and chest cameras.*
+
 ## In simulation, with ground-truth masks
 
 These worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
@@ -166,10 +170,18 @@ ros2 service call /canopy/get_approach_pose canopy_msgs/srv/GetApproachPose "{ta
 ros2 topic echo --qos-durability transient_local /canopy/rooms
 ```
 
-A room can be named by its id (`R3`), its name (`room C`) or its type (`office`), and an object
-by the detector's word or a synonym from canopy's room table ("dustbin" finds a trash can). A search
-that finds nothing reports how much of the searched area the camera has seen, so "not found" means "not
-in the 96 % of the office the camera saw", not "absent".
+A room can be named by its id (`R3`), its name (`room C`) or its type (`office`), and an object by
+the detector's word or a synonym from canopy's room table ("dustbin" finds a trash can). A search
+that finds nothing reports how much of the searched area the cameras saw in the last 24 hours, so
+"not found" means "not in the 96 % of the office they saw", not "absent".
+
+A thing that is gone from its place has other places it may be at (`expected` in the answer), and a
+search looks there first:
+
+https://github.com/user-attachments/assets/69fcb143-ec3d-49c4-a9ea-edb6ea48c27c
+
+*The toy robot is no longer on the desk. The search starts at the TV cabinet, where it stood
+before.*
 
 In a tree, `ResolveTarget` turns a target into a pose facing it, for `NavigateToPose`:
 
@@ -223,7 +235,18 @@ ros2 service call /canopy/look_now canopy_msgs/srv/LookNow "{also: ['toy robot']
 - `WithPace` around part of a tree holds a pace for that part.
 
 A mug that someone else takes off a table the robot stands at is noticed within a minute, sooner
-after a look. One taken while the robot is elsewhere is noticed the next time it passes.
+after a look. One taken while the robot is elsewhere is noticed the next time it passes, or on a
+patrol (`world-model.sh patrol`), which goes first where a change is likeliest:
+
+https://github.com/user-attachments/assets/007d0ea6-ef87-49ac-98a2-713f37eed6a5
+
+*The dining table was moved overnight, with a mug, a bowl, a book and a laptop on it.*
+
+People are no change: canopy shows somebody while a camera sees them, and keeps nothing of them.
+
+https://github.com/user-attachments/assets/4e53a86f-3a6a-487b-9891-8407f54521fe
+
+*Somebody walks through the flat while the robot explores it.*
 
 ## With real models
 

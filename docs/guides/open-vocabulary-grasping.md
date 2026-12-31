@@ -126,6 +126,10 @@ objects close up, but it is fast enough to run on every frame.
 
 ## Grasps
 
+https://github.com/user-attachments/assets/fe4872c0-13f7-4e54-b7cd-ce4491fd95c1
+
+*The toy robot, picked by its description with a generated grasp and put down on another table.*
+
 [GraspGenX](https://github.com/NVlabs/GraspGenX) turns the points of one object into
 six-degree-of-freedom grasps for the robot's hand, with no CAD model of anything. Its model
 conditions on a gripper's sweep volume, the space the fingers fill open and half closed, so it

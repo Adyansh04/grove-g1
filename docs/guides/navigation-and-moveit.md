@@ -82,6 +82,11 @@ fixed lanes. The lanes come from the map: the build lays them for the committed 
 that canopy saved has its own beside its map ([world model](world-model.md)). A graph that will not
 load leaves Nav2 up without them.
 
+https://github.com/user-attachments/assets/a099f824-64d9-481f-90e8-392ee617a80b
+
+*The G1 walks to the bed, the desk and the sofa along the lanes (blue), each way as the route server
+gives it (yellow).*
+
 Keep-out zones: `keepout:=true` turns on Nav2's keepout filter in both costmaps, and starts its
 `costmap_filter_info_server` with its own `lifecycle_manager_filters`, which exist only with it.
 The filter reads the `OccupancyGrid` on `/keepout_filter_mask`, whose cells at 100 are off limits.
