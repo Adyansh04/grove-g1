@@ -66,6 +66,7 @@ namespace
 
 using ExecuteMission = nervros_interfaces::action::ExecuteMission;
 using RobotState     = nervros_interfaces::msg::RobotState;
+using control_msgs::action::FollowJointTrajectory;
 using namespace std::chrono_literals;
 
 /// Counts how often the arms were taken and given back.
@@ -304,6 +305,10 @@ const std::string kPlace =
     R"(<SubTree ID="PlaceInto" name="s1_PlaceInto" container_id="brown_box" phrase="brown box container" arm="right"/>)";
 const std::string kWalk = R"(<SubTree ID="GoToPose" name="s2_GoToPose" station="1.0;2.0;0.5"/>)";
 
+/// Two of the servers the leaves use, which others send goals to as well.
+const std::string kArmController = "/arm_trajectory_controller/follow_joint_trajectory";
+const std::string kRetreat       = "/g1_base_approach/retreat";
+
 nlohmann::json diagnostics(const ExecuteMission::Result& result)
 {
     return nlohmann::json::parse(result.diagnostics_json);
@@ -501,6 +506,22 @@ public:
         return future.get();
     }
 
+    /// Sends @p goal to @p server as someone else's client would; the future holds how it ended.
+    template <typename ActionT>
+    std::future<typename rclcpp_action::ClientGoalHandle<ActionT>::WrappedResult>
+    sendAside(const std::string& server, const typename ActionT::Goal& goal)
+    {
+        using Result            = typename rclcpp_action::ClientGoalHandle<ActionT>::WrappedResult;
+        const auto other_client = rclcpp_action::create_client<ActionT>(client_node, server);
+        clients_aside_.push_back(other_client);
+        EXPECT_TRUE(other_client->wait_for_action_server(10s));
+        const auto ended = std::make_shared<std::promise<Result>>();
+        typename rclcpp_action::Client<ActionT>::SendGoalOptions options;
+        options.result_callback = [ended](const Result& result) { ended->set_value(result); };
+        (void)other_client->async_send_goal(goal, options);
+        return ended->get_future();
+    }
+
     /// Pauses the running mission, or resumes it with @p on false.
     nervros_interfaces::srv::PauseMission::Response::SharedPtr pause(bool on)
     {
@@ -622,6 +643,9 @@ private:
     std::atomic<bool>                        done_{ false };
     std::shared_ptr<Run>                     run_;
     std::shared_ptr<rclcpp_action::ClientGoalHandle<ExecuteMission>> handle_;
+    // Kept until nothing spins: an action client's deleter takes the lock an executor holds while
+    // it collects what to wait for, so one let go of at that moment blocks the executor for good.
+    std::vector<std::shared_ptr<void>> clients_aside_;
 };
 
 /// The skill servers, detector and costmap services a PickObject or PlaceInto macro talks to.
@@ -661,7 +685,7 @@ public:
         drive = std::make_unique<FakeServer<nav2_msgs::action::DriveOnHeading>>(
             node,
             "/drive_on_heading");
-        arm_controller = std::make_unique<FakeServer<control_msgs::action::FollowJointTrajectory>>(
+        arm_controller = std::make_unique<FakeServer<FollowJointTrajectory>>(
             node,
             "/arm_trajectory_controller/follow_joint_trajectory");
         arm_controller->duration_ms = 20000;
@@ -691,7 +715,7 @@ public:
     std::unique_ptr<FakeServer<nav2_msgs::action::NavigateToPose>>              navigate;
     std::unique_ptr<FakeServer<nav2_msgs::action::Spin>>                        spin;
     std::unique_ptr<FakeServer<nav2_msgs::action::DriveOnHeading>>              drive;
-    std::unique_ptr<FakeServer<control_msgs::action::FollowJointTrajectory>>    arm_controller;
+    std::unique_ptr<FakeServer<FollowJointTrajectory>>                          arm_controller;
     std::vector<rclcpp::Service<nav2_msgs::srv::ClearEntireCostmap>::SharedPtr> clears;
 
 private:
@@ -719,19 +743,9 @@ bool waitFor(Predicate condition, std::chrono::seconds timeout = 20s)
 ExecuteMission::Result::SharedPtr
 sendOnAnotherClient(Harness& harness, const ExecuteMission::Goal& goal)
 {
-    auto other = rclcpp_action::create_client<ExecuteMission>(
-        harness.client_node,
-        "/nervros_executor/execute_mission");
-    EXPECT_TRUE(other->wait_for_action_server(10s));
-    std::promise<ExecuteMission::Result::SharedPtr>        answered;
-    rclcpp_action::Client<ExecuteMission>::SendGoalOptions options;
-    options.result_callback = [&answered](const auto& wrapped) {
-        answered.set_value(wrapped.result);
-    };
-    (void)other->async_send_goal(goal, options);
-    auto future = answered.get_future();
-    EXPECT_EQ(future.wait_for(20s), std::future_status::ready);
-    return future.get();
+    auto answer = harness.sendAside<ExecuteMission>("/nervros_executor/execute_mission", goal);
+    EXPECT_EQ(answer.wait_for(20s), std::future_status::ready);
+    return answer.get().result;
 }
 
 }  // namespace
@@ -1168,26 +1182,14 @@ TEST(NervrosExecutor, StopAllCancelsTheArmControllersGoalSoTheArmHoldsWhereItIs)
 {
     FakeRobot robot;
     Harness   harness;
-    auto trajectory = rclcpp_action::create_client<control_msgs::action::FollowJointTrajectory>(
-        harness.client_node,
-        "/arm_trajectory_controller/follow_joint_trajectory");
-    ASSERT_TRUE(trajectory->wait_for_action_server(10s));
-    std::promise<rclcpp_action::ResultCode>                                             ended;
-    rclcpp_action::Client<control_msgs::action::FollowJointTrajectory>::SendGoalOptions options;
-    options.result_callback = [&ended](const auto& wrapped) { ended.set_value(wrapped.code); };
-    (void)trajectory->async_send_goal(control_msgs::action::FollowJointTrajectory::Goal(), options);
-    const auto waiting = std::chrono::steady_clock::now() + 10s;
-    while (robot.arm_controller->goals == 0 && std::chrono::steady_clock::now() < waiting)
-    {
-        std::this_thread::sleep_for(20ms);
-    }
-    ASSERT_EQ(robot.arm_controller->goals, 1);
+    auto      ended =
+        harness.sendAside<FollowJointTrajectory>(kArmController, FollowJointTrajectory::Goal());
+    ASSERT_TRUE(waitFor([&] { return robot.arm_controller->goals == 1; }));
 
     (void)harness.stopAll("button");
 
-    auto future = ended.get_future();
-    ASSERT_EQ(future.wait_for(10s), std::future_status::ready);
-    EXPECT_EQ(future.get(), rclcpp_action::ResultCode::CANCELED);
+    ASSERT_EQ(ended.wait_for(10s), std::future_status::ready);
+    EXPECT_EQ(ended.get().code, rclcpp_action::ResultCode::CANCELED);
 }
 
 TEST(NervrosExecutor, ReportsAFailureWithTheStepTheLeafAndTheServersOwnWords)
@@ -1340,28 +1342,15 @@ TEST(NervrosExecutor, StopAllCancelsTheGoalsOfOtherClientsToo)
     robot.retreat->duration_ms = 20000;
     Harness harness;
     // Someone else's goal on a server the leaves use.
-    auto other = rclcpp_action::create_client<g1_msgs::action::Retreat>(
-        harness.client_node,
-        "/g1_base_approach/retreat");
-    ASSERT_TRUE(other->wait_for_action_server(10s));
     g1_msgs::action::Retreat::Goal goal;
     goal.distance_m = 0.5;
-    std::promise<rclcpp_action::ResultCode>                          ended;
-    rclcpp_action::Client<g1_msgs::action::Retreat>::SendGoalOptions options;
-    options.result_callback = [&ended](const auto& wrapped) { ended.set_value(wrapped.code); };
-    (void)other->async_send_goal(goal, options);
-    const auto waiting = std::chrono::steady_clock::now() + 10s;
-    while (robot.retreat->goals == 0 && std::chrono::steady_clock::now() < waiting)
-    {
-        std::this_thread::sleep_for(20ms);
-    }
-    ASSERT_EQ(robot.retreat->goals, 1);
+    auto ended      = harness.sendAside<g1_msgs::action::Retreat>(kRetreat, goal);
+    ASSERT_TRUE(waitFor([&] { return robot.retreat->goals == 1; }));
 
     const auto stopped = harness.stopAll("someone else's goal");
 
-    auto future = ended.get_future();
-    ASSERT_EQ(future.wait_for(10s), std::future_status::ready);
-    EXPECT_EQ(future.get(), rclcpp_action::ResultCode::CANCELED);
+    ASSERT_EQ(ended.wait_for(10s), std::future_status::ready);
+    EXPECT_EQ(ended.get().code, rclcpp_action::ResultCode::CANCELED);
     EXPECT_EQ(robot.retreat->cancels, 1);
     EXPECT_TRUE(stopped->ok) << stopped->message;
 }
@@ -1576,14 +1565,8 @@ TEST(NervrosExecutor, StopAllAlsoWaitsForTheArmControllerAndSaysWhenItWillNotSto
     robot.arm_controller->honor_cancel = false;
     robot.arm_controller->duration_ms  = 3000;
     Harness harness;
-    auto    trajectory = rclcpp_action::create_client<control_msgs::action::FollowJointTrajectory>(
-        harness.client_node,
-        "/arm_trajectory_controller/follow_joint_trajectory");
-    ASSERT_TRUE(trajectory->wait_for_action_server(10s));
-    std::promise<rclcpp_action::ResultCode>                                             ended;
-    rclcpp_action::Client<control_msgs::action::FollowJointTrajectory>::SendGoalOptions options;
-    options.result_callback = [&ended](const auto& wrapped) { ended.set_value(wrapped.code); };
-    (void)trajectory->async_send_goal(control_msgs::action::FollowJointTrajectory::Goal(), options);
+    auto    ended =
+        harness.sendAside<FollowJointTrajectory>(kArmController, FollowJointTrajectory::Goal());
     ASSERT_TRUE(waitFor([&] { return robot.arm_controller->goals == 1; }));
 
     const auto stopped = harness.stopAll("button");
@@ -1591,8 +1574,7 @@ TEST(NervrosExecutor, StopAllAlsoWaitsForTheArmControllerAndSaysWhenItWillNotSto
     EXPECT_FALSE(stopped->ok) << "the arm controller still has its goal";
     EXPECT_THAT(stopped->message, ::testing::HasSubstr("still winding down"));
     EXPECT_THAT(stopped->message, ::testing::HasSubstr("follow_joint_trajectory"));
-    auto future = ended.get_future();
-    ASSERT_EQ(future.wait_for(20s), std::future_status::ready);
+    ASSERT_EQ(ended.wait_for(20s), std::future_status::ready);
 }
 
 TEST(NervrosExecutor, AHaltAsksAgainForAGoalThatAServerWouldNotCancelTheFirstTime)
@@ -1618,24 +1600,16 @@ TEST(NervrosExecutor, StopAllAsksAgainForAGoalThatAServerWouldNotCancelTheFirstT
     FakeRobot robot;
     robot.retreat->duration_ms    = 20000;
     robot.retreat->reject_cancels = 1;
-    Harness harness;
-    auto    other = rclcpp_action::create_client<g1_msgs::action::Retreat>(
-        harness.client_node,
-        "/g1_base_approach/retreat");
-    ASSERT_TRUE(other->wait_for_action_server(10s));
+    Harness                        harness;
     g1_msgs::action::Retreat::Goal goal;
     goal.distance_m = 0.5;
-    std::promise<rclcpp_action::ResultCode>                          ended;
-    rclcpp_action::Client<g1_msgs::action::Retreat>::SendGoalOptions options;
-    options.result_callback = [&ended](const auto& wrapped) { ended.set_value(wrapped.code); };
-    (void)other->async_send_goal(goal, options);
+    auto ended      = harness.sendAside<g1_msgs::action::Retreat>(kRetreat, goal);
     ASSERT_TRUE(waitFor([&] { return robot.retreat->goals == 1; }));
 
     const auto stopped = harness.stopAll("someone else's goal");
 
-    auto future = ended.get_future();
-    ASSERT_EQ(future.wait_for(10s), std::future_status::ready);
-    EXPECT_EQ(future.get(), rclcpp_action::ResultCode::CANCELED);
+    ASSERT_EQ(ended.wait_for(10s), std::future_status::ready);
+    EXPECT_EQ(ended.get().code, rclcpp_action::ResultCode::CANCELED);
     EXPECT_TRUE(stopped->ok) << stopped->message;
 }
 
@@ -2601,23 +2575,16 @@ TEST(NervrosExecutor, APauseCancelsTheArmControllersGoalSoTheArmHolds)
     FakeRobot robot;
     robot.navigate->duration_ms = 3000;
     Harness harness;
-    auto    trajectory = rclcpp_action::create_client<control_msgs::action::FollowJointTrajectory>(
-        harness.client_node,
-        "/arm_trajectory_controller/follow_joint_trajectory");
-    ASSERT_TRUE(trajectory->wait_for_action_server(10s));
     harness.start(makeGoal(mission("<Sequence>" + kWalk + "</Sequence>")));
     ASSERT_TRUE(waitFor([&robot] { return robot.navigate->goals == 1; }));
-    std::promise<rclcpp_action::ResultCode>                                             ended;
-    rclcpp_action::Client<control_msgs::action::FollowJointTrajectory>::SendGoalOptions options;
-    options.result_callback = [&ended](const auto& wrapped) { ended.set_value(wrapped.code); };
-    (void)trajectory->async_send_goal(control_msgs::action::FollowJointTrajectory::Goal(), options);
+    auto ended =
+        harness.sendAside<FollowJointTrajectory>(kArmController, FollowJointTrajectory::Goal());
     ASSERT_TRUE(waitFor([&robot] { return robot.arm_controller->goals == 1; }));
 
     (void)harness.pause(true);
 
-    auto future = ended.get_future();
-    ASSERT_EQ(future.wait_for(10s), std::future_status::ready);
-    EXPECT_EQ(future.get(), rclcpp_action::ResultCode::CANCELED);
+    ASSERT_EQ(ended.wait_for(10s), std::future_status::ready);
+    EXPECT_EQ(ended.get().code, rclcpp_action::ResultCode::CANCELED);
     (void)harness.pause(false);
     EXPECT_EQ(harness.finished()->result->outcome, ExecuteMission::Result::OUTCOME_SUCCESS);
 }
