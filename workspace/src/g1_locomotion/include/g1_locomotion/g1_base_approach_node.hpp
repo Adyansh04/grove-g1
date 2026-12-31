@@ -121,6 +121,7 @@ private:
     double      retreat_min_m_         = 0.15;
     double      settle_s_              = 1.0;
     int         max_nudges_            = 12;
+    int         max_closings_          = 5;
     double      cmd_rate_hz_           = 20.0;
     double      lookup_grace_s_        = 3.0;
     double      default_timeout_s_     = 900.0;

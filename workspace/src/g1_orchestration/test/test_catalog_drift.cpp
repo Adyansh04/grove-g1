@@ -203,7 +203,7 @@ TEST(CatalogDrift, ResourcesCoverWhatTheMacroLeavesNeed)
     const std::set<std::string> quiet = {
         "LookFor",         "StopLooking",   "ClearCostmaps", "ClearOctomap", "NextViewpoint",
         "ReportViewpoint", "ResolveTarget", "SaveWorld",     "CleanUpWorld", "Wait",
-        "LookNow",         "ReportPicked",  "ReportPlaced",  "WithPace",
+        "LookNow",         "ReportPicked",  "ReportPlaced",  "WithPace",     "Dwell",
     };
     const BT::BehaviorTreeFactory builtin;
     const Catalog                 catalog = Catalog::load(kCatalogFile);
@@ -494,11 +494,43 @@ TEST(CatalogDrift, ANumberNeedsARangeAndOnlyANumberHasOne)
     const auto arg = nlohmann::json::parse(catalog.json()).at("skills").at(0).at("args").at(0);
     EXPECT_EQ(arg.at("min"), 0.1);
     EXPECT_EQ(arg.at("format"), "number");
+    EXPECT_FALSE(arg.contains("default"));
+    const auto usual = Catalog::parse(skill(
+        "      - {name: d, description: x, format: number, min: 0, max: 2, default: \"1.5\"}\n"));
+    EXPECT_EQ(
+        nlohmann::json::parse(usual.json()).at("skills").at(0).at("args").at(0).at("default"),
+        "1.5");
     for (const char* bad : {
              "      - {name: d, description: x, format: number, min: 2, max: 2}\n",
              "      - {name: d, description: x, format: number, max: 2}\n",
              "      - {name: d, description: x, format: number, min: a, max: 2}\n",
              "      - {name: d, description: x, min: 0, max: 2}\n",
+             "      - {name: d, description: x, format: number, min: 0, max: 2, default: 3}\n",
+             "      - {name: d, description: x, enum: [a, b], default: c}\n",
+         })
+    {
+        EXPECT_THROW(Catalog::parse(skill(bad)), std::runtime_error) << bad;
+    }
+}
+
+TEST(CatalogDrift, ASkillsApproachIsWhole)
+{
+    const auto skill = [](const std::string& approach) {
+        return "skills:\n  - name: Pick\n    description: d\n    args: []\n    requires: []\n"
+               "    effects: []\n    resources: [base]\n    idempotent: false\n    risk: motion\n"
+               "    max_duration_s: 10\n    template: Pick\n" +
+               approach;
+    };
+    const auto served = [&skill](const std::string& approach) {
+        return nlohmann::json::parse(Catalog::parse(skill(approach)).json()).at("skills").at(0);
+    };
+    EXPECT_FALSE(served("").contains("approach"));
+    const auto whole = served("    approach: {m: 1, edge_m: 0.2, to_m: 0.36, ahead_deg: 35}\n");
+    EXPECT_EQ(whole.at("approach").at("to_m"), 0.36);
+    for (const char* bad : {
+             "    approach: {m: 1, edge_m: 0.2, to_m: 0.36}\n",
+             "    approach: {m: 0, edge_m: 0.2, to_m: 0.36, ahead_deg: 35}\n",
+             "    approach: {m: 1, edge_m: 0.4, to_m: 0.36, ahead_deg: 35}\n",
          })
     {
         EXPECT_THROW(Catalog::parse(skill(bad)), std::runtime_error) << bad;

@@ -1,0 +1,20 @@
+# A cart that somebody pushes through the apartment, once: for a robot that follows it. It waits ahead of
+# the robot until the stack is up, rolls along the hallway, stops, comes back a little towards the robot,
+# and goes on, faster than the robot walks and so out of its sight, into the study, where it stays.
+#
+# tools/build_world.py --actors turns this into mjcf/actors/apartment_cart.xml; run it with
+# bringup.launch.py world:=apartment actors:=apartment_cart.
+world: apartment
+actors:
+  - body: cart_1
+    asset: ph_industrial_storage_cart
+    scale: 0.45
+    round: false
+    # x, y (m), how long it waits there (s), how fast it goes on (m/s)
+    path:
+      - [1.8, 0.0, 130, 0.35]
+      - [7.0, 0.0, 12, 0.25]
+      - [6.7, 0.0, 8, 0.35]
+      - [10.5, 0.0, 0, 1.0]
+      - [12.0, 0.0, 0, 1.0]
+      - [12.0, 3.3, 0, 0.4]

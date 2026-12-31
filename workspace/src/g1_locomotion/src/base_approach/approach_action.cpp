@@ -83,6 +83,7 @@ void BaseApproachNode::runApproach(const std::shared_ptr<GoalHandleApproach>& ha
     ApproachProgress progress(stall_progress_m_, stall_s_);
     const auto       began         = std::chrono::steady_clock::now();
     int              tick          = 0;
+    int              closings      = 0;  // How often it arrived and coasted back out.
     auto             last_measured = std::chrono::steady_clock::now();
     const auto       blind_for     = [&last_measured] {
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - last_measured)
@@ -202,7 +203,7 @@ void BaseApproachNode::runApproach(const std::shared_ptr<GoalHandleApproach>& ha
             }
             result->final_x_m = settled->point.x;
             result->final_y_m = settled->point.y;
-            if (!in_reach)
+            if (!in_reach && ++closings < max_closings_)
             {
                 RCLCPP_INFO(
                     get_logger(),
@@ -210,6 +211,23 @@ void BaseApproachNode::runApproach(const std::shared_ptr<GoalHandleApproach>& ha
                     settled->point.x,
                     settled->point.y);
                 continue;
+            }
+            const std::string why =
+                in_reach ? std::string() :
+                           whyOutOfReach(
+                               settled->point.x,
+                               settled->point.y,
+                               surface ? edgeLimits(limits, settled->point.y) : limits);
+            if (!why.empty())
+            {
+                result->message = std::format(
+                    "closing: still at ({:.2f}, {:.2f}) after {} tries, {}",
+                    settled->point.x,
+                    settled->point.y,
+                    closings,
+                    why);
+                handle->abort(result);
+                return;
             }
 
             result->success = true;

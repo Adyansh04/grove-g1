@@ -49,14 +49,15 @@ int main(int argc, char** argv)
             min_score != nullptr ? std::strtof(min_score, nullptr) : 0.5F);
         const auto& t = engine.timing();
         std::cout << std::format(
-            "run {}: {} instances; preprocess {:.1f}, image {:.1f}, text {:.1f}, decoder {:.1f}, "
-            "post {:.1f} ms\n",
+            "run {}: {} instances; preprocess {:.1f}, image {:.1f}, text {:.1f}, detector {:.1f}, "
+            "masks {:.1f}, post {:.1f} ms\n",
             run,
             instances.size(),
             t.preprocess_ms,
             t.image_encoder_ms,
             t.text_encoder_ms,
-            t.decoder_ms,
+            t.detector_ms,
+            t.mask_decoder_ms,
             t.postprocess_ms);
         for (std::size_t i = 0; run == 2 && i < instances.size(); ++i)
         {

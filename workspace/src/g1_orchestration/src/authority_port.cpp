@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <format>
 #include <rclcpp/wait_for_message.hpp>
+#include <stdexcept>
 #include <utility>
 
 #include "g1_orchestration/arm_authority.hpp"
@@ -19,23 +21,82 @@
 namespace g1_orchestration
 {
 
-ClosedHands closedHands(
-    const sensor_msgs::msg::JointState& joints, const std::vector<std::string>& finger_joints,
-    double closed_rad)
+namespace
 {
-    ClosedHands closed;
-    for (const std::string& name : finger_joints)
+
+bool closed(const sensor_msgs::msg::JointState& joints, const std::vector<FingerJoint>& fingers)
+{
+    bool read = false;
+    for (const auto& [name, closed_rad] : fingers)
     {
         const auto at = std::ranges::find(joints.name, name);
         const auto i  = static_cast<std::size_t>(at - joints.name.begin());
-        // A reading that is not a number says nothing, and a hand is trusted empty only on one.
-        if (at == joints.name.end() || i >= joints.position.size() ||
-            !std::isfinite(joints.position[i]) || std::abs(joints.position[i]) > closed_rad)
+        if (at == joints.name.end() || i >= joints.position.size())
         {
-            (name.starts_with("left") ? closed.left : closed.right) = true;
+            continue;
         }
+        // A reading that is not a number says nothing, and a hand is trusted empty only on one.
+        if (!std::isfinite(joints.position[i]) || std::abs(joints.position[i]) > closed_rad)
+        {
+            return true;
+        }
+        read = true;
     }
-    return closed;
+    return !read;
+}
+
+}  // namespace
+
+Fingers declareFingers(rclcpp::Node& node)
+{
+    const auto closed_rad =
+        node.declare_parameter<std::vector<double>>("finger_closed_rad", { 0.3, 0.3, 0.1, 0.1 });
+    if (std::ranges::any_of(closed_rad, [](double rad) { return !(rad > 0.0); }))
+    {
+        throw std::invalid_argument("finger_closed_rad must be above 0 for every joint");
+    }
+    const auto joints = [&](const char* parameter, const std::vector<std::string>& fallback) {
+        const auto names = node.declare_parameter<std::vector<std::string>>(parameter, fallback);
+        if (names.size() != closed_rad.size())
+        {
+            throw std::invalid_argument(std::format(
+                "finger_closed_rad has {} values for the {} joints of {}",
+                closed_rad.size(),
+                names.size(),
+                parameter));
+        }
+        std::vector<FingerJoint> out;
+        out.reserve(names.size());
+        for (std::size_t i = 0; i < names.size(); ++i)
+        {
+            out.push_back({ .name = names[i], .closed_rad = closed_rad[i] });
+        }
+        return out;
+    };
+    Fingers fingers;
+    fingers.left = joints(
+        "left_finger_joints",
+        { "left_hand_index_0_joint",
+          "left_hand_middle_0_joint",
+          "L_index_proximal_joint",
+          "L_middle_proximal_joint" });
+    fingers.right = joints(
+        "right_finger_joints",
+        { "right_hand_index_0_joint",
+          "right_hand_middle_0_joint",
+          "R_index_proximal_joint",
+          "R_middle_proximal_joint" });
+    fingers.timeout_s = node.declare_parameter<double>("finger_read_timeout_s", 2.0);
+    if (!(fingers.timeout_s > 0.0))
+    {
+        throw std::invalid_argument("finger_read_timeout_s must be above 0");
+    }
+    return fingers;
+}
+
+ClosedHands closedHands(const sensor_msgs::msg::JointState& joints, const Fingers& fingers)
+{
+    return { .left = closed(joints, fingers.left), .right = closed(joints, fingers.right) };
 }
 
 ControllerManagerAuthority::ControllerManagerAuthority(
@@ -76,7 +137,7 @@ ClosedHands ControllerManagerAuthority::closedHands()
                 std::chrono::duration<double>(fingers_.timeout_s),
                 rclcpp::SensorDataQoS()))
         {
-            return g1_orchestration::closedHands(joints, fingers_.joints, fingers_.closed_rad);
+            return g1_orchestration::closedHands(joints, fingers_);
         }
         RCLCPP_WARN(logger_, "no /joint_states: both hands count as closed");
     }
@@ -87,9 +148,7 @@ ClosedHands ControllerManagerAuthority::closedHands()
     return { .left = true, .right = true };
 }
 
-bool releaseUnlessHolding(
-    const rclcpp::Logger& logger, double timeout_s,
-    const ControllerManagerAuthority::Fingers& fingers)
+bool releaseUnlessHolding(const rclcpp::Logger& logger, double timeout_s, const Fingers& fingers)
 {
     ControllerManagerAuthority authority(logger, timeout_s, fingers);
     const ClosedHands          closed = authority.closedHands();

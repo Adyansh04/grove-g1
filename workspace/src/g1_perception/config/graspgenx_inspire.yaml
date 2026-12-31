@@ -1,0 +1,15 @@
+# The Inspire RH56DFQ for graspgenx_inference, laid over its config/graspgenx.yaml by
+# perception.launch.py with grasp_engine:=graspgen and hand_model:=inspire.
+/**/graspgenx:
+  ros__parameters:
+    gripper:
+      # GraspGenX's own `inspire_hand` description, a right hand: the box between the fingers and
+      # the thumb, open and half closed, in the frame of the description's base.
+      open_size: [0.08, 0.045, 0.04]
+      open_centre: [0.0, 0.0, 0.135]
+      half_open_size: [0.04, 0.045, 0.035]
+      half_open_centre: [0.0, 0.0, 0.118]
+      fingertip_depth_m: 0.15
+    # As for the Dex3: few of the grasps on a thing on a table come at it a way the arm can.
+    diffusion_grasps: 800
+    top_down_grasps: 200

@@ -139,6 +139,7 @@ The agent is [NervROS](https://github.com/Adyansh04/nervros). The contract is it
 | Service | `/nervros_executor/get_catalog` | The skills as JSON, the palette (`TreeNodesModel`: every leaf's ports and the skills' subtrees), BehaviorTree.CPP's version, and the catalog's version, which changes with the skills and with the palette. |
 | Service | `/nervros_executor/stop_all` | Halts the mission, cancels goals on every skill server, holds posture. Safe at any time. |
 | Service | `/nervros_executor/pause_mission` | `PauseMission`: pauses the running mission, or resumes it (below). |
+| Service | `/nervros_executor/checkpoint` | `Checkpoint`: the agent's word on whether a step did its work, for the checkpoint that waits for it (below). |
 | Service | `/nervros_executor/define_skill` | `DefineSkill`: a skill an agent teaches, checked and served as a draft, or kept (below). |
 | Service | `/nervros_executor/forget_skill` | `ForgetSkill`: drops a taught skill, and its file when it was kept. |
 | Service | `/nervros_executor/preview_mission` | `PreviewMission`: where each step of a plan would take the robot, for the picture beside its approval card. |
@@ -151,9 +152,9 @@ The agent is [NervROS](https://github.com/Adyansh04/nervros). The contract is it
 ### What a mission may say
 
 A mission is one `Mission` tree of `Sequence`, `Fallback`, `RetryUntilSuccessful` (1 to 3 attempts),
-`Timeout` and `ForceSuccess` around `SubTree`s of the catalog's skills, and nothing else. This is an
-allowlist because a model must be able to arrange the macros in `trees/library` and never write a
-leaf.
+`Timeout` and `ForceSuccess` around `SubTree`s of the catalog's skills, with a `Checkpoint` after
+those that should be checked, and nothing else. This is an allowlist because a model must be able to
+arrange the macros in `trees/library` and never write a leaf.
 
 The rules:
 
@@ -162,7 +163,7 @@ The rules:
 - It carries `tree_sha256`, the lowercase SHA-256 of the exact bytes of `tree_xml`. An empty hash does not match.
 - It has no `Parallel`, reactive nodes, `Repeat`, `Script`, `SetBlackboard`, `AcquireArm` or `ReleaseArm`.
 - It has no pre or post condition attribute (`_skipIf`, `_post`, ...).
-- It has no leaf written directly.
+- It has no leaf written directly but `<Checkpoint step="s2"/>`, which names a step before it.
 - Each skill gets exactly its catalog arguments, in the shape it needs, or an earlier step's output (below).
 - Depth, node count, step count (each step is a whole macro at load time) and size are capped.
 - The worst case is capped too. A mission that could run past `max_duration_cap_s` is turned away (`TOO_LONG`) instead of being cut off half done by the watchdog.
@@ -176,6 +177,12 @@ The worst case:
 - A retry multiplies by its attempts.
 - Each `Timeout` caps what is inside it.
 - A skill counts for its catalog `max_duration_s`, which is also the `Timeout` its macro is wrapped in.
+- A checkpoint counts for `checkpoint_wait_s`.
+
+At a checkpoint the mission stands still and asks: the feedback names the node as running, and goes
+out at once. The agent looks whether the step left what it should have and answers with
+`~/checkpoint`. An answer that it did not fails the step, with the agent's reason. If nobody can
+tell, or nobody answers within `checkpoint_wait_s`, the mission goes on.
 
 ### Skills
 
@@ -196,7 +203,7 @@ keeps them in step (names, ports, limits, resources). The macros are flat: none 
 | `ArmTo` | Moves one arm (`left_arm`, `right_arm`) to a named pose of `g1.srdf` with `SetArmPosture`, one retry. | arms |
 | `HandTo` | Brings one hand 10 cm over an object within reach, about 0.48 m from the shoulder (an id, or plain words for the nearest), with `MoveHand`, without grasping. | arms |
 | `FindInView` | Asks the detector for a phrase and waits for it on `/objects`, then idles the detector. Moves nothing. Hands on `object_id`, the name the detector reports it under (`red_mug`). | none |
-| `ExploreBuilding` | The loop of `trees/explore.xml`: frontiers until the map is closed, then canopy's viewpoints until every room is seen, then clean up and save. Explores for up to 23 minutes, since a whole run is longer than a mission may be, and saves. Running out of time is not a failure. A world model that cannot plan is. | `base` |
+| `ExploreBuilding` | The loop of `trees/explore.xml`, then clean up and save. `look_for` `unseen`: frontiers until the map is closed, then canopy's viewpoints until every room is seen; `changes`: canopy's patrol of a building it knows (`reverify`), first to where something likely moved, went or came. Explores for up to 23 minutes, since a whole run is longer than a mission may be, and saves. Running out of time is not a failure. A world model that cannot plan is. | `base` |
 | `SearchFor` | The loop of `trees/explore.xml` with canopy's `target_search` for `target`: each match looked at up close, then the rooms the target is likely in, then frontiers, and the rooms it is seldom in last. Succeeds once canopy reports it found; fails after 10 minutes, once every room is searched without it, or when the world model cannot plan. | `base` |
 
 `PickObject`, `PlaceInto` and `PlaceOn` keep canopy's world true: the object they carry keeps its id,
@@ -301,7 +308,8 @@ hold something the executor cannot name. A hand is unknown in two cases:
 - It is the arm of a `Pick` that was halted while it ran, since the hand may have closed before the cancel arrived.
 - Its fingers stood closed when the arms were about to be let go of, at a mission's or a lend's
   end: a borrower's grip or a grasp policy may have closed it on something. The fingers are read
-  once from `/joint_states` (`finger_joints` past `finger_closed_rad`); with no reading within
+  once from `/joint_states` (`left_finger_joints` and `right_finger_joints`, each past its own
+  `finger_closed_rad`, of whichever hand model is worn); with no reading within
   `finger_read_timeout_s`, both hands count as closed.
 
 An unknown hand counts as full:
@@ -369,8 +377,9 @@ Reporting:
 ### Results and events
 
 The result has `outcome`. For anything but success it also has `failed_node`, `failed_step_id` (the
-`s<N>` of the step's `s<N>_<Skill>` name) and `failure_reason`, the skill server's own message. The
-node is the last leaf to fail before the tree did, so a failure a retry recovered from is not blamed.
+`s<N>` of the step's `s<N>_<Skill>` name), `failure_reason`, the skill server's own message, and
+`failure_code`, the error code of the stack below where it gave one (`nav2:208`). The node is the
+last leaf to fail before the tree did, so a failure a retry recovered from is not blamed.
 
 A `Timeout` that ran out, the step's or the macro's, is `OUTCOME_TIMEOUT`, like the watchdog. A cancel
 or stop is `OUTCOME_CANCELED`. Both name the step that was running.
@@ -385,8 +394,8 @@ Feedback carries the running nodes and the status transitions since the last mes
 `event_level: steps` keeps the step subtrees and the leaves that do something. `all` keeps every
 node. A halt shows as RUNNING to IDLE.
 
-The result's `outputs_json` holds what the steps handed on (`{"s1_target_id": "o17"}`), so an agent
-that waits on a mission can use what it found.
+`outputs_json`, in the result and in each feedback message, holds what the steps handed on so far
+(`{"s1_target_id": "o17"}`), so an agent can use what a mission found.
 
 `StopAll` and `ValidateMission` answer while a mission ticks, because the mission runs on a thread of
 its own.
@@ -409,8 +418,10 @@ All in `config/nervros_executor.yaml`, commented there.
 | `teleop_max_x_mps`, `teleop_max_y_mps`, `teleop_max_yaw_radps` | 0.5, 0.3, 0.8 | The fastest teleop drives the base forward, sideways and round. |
 | `teleop_accel_xy_mps2`, `teleop_accel_yaw_radps2` | 1.0, 2.0 | How quickly teleop ramps the base's speed up and down. |
 | `max_pause_s` | 600 | The longest a mission may stay paused before it ends (`OUTCOME_CANCELED`). |
+| `checkpoint_wait_s` | 10 | The longest a mission waits at a `Checkpoint` for the agent's answer before it goes on. |
 | `authority_timeout_s` | 15 | Per-step budget for `controller_manager` calls. |
-| `finger_joints`, `finger_closed_rad`, `finger_read_timeout_s` | each hand's index and middle base joints, 0.3, 2.0 | A hand whose finger joints stand past this when the arms are about to be let go of counts as holding something, and keeps its arm held. |
+| `left_finger_joints`, `right_finger_joints` | the index and middle base joints of the Dex3 and the Inspire hand | The joints read to tell a closed hand. Those the robot does not have are passed over. |
+| `finger_closed_rad`, `finger_read_timeout_s` | `[0.3, 0.3, 0.1, 0.1]`, 2.0 | One value for each of those joints. A hand with one past its value when the arms are about to be let go of counts as holding something, and keeps its arm held. |
 | `dry_run_time_scale`, `dry_run_min_leaf_s` | 0.02, 0.05 | A dry run's share of a skill's catalog time per leaf, and its floor. |
 | `stop_action_servers` | every skill server | As `/name:type`. `test_catalog_drift` fails if a leaf uses one that is not listed. |
 | `agent_action_servers` | NervROS's own motions' servers | As `/name:type`: the servers NervROS sends its own steps to (routes, waits, MoveIt moves). `StopAll` cancels their goals too. |
@@ -454,11 +465,11 @@ A test keeps it valid.
 The manipulation trees take the arm with `AcquireArm` first. `g1_bt_executor` releases arms the run
 took on every exit path (success, tree failure, an exception, SIGINT or SIGTERM) through an RAII
 guard around the whole tree, but keeps them while a finger reading says a hand may hold something
-(`finger_joints`, `finger_closed_rad` in `config/g1_bt_executor.yaml`), since a released hand drops
-it. Arms taken before the run, by a bringup with `activate_arm:=true` or another executor, are
-left as they are. `ReleaseArm` hands the arms back early with the same finger check, and fails
-with the arms still held when a hand may hold something. `nervros_executor` keeps them while a hand
-holds something (see Authority).
+(`left_finger_joints`, `right_finger_joints` and `finger_closed_rad` in
+`config/g1_bt_executor.yaml`), since a released hand drops it. Arms taken before the run, by a
+bringup with `activate_arm:=true` or another executor, are left as they are. `ReleaseArm` hands the
+arms back early with the same finger check, and fails with the arms still held when a hand may hold
+something. `nervros_executor` keeps them while a hand holds something (see Authority).
 
 Acquiring trades `arm_freeze_controller` for `arm_trajectory_controller` in one `STRICT`
 `switch_controller` call.

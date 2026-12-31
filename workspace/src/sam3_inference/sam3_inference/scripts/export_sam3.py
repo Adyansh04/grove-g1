@@ -1,14 +1,17 @@
-"""Exports SAM 3.1's image detector to three ONNX graphs: image encoder, text encoder, decoder.
+"""Exports SAM 3.1's image detector to four ONNX graphs.
+
+- ``sam3_image_encoder``: an image to all that its phrases share;
+- ``sam3_text_encoder``: one phrase to its text features;
+- ``sam3_detector``: a batch of phrases to their best queries' scores and mask embeddings;
+- ``sam3_mask_decoder``: one phrase's queries to their masks.
 
 Run with the Python of a venv that has torch and Meta's ``sam3`` package (not in the robot's image):
 
-    python export_sam3.py --checkpoint sam3.1_multiplex.pt --out <dir> --bf16 --suffix .bf16
+    python export_sam3.py --checkpoint sam3.1_multiplex.pt --out <dir>
 
-which writes the ``sam3_*.bf16.onnx`` graphs that sam3_inference's default ``precision_suffix``
-loads. Without ``--bf16`` the graphs are fp32 (and unsuffixed unless ``--suffix`` is given).
-With ``--image test.png --prompt cup`` it checks each fp32 graph against PyTorch with ONNX Runtime on
-the CPU; under ``--bf16`` the check is skipped (bf16 and the CPU reference differ by more than the
-check's sense).
+which writes ``sam3_<part>.<precision>.onnx``; sam3_inference's ``precision`` names the ones it
+loads. With ``--image test.png --prompts cup chair`` it checks the four parts against Meta's own
+forward pass, and each graph of an fp32 export against PyTorch with ONNX Runtime on the CPU.
 """
 
 from __future__ import annotations
@@ -23,22 +26,32 @@ from typing import Any
 import numpy as np
 import torch
 from sam3.model import vitdet
+from sam3.model.box_ops import box_cxcywh_to_xyxy
 from sam3.model.data_misc import FindStage
+from sam3.model.model_misc import gen_sineembed_for_position, inverse_sigmoid
 from sam3.model_builder import build_sam3_image_model
 from torch import nn
+from torch.nn import functional
 
 INPUT_SIZE_PX = 1008
 CONTEXT_LENGTH = 32
-# Best queries the decoder hands out (of 200); masks of the rest never leave the GPU.
+# Side of the coarsest feature level, which the phrases are matched on.
+GRID = INPUT_SIZE_PX // 14
+# Best queries the detector hands out (of 200).
 TOP_K = 16
-PARTS = ("image", "text", "decoder")
+IMAGE_OUTPUTS = ["image_tokens", "geometry_token", "mask_level1", "mask_level0"]
+TEXT_OUTPUTS = ["language_mask", "language_features"]
+DETECTOR_OUTPUTS = ["scores", "boxes", "mask_embeds", "pixel_features"]
+PARTS = ("image_encoder", "text_encoder", "detector", "mask_decoder")
+PRECISIONS = {"fp32": torch.float32, "bf16": torch.bfloat16, "fp16": torch.float16}
 
 
-def patch_for_export(model: nn.Module) -> None:
-    """Replaces the ops ONNX cannot express: complex RoPE, the bf16 fused MLP, flash attention.
+def patch_for_export(model: nn.Module, precision: str) -> None:
+    """Replaces the ops ONNX cannot express: complex RoPE, the fused MLP, flash attention.
 
     Args:
         model: The SAM 3 image model, patched in place.
+        precision: The precision the graphs are traced in, a key of PRECISIONS.
     """
 
     def mlp_forward(self: Any, x: torch.Tensor) -> torch.Tensor:
@@ -46,54 +59,13 @@ def patch_for_export(model: nn.Module) -> None:
 
     vitdet.Mlp.forward = mlp_forward
     for module in model.backbone.vision_backbone.modules():
-        if isinstance(module, nn.ConvTranspose2d):
+        if precision == "bf16" and isinstance(module, nn.ConvTranspose2d):
             # TensorRT has no bf16 transposed convolution; the neck's upsampling stays in fp32.
             def deconv_forward(x: torch.Tensor, conv: nn.ConvTranspose2d = module) -> torch.Tensor:
                 with torch.autocast("cuda", enabled=False):
                     return nn.ConvTranspose2d.forward(conv, x.float())
 
             module.forward = deconv_forward
-    geometry = model.geometry_encoder
-
-    def geometry_text_only(
-        geo_prompt: Any,
-        img_feats: list[torch.Tensor],
-        img_sizes: Any,
-        img_pos_embeds: list[torch.Tensor] | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        # Without boxes or points the encoder output is its CLS token after cross-attention to the
-        # image; the empty-tensor branches crash the tracer, so take this path directly.
-        memory = img_feats[-1]
-        pos = img_pos_embeds[-1] if img_pos_embeds is not None else torch.zeros_like(memory)
-        batch = memory.shape[1]
-        embeds = geometry.cls_embed.weight.view(1, 1, geometry.d_model).repeat(1, batch, 1)
-        mask = torch.zeros(batch, 1, dtype=torch.bool, device=memory.device)
-        if geometry.final_proj is not None:
-            embeds = geometry.norm(geometry.final_proj(embeds))
-        if geometry.encode is not None:
-            for layer in geometry.encode:
-                embeds = layer(tgt=embeds, memory=memory, tgt_key_padding_mask=mask, pos=pos)
-            embeds = geometry.encode_norm(embeds)
-        return embeds, mask
-
-    geometry.forward = geometry_text_only
-
-    def encode_prompt(
-        backbone_out: dict[str, Any], find_input: Any, geometric_prompt: Any, **kwargs: Any
-    ) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
-        txt_feats = backbone_out["language_features"][:, find_input.text_ids]
-        txt_masks = backbone_out["language_mask"][find_input.text_ids]
-        backbone_out, img_feats, img_pos_embeds, vis_feat_sizes = model._get_img_feats(
-            backbone_out, find_input.img_ids
-        )
-        geo_feats, geo_masks = geometry_text_only(None, img_feats, vis_feat_sizes, img_pos_embeds)
-        return (
-            torch.cat([txt_feats, geo_feats], dim=0),
-            torch.cat([txt_masks, geo_masks], dim=1),
-            backbone_out,
-        )
-
-    model._encode_prompt = encode_prompt
     for module in model.modules():
         if hasattr(module, "use_fa3"):
             module.use_fa3 = False
@@ -104,26 +76,54 @@ def patch_for_export(model: nn.Module) -> None:
                 module.use_rope_real = True
 
 
+def to_tokens(feature_map: torch.Tensor) -> torch.Tensor:
+    """Feature map [B, C, H, W] -> tokens [B, H * W, C]."""
+    return feature_map.flatten(2).transpose(1, 2)
+
+
 class ImageEncoder(nn.Module):
-    """Normalised image [1, 3, 1008, 1008] -> three FPN levels and the coarsest position encoding.
+    """RGB image [1, 1008, 1008, 3], uint8 -> all that the image's phrases share.
 
     Args:
         model: The patched SAM 3 image model.
+        positions: Position encoding of the coarsest level's tokens, [1, GRID * GRID, 256].
     """
 
-    def __init__(self, model: nn.Module) -> None:
+    def __init__(self, model: nn.Module, positions: torch.Tensor) -> None:
         super().__init__()
         self.backbone = model.backbone
+        self.geometry = model.geometry_encoder
+        self.fusion = model.transformer.encoder.layers[0]
+        self.mask_convs = model.segmentation_head.pixel_decoder.conv_layers
+        self.register_buffer("positions", positions)
 
     def forward(self, image: torch.Tensor) -> tuple[torch.Tensor, ...]:
-        """Return the FPN levels fpn0 to fpn2 and the position encoding pos2."""
-        out = self.backbone.forward_image(image)
-        # The decoder reads the three FPN levels and only the coarsest position encoding.
-        return (*out["backbone_fpn"], out["vision_pos_enc"][2])
+        """Return the image tokens, the geometry token and the mask decoder's two image levels."""
+        # In this order: TensorRT does not transpose uint8.
+        pixels = image.float().permute(0, 3, 1, 2) / 127.5 - 1.0
+        fpn0, fpn1, fpn2 = self.backbone.forward_image(pixels)["backbone_fpn"]
+        tokens = to_tokens(fpn2)
+        # The fusion encoder's first self-attention comes before any text.
+        normed = self.fusion.norm1(tokens)
+        keys = normed + self.positions
+        fused = tokens + self.fusion.self_attn(keys, keys, value=normed)[0]
+        # The mask decoder convolves (image level + upsampled phrase features): by linearity the
+        # image's part, bias included, is the same for every phrase.
+        level1, level0 = self.mask_convs[0](fpn1), self.mask_convs[1](fpn0)
+        return fused, self.geometry_token(tokens), level1, level0
+
+    def geometry_token(self, tokens: torch.Tensor) -> torch.Tensor:
+        """The geometry encoder without boxes or points: its CLS token, having read the image."""
+        token = self.geometry.cls_embed.weight.view(1, 1, -1)
+        token = self.geometry.norm(self.geometry.final_proj(token))
+        memory, positions = tokens.transpose(0, 1), self.positions.transpose(0, 1)
+        for layer in self.geometry.encode:
+            token = layer(tgt=token, memory=memory, pos=positions)
+        return self.geometry.encode_norm(token)
 
 
 class TextEncoder(nn.Module):
-    """Token ids [B, 32] -> language mask [B, 32], features [32, B, 256], embeddings [32, B, 1024].
+    """Token ids [B, 32] -> padding mask [B, 32] (true where empty), features [B, 32, 256].
 
     Args:
         model: The patched SAM 3 image model.
@@ -133,16 +133,130 @@ class TextEncoder(nn.Module):
         super().__init__()
         self.text = model.backbone.language_backbone
 
-    def forward(self, tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Return the padding mask, the resized features and the token embeddings."""
-        inputs_embeds = self.text.encoder.token_embedding(tokens)
+    def forward(self, tokens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return the padding mask and the text features."""
         _, memory = self.text.encoder(tokens)
-        features = self.text.resizer(memory.transpose(0, 1))
-        return tokens == 0, features, inputs_embeds.transpose(0, 1)
+        return tokens == 0, self.text.resizer(memory)
 
 
-class Decoder(nn.Module):
-    """Image features and one prompt's text features -> the TOP_K best scores, boxes, mask logits.
+class Detector(nn.Module):
+    """What the phrases share and B phrases' text features -> their TOP_K best queries each.
+
+    Args:
+        model: The patched SAM 3 image model.
+        positions: Position encoding of the coarsest level's tokens, [1, GRID * GRID, 256].
+    """
+
+    def __init__(self, model: nn.Module, positions: torch.Tensor) -> None:
+        super().__init__()
+        self.layers = model.transformer.encoder.layers
+        self.decoder = model.transformer.decoder
+        self.scoring = model.dot_prod_scoring
+        self.masks = model.segmentation_head
+        self.register_buffer("positions", positions)
+        self.register_buffer("cells", torch.arange(GRID, device=positions.device) / GRID)
+
+    def forward(
+        self,
+        image_tokens: torch.Tensor,
+        geometry_token: torch.Tensor,
+        language_mask: torch.Tensor,
+        language_features: torch.Tensor,
+    ) -> tuple[torch.Tensor, ...]:
+        """Return scores [B, K], boxes [B, K, 4], mask embeddings [B, K, 256] and pixel features.
+
+        The scores are best first, the boxes normalised centre, width and height, and the pixel
+        features ([B, 256, GRID, GRID]) the image as each phrase's masks are read from it.
+        """
+        phrases = language_features.shape[0]
+        prompt = torch.cat([language_features, geometry_token.expand(phrases, -1, -1)], dim=1)
+        padding = torch.cat([language_mask, language_mask.new_zeros(phrases, 1)], dim=1)
+        tokens = self.after_self_attention(image_tokens.expand(phrases, -1, -1), prompt, padding)
+        for layer in self.layers[1:]:
+            tokens = layer(
+                tgt=tokens,
+                memory=prompt,
+                memory_key_padding_mask=padding,
+                query_pos=self.positions,
+            )
+
+        memory, prompt = tokens.transpose(0, 1), prompt.transpose(0, 1)
+        queries, boxes, presence = self.decode(memory, prompt, padding)
+        logits = self.scoring(queries.unsqueeze(0), prompt, padding)[0].squeeze(-1)
+        scores, best = torch.topk(logits.float().sigmoid() * presence.float().sigmoid(), TOP_K)
+        boxes = boxes.gather(1, best[..., None].expand(-1, -1, 4))
+        queries = queries.gather(1, best[..., None].expand(-1, -1, queries.shape[-1]))
+
+        attended = self.masks.cross_attend_prompt(
+            query=self.masks.cross_attn_norm(memory),
+            key=prompt,
+            value=prompt,
+            key_padding_mask=padding,
+        )[0]
+        pixels = (memory + attended).permute(1, 2, 0).unflatten(2, (GRID, GRID))
+        return scores, boxes, self.masks.mask_predictor.mask_embed(queries), pixels
+
+    def after_self_attention(
+        self, tokens: torch.Tensor, prompt: torch.Tensor, padding: torch.Tensor
+    ) -> torch.Tensor:
+        """The fusion encoder's first layer from its cross-attention to the text on."""
+        layer = self.layers[0]
+        attended = layer.cross_attn_image(
+            query=layer.norm2(tokens), key=prompt, value=prompt, key_padding_mask=padding
+        )[0]
+        tokens = tokens + attended
+        return tokens + layer.linear2(layer.activation(layer.linear1(layer.norm3(tokens))))
+
+    def decode(
+        self, memory: torch.Tensor, prompt: torch.Tensor, padding: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """The decoder's layers, without the heads only training reads.
+
+        Returns:
+            The queries' states [B, Q, 256], their boxes [B, Q, 4] and the presence logit [B, 1].
+        """
+        decoder = self.decoder
+        phrases = memory.shape[1]
+        boxes = decoder.reference_points.weight.sigmoid().unsqueeze(1).expand(-1, phrases, -1)
+        # The presence token goes first, with no position and no box of its own.
+        states = torch.cat([decoder.presence_token.weight, decoder.query_embed.weight])
+        states = states.unsqueeze(1).expand(-1, phrases, -1)
+        for layer in decoder.layers:
+            places = decoder.ref_point_head(gen_sineembed_for_position(boxes, decoder.d_model))
+            states, _ = layer(
+                tgt=states,
+                tgt_query_pos=functional.pad(places, (0, 0, 0, 0, 1, 0)),
+                memory=memory,
+                memory_pos=self.positions.transpose(0, 1),
+                memory_text=prompt,
+                text_attention_mask=padding,
+                cross_attn_mask=self.box_bias(boxes.transpose(0, 1)),
+            )
+            queries = decoder.norm(states[1:])
+            boxes = (inverse_sigmoid(boxes) + decoder.bbox_embed(queries)).sigmoid()
+        presence = decoder.presence_token_head(decoder.presence_token_out_norm(states[0]))
+        return queries.transpose(0, 1), boxes.transpose(0, 1), presence
+
+    def box_bias(self, boxes: torch.Tensor) -> torch.Tensor:
+        """The bias of the attention to the image, from where each token lies to each query's box.
+
+        Built from its two axes in the layout the attention reads, [B * heads, 1 + Q, GRID * GRID],
+        so that the whole of it is written once.
+        """
+        left, top, right, bottom = box_cxcywh_to_xyxy(boxes).unbind(-1)
+        rows = self.side_bias(self.decoder.boxRPB_embed_y, top, bottom)
+        columns = self.side_bias(self.decoder.boxRPB_embed_x, left, right)
+        return (rows.unsqueeze(-1) + columns.unsqueeze(-2)).flatten(3).flatten(0, 1)
+
+    def side_bias(self, embed: nn.Module, low: torch.Tensor, high: torch.Tensor) -> torch.Tensor:
+        """One axis' part of the bias, [B, heads, 1 + Q, GRID], zero for the presence token."""
+        offsets = torch.stack([self.cells - side[..., None] for side in (low, high)], dim=-1) * 8.0
+        offsets = offsets.sign() * torch.log2(offsets.abs() + 1.0) / 3.0
+        return functional.pad(embed(offsets).permute(0, 3, 1, 2), (0, 0, 1, 0))
+
+
+class MaskDecoder(nn.Module):
+    """One phrase's pixel features and mask embeddings -> its queries' mask logits.
 
     Args:
         model: The patched SAM 3 image model.
@@ -150,76 +264,50 @@ class Decoder(nn.Module):
 
     def __init__(self, model: nn.Module) -> None:
         super().__init__()
-        self.model = model
-        self.find_stage = FindStage(
-            img_ids=torch.tensor([0], device="cuda", dtype=torch.long),
-            text_ids=torch.tensor([0], device="cuda", dtype=torch.long),
-            input_boxes=None,
-            input_boxes_mask=None,
-            input_boxes_label=None,
-            input_points=None,
-            input_points_mask=None,
-        )
+        self.pixel_decoder = model.segmentation_head.pixel_decoder
+        self.project = model.segmentation_head.instance_seg_head
 
     def forward(
         self,
-        fpn0: torch.Tensor,
-        fpn1: torch.Tensor,
-        fpn2: torch.Tensor,
-        pos2: torch.Tensor,
-        language_mask: torch.Tensor,
-        language_features: torch.Tensor,
-        language_embeds: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Return the TOP_K scores, their boxes and their mask logits, best first."""
-        # Only the coarsest level's position encoding is read; the finer slots never are.
-        backbone_out = {
-            "vision_features": fpn2,
-            "vision_pos_enc": [pos2, pos2, pos2],
-            "backbone_fpn": [fpn0, fpn1, fpn2],
-            "sam2_backbone_out": None,
-            "language_features": language_features,
-            "language_mask": language_mask,
-            "language_embeds": language_embeds,
-        }
-        out = self.model.forward_grounding(
-            backbone_out=backbone_out,
-            find_input=self.find_stage,
-            geometric_prompt=self.model._get_dummy_prompt(),
-            find_target=None,
-        )
-        scores = out["pred_logits"].sigmoid().squeeze(-1) * out["presence_logit_dec"].sigmoid()
-        top_scores, top = torch.topk(scores, TOP_K, dim=1)
-        boxes = out["pred_boxes"].gather(1, top.unsqueeze(-1).expand(-1, -1, 4))
-        masks = out["pred_masks"][0, top[0]].unsqueeze(0)
-        return top_scores, boxes, masks
+        mask_level1: torch.Tensor,
+        mask_level0: torch.Tensor,
+        pixel_features: torch.Tensor,
+        mask_embeds: torch.Tensor,
+    ) -> torch.Tensor:
+        """Return the mask logits, [1, K, 4 * GRID, 4 * GRID] fp32."""
+        x = pixel_features
+        decoder = self.pixel_decoder
+        for image_part, conv, norm in zip(
+            (mask_level1, mask_level0), decoder.conv_layers, decoder.norms, strict=False
+        ):
+            x = functional.interpolate(x, scale_factor=2.0, mode="nearest")
+            x = functional.relu(norm(image_part + functional.conv2d(x, conv.weight, padding=1)))
+        return torch.einsum("bqc,bchw->bqhw", mask_embeds, self.project(x)).float()
 
 
-def tokenize(model: nn.Module, prompt: str) -> torch.Tensor:
-    """Token ids of one prompt from the model's own tokenizer, [1, 32] int64."""
-    return model.backbone.language_backbone.tokenizer([prompt], context_length=CONTEXT_LENGTH)
+def tokenize(model: nn.Module, prompts: list[str]) -> torch.Tensor:
+    """Token ids of the prompts from the model's own tokenizer, [B, 32] int64."""
+    return model.backbone.language_backbone.tokenizer(prompts, context_length=CONTEXT_LENGTH)
 
 
-def preprocess(path: Path) -> torch.Tensor:
-    """Image file -> normalised [1, 3, 1008, 1008] float32, as Sam3Processor does it."""
+def load_image(path: Path) -> torch.Tensor:
+    """Image file -> [1, 1008, 1008, 3] uint8, stretched as Sam3Processor does it."""
     # Only the --image check needs these.
     from PIL import Image
     from torchvision.transforms import v2
 
     image = v2.functional.to_image(Image.open(path).convert("RGB"))
-    transform = v2.Compose(
-        [
-            v2.ToDtype(torch.uint8, scale=True),
-            v2.Resize(size=(INPUT_SIZE_PX, INPUT_SIZE_PX)),
-            v2.ToDtype(torch.float32, scale=True),
-            v2.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
-        ]
-    )
-    return transform(image).unsqueeze(0)
+    image = v2.functional.resize(image, [INPUT_SIZE_PX, INPUT_SIZE_PX])
+    return image.permute(1, 2, 0).unsqueeze(0)
 
 
 def export(
-    module: nn.Module, args: tuple, path: Path, inputs: list[str], outputs: list[str]
+    module: nn.Module,
+    args: tuple,
+    path: Path,
+    inputs: list[str],
+    outputs: list[str],
+    batched: tuple[str, ...] = (),
 ) -> None:
     """Traces one module to ONNX (opset 18), weights in an external data file.
 
@@ -229,6 +317,7 @@ def export(
         path: The .onnx file to write.
         inputs: Names of the graph's inputs.
         outputs: Names of the graph's outputs.
+        batched: Those of them whose first axis is a number of phrases left open.
     """
     t0 = time.perf_counter()
     torch.onnx.export(
@@ -237,6 +326,7 @@ def export(
         str(path),
         input_names=inputs,
         output_names=outputs,
+        dynamic_axes={name: {0: "phrases"} for name in batched},
         opset_version=18,
         do_constant_folding=True,
         dynamo=False,
@@ -245,33 +335,75 @@ def export(
     print(f"exported {path.name} in {time.perf_counter() - t0:.0f} s", flush=True)
 
 
-def compare(name: str, onnx_path: Path, feeds: dict[str, np.ndarray], reference: tuple) -> list:
+def report(name: str, value: np.ndarray, reference: np.ndarray) -> None:
+    """Prints the largest error of an output against its reference."""
+    error = np.abs(value.astype(np.float32) - reference.astype(np.float32)).max()
+    scale = np.abs(reference).max() + 1e-9
+    print(f"  {name} {value.shape}: max abs {error:.3e}, rel {error / scale:.3e}")
+
+
+def compare_with_meta(
+    model: nn.Module, image: torch.Tensor, text: tuple, scores: torch.Tensor, masks: torch.Tensor
+) -> None:
+    """Prints how far the four parts are from the sam3 package's own forward pass.
+
+    Args:
+        model: The SAM 3 image model.
+        image: The image the parts ran on, [1, 1008, 1008, 3] uint8.
+        text: The padding mask and features of the phrases.
+        scores: The detector's scores, [B, K].
+        masks: The mask decoder's logits for every phrase, [B, K, H, W].
+    """
+    mask, features = text
+    phrases = mask.shape[0]
+    backbone_out = model.backbone.forward_image(image.permute(0, 3, 1, 2).float() / 127.5 - 1.0)
+    backbone_out |= {"language_features": features.transpose(0, 1), "language_mask": mask}
+    out = model.forward_grounding(
+        backbone_out=backbone_out,
+        find_input=FindStage(
+            img_ids=torch.zeros(phrases, device="cuda", dtype=torch.long),
+            text_ids=torch.arange(phrases, device="cuda"),
+            input_boxes=None,
+            input_boxes_mask=None,
+            input_boxes_label=None,
+            input_points=None,
+            input_points_mask=None,
+        ),
+        geometric_prompt=model._get_dummy_prompt(phrases),
+        find_target=None,
+    )
+    joint = out["pred_logits"].sigmoid().squeeze(-1) * out["presence_logit_dec"].sigmoid()
+    best_scores, best = torch.topk(joint, TOP_K)
+    best_masks = out["pred_masks"].gather(
+        1, best[..., None, None].expand(-1, -1, *out["pred_masks"].shape[-2:])
+    )
+    print("the parts against sam3's own forward pass:")
+    report("scores", scores.float().cpu().numpy(), best_scores.float().cpu().numpy())
+    # Queries of no object may tie and swap; those that count keep their order.
+    found = best_scores > 0.1
+    if found.any():
+        report("masks", masks[found].float().cpu().numpy(), best_masks[found].float().cpu().numpy())
+        print("  scores above 0.1:", best_scores[found].float().tolist())
+
+
+def compare_with_onnx(path: Path, feeds: dict[str, torch.Tensor], reference: tuple) -> None:
     """Runs a graph in ONNX Runtime (CPU) and prints the largest error per output.
 
     Args:
-        name: The graph's name for the printout.
-        onnx_path: The exported graph.
+        path: The exported graph.
         feeds: Inputs by name; those the graph does not take are left out.
         reference: PyTorch's outputs, in the graph's output order.
-
-    Returns:
-        ONNX Runtime's outputs.
     """
     # Only the --image check needs ONNX Runtime.
     import onnxruntime as ort
 
-    session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     used = [i.name for i in session.get_inputs()]
-    print(f"{name}: inputs {used}")
     t0 = time.perf_counter()
-    results = session.run(None, {k: v for k, v in feeds.items() if k in used})
-    print(f"{name}: ORT CPU {time.perf_counter() - t0:.1f} s")
-    for out, ref, meta in zip(results, reference, session.get_outputs(), strict=True):
-        ref = ref.detach().float().cpu().numpy() if torch.is_tensor(ref) else ref
-        err = np.abs(out.astype(np.float32) - ref.astype(np.float32))
-        scale = np.abs(ref).max() + 1e-9
-        print(f"  {meta.name} {out.shape}: max abs {err.max():.3e}, rel {err.max() / scale:.3e}")
-    return results
+    results = session.run(None, {k: feeds[k].cpu().numpy() for k in used})
+    print(f"{path.name}: inputs {used}, ONNX Runtime {time.perf_counter() - t0:.1f} s")
+    for value, wanted, meta in zip(results, reference, session.get_outputs(), strict=True):
+        report(meta.name, value, wanted.float().cpu().numpy())
 
 
 def main() -> None:
@@ -282,79 +414,105 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--image", type=Path)
-    parser.add_argument("--prompt", default="cup")
+    parser.add_argument("--prompts", nargs="+", default=["cup", "chair"])
     parser.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS))
     parser.add_argument(
-        "--bf16", action="store_true", help="trace under bf16 autocast (as Meta runs it)"
-    )
-    parser.add_argument(
-        "--suffix", default=None, help='file name tag; default ".bf16" with --bf16, else none'
+        "--precision",
+        choices=list(PRECISIONS),
+        default="fp16",
+        help="fp16 is the fastest: GeForce GPUs run bf16's sums at half its rate",
     )
     args = parser.parse_args()
-    suffix = args.suffix if args.suffix is not None else (".bf16" if args.bf16 else "")
     args.out.mkdir(parents=True, exist_ok=True)
 
     model = build_sam3_image_model(checkpoint_path=str(args.checkpoint), load_from_HF=False)
     model = model.float().eval()
-    patch_for_export(model)
+    # sam3 turns TF32 on, which would blur the fp32 checks.
+    torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = False
+    patch_for_export(model, args.precision)
 
     bpe = Path(sys.modules["sam3"].__file__).parent / "assets" / "bpe_simple_vocab_16e6.txt.gz"
     (args.out / "bpe_simple_vocab_16e6.txt").write_bytes(gzip.decompress(bpe.read_bytes()))
 
     image = (
-        preprocess(args.image).cuda()
+        load_image(args.image).cuda()
         if args.image
-        else torch.zeros(1, 3, INPUT_SIZE_PX, INPUT_SIZE_PX, device="cuda")
+        else torch.zeros(1, INPUT_SIZE_PX, INPUT_SIZE_PX, 3, dtype=torch.uint8, device="cuda")
     )
-    tokens = tokenize(model, args.prompt).cuda()
+    # Two or more, so that no axis of the trace is mistaken for a constant 1.
+    prompts = args.prompts if len(args.prompts) > 1 else args.prompts * 2
+    tokens = tokenize(model, prompts).cuda()
     print("tokens", tokens.tolist())
-    image_encoder, text_encoder, decoder = ImageEncoder(model), TextEncoder(model), Decoder(model)
 
     def precision() -> Any:
-        return torch.autocast("cuda", torch.bfloat16) if args.bf16 else torch.no_grad()
+        dtype = PRECISIONS[args.precision]
+        return torch.autocast("cuda", dtype, enabled=dtype != torch.float32)
 
     with torch.inference_mode(), precision():
-        image_out = image_encoder(image)
-        text_out = text_encoder(tokens)
-        decoder_out = decoder(*image_out, *text_out)
-        print("top scores torch", decoder_out[0][0, :5].float().tolist())
-    fpn_names = ["fpn0", "fpn1", "fpn2", "pos2"]
-    text_names = ["language_mask", "language_features", "language_embeds"]
-    decoder_names = ["scores", "boxes", "mask_logits"]
-    paths = {
-        part: args.out / f"sam3_{part}{suffix}.onnx"
-        for part in ("image_encoder", "text_encoder", "decoder")
+        grid = torch.zeros(1, 256, GRID, GRID, device="cuda")
+        positions = to_tokens(model.backbone.vision_backbone.position_encoding(grid)).float()
+    # A plain tensor: one made in inference mode cannot be traced.
+    positions = torch.tensor(positions.tolist(), device="cuda")
+    image_encoder = ImageEncoder(model, positions)
+    text_encoder, detector = TextEncoder(model), Detector(model, positions)
+    mask_decoder = MaskDecoder(model)
+
+    with torch.inference_mode(), precision():
+        shared = image_encoder(image)
+        text = text_encoder(tokens)
+        found = detector(*shared[:2], *text)
+        masks = torch.cat(
+            [
+                mask_decoder(*shared[2:], found[3][i : i + 1], found[2][i : i + 1])
+                for i in range(len(prompts))
+            ]
+        )
+        if args.image:
+            compare_with_meta(model, image, text, found[0], masks)
+    paths = {part: args.out / f"sam3_{part}.{args.precision}.onnx" for part in PARTS}
+    graphs = {
+        "image_encoder": (image_encoder, (image,), ["image"], IMAGE_OUTPUTS, ()),
+        "text_encoder": (text_encoder, (tokens[:1],), ["tokens"], TEXT_OUTPUTS, ()),
+        "detector": (
+            detector,
+            (*shared[:2], *text),
+            IMAGE_OUTPUTS[:2] + TEXT_OUTPUTS,
+            DETECTOR_OUTPUTS,
+            (*TEXT_OUTPUTS, *DETECTOR_OUTPUTS),
+        ),
+        "mask_decoder": (
+            mask_decoder,
+            (*shared[2:], found[3][:1], found[2][:1]),
+            [*IMAGE_OUTPUTS[2:], "pixel_features", "mask_embeds"],
+            ["mask_logits"],
+            (),
+        ),
     }
     with torch.no_grad(), precision():
-        if "image" in args.parts:
-            export(image_encoder, (image,), paths["image_encoder"], ["image"], fpn_names)
-        if "text" in args.parts:
-            export(text_encoder, (tokens,), paths["text_encoder"], ["tokens"], text_names)
-        if "decoder" in args.parts:
-            export(
-                decoder,
-                (*image_out, *text_out),
-                paths["decoder"],
-                fpn_names + text_names,
-                decoder_names,
-            )
+        for part in args.parts:
+            module, example, inputs, outputs, batched = graphs[part]
+            export(module, example, paths[part], inputs, outputs, batched)
     if not args.image:
         return
-    if args.bf16:
-        print("check skipped under --bf16")
+    if args.precision != "fp32":
+        print("ONNX Runtime check skipped: it is for fp32 graphs")
         return
-    np_image = image.cpu().numpy()
-    if "image" in args.parts:
-        compare("image encoder", paths["image_encoder"], {"image": np_image}, image_out)
-    if "text" in args.parts:
-        compare("text encoder", paths["text_encoder"], {"tokens": tokens.cpu().numpy()}, text_out)
-    if "decoder" in args.parts:
-        feeds = {
-            n: t.cpu().numpy()
-            for n, t in zip(fpn_names + text_names, (*image_out, *text_out), strict=True)
-        }
-        out = compare("decoder", paths["decoder"], feeds, decoder_out)
-        print("top scores onnx", out[0][0, :5].tolist())
+    feeds = {
+        "image": image,
+        "tokens": tokens[:1],
+        **dict(zip(IMAGE_OUTPUTS, shared, strict=True)),
+        **dict(zip(TEXT_OUTPUTS, text, strict=True)),
+    }
+    references = {
+        "image_encoder": shared,
+        "text_encoder": tuple(t[:1] for t in text),
+        "detector": found,
+        "mask_decoder": (masks[:1],),
+    }
+    for part in args.parts:
+        if part == "mask_decoder":
+            feeds |= {"pixel_features": found[3][:1], "mask_embeds": found[2][:1]}
+        compare_with_onnx(paths[part], feeds, references[part])
 
 
 if __name__ == "__main__":

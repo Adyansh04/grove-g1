@@ -43,6 +43,8 @@ struct Failure
     /// The step id the node belongs to, such as "s2".
     std::string step;
     std::string reason;
+    /// The stack's error code, such as "nav2:208"; empty without one.
+    std::string code;
     /// The node was a Timeout: the mission or a step ran out of time.
     bool timed_out = false;
     /// The leaf's action server was not up.

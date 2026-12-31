@@ -136,6 +136,7 @@ BT::NodeStatus DriveStraight::judgeResult(const WrappedResult& result)
         default:
             setFailureText("the walk did not finish: " + describeResultCode(result.code));
     }
+    setFailureCode(nav2Code(result.result ? result.result->error_code : 0));
     RCLCPP_WARN(node_->get_logger(), "[%s] %s", name().c_str(), failureText().c_str());
     return BT::NodeStatus::FAILURE;
 }
@@ -228,6 +229,7 @@ BT::NodeStatus TurnBy::judgeResult(const WrappedResult& result)
         default:
             setFailureText("the turn did not finish: " + describeResultCode(result.code));
     }
+    setFailureCode(nav2Code(result.result ? result.result->error_code : 0));
     RCLCPP_WARN(node_->get_logger(), "[%s] %s", name().c_str(), failureText().c_str());
     return BT::NodeStatus::FAILURE;
 }

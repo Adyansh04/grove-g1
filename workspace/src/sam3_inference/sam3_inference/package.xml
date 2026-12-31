@@ -11,9 +11,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <!-- CUDA (CUDAToolkit) and TensorRT (libnvinfer, libnvonnxparser) come from NVIDIA's apt
-       repository in the image; rosdep has no key for them. Without them only the CPU parts
-       build. -->
+  <!-- CUDA and TensorRT come with tensorrt_engine; without them only the CPU parts build. -->
   <depend>ament_index_cpp</depend>
   <depend>cv_bridge</depend>
   <depend>sam3_inference_msgs</depend>
@@ -22,6 +20,7 @@
   <depend>rclcpp</depend>
   <depend>rclcpp_components</depend>
   <depend>sensor_msgs</depend>
+  <depend>tensorrt_engine</depend>
   <depend>zlib</depend>
 
   <exec_depend>launch</exec_depend>

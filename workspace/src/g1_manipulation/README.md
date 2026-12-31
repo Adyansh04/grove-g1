@@ -56,6 +56,7 @@ The source's other parameters:
 
 `Pick` and `Place` publish their phase as feedback and name it in the result on failure.
 
+- A cancel starts no other motion: a step it cuts short ends the skill, and at most the hand leaves a descent straight up.
 - A failed pick, or one cancelled before the hand closes, leaves the hand in `pinch_ready`, nothing attached and the collision exemptions restored. A retry from the behaviour tree starts clean.
 - A pick cancelled once the hand has closed on the object keeps it. The hand stays shut, the object stays attached, nothing moves, and the result says which hand keeps what.
 - A place that fails before the release leaves the object attached to the hand.
@@ -64,11 +65,11 @@ The source's other parameters:
 
 The steps follow the feedback phases.
 
-1. `locating`: read the object, refuse it when it is wider than `max_grasp_width_m` across its narrower side, and add its box to the planning scene. A hand lower than `arm_clear_height_m` above the object's base lifts straight up first. A slab (`pick_support_*`) stands for the table under the object, its top `pick_support_margin_m` above the object's base until the descent, since the arm sags below its planned path. Then choose a grasp: for generated grasps up to `grasp_tries` of the best `max_grasp_candidates` that approach no steeper than `max_approach_tilt_deg`, not back at the robot (`min_approach_forward`), grip within `max_grip_offset_m` of the object's centre, and solve at the grasp with the wrist and the open hand `grasp_surface_clearance_m` above the object's base, the closing fingers `grasp_closing_clearance_m` above it, and the hand clear of the other objects. Those seated as generated come first, then those backed off along their approach (up to `grasp_max_backoff_m`) to clear the table, and last those that do not solve at the pregrasp.
-2. `pregrasp`: move the hand to `pinch_ready` and the arm to `approach_height_m` above the grasp (the next generated grasp's pregrasp when MoveIt finds no way to one), then settle out the arm's gravity droop in clear air.
+1. `locating`: read the object, refuse it when it is wider than `max_grasp_width_m` across its narrower side, and add its box to the planning scene. A hand lower than `arm_clear_height_m` above the object's base lifts straight up first. A slab (`pick_support_*`) stands for the table under the object, its top `pick_support_margin_m` above the object's base until the descent, since the arm sags below its planned path. Then choose a grasp: for generated grasps up to `grasp_tries` of the best `max_grasp_candidates` that approach no steeper than `max_approach_tilt_deg`, not back at the robot (`min_approach_forward`), grip within `max_grip_offset_m` of the object's centre, and solve at the grasp with the wrist and the hand, at `pinch_ready` as it comes in, `grasp_surface_clearance_m` above the object's base, the closing fingers `grasp_closing_clearance_m` above it, and the hand clear of the other objects. Those seated as generated come first, then those backed off along their approach (up to `grasp_max_backoff_m`) to clear the table, and last those from whose pregrasp the arm was not found to follow the straight line in, its way clear of the table and the neighbours. With none usable the generator is asked again, up to `grasp_rounds` times; one that does not answer within `grasp_timeout_s` is not.
+2. `pregrasp`: move the hand to `pinch_ready` and the arm to `approach_height_m` above the grasp, for a generated one in the posture from which it follows that line (the next generated grasp's pregrasp when MoveIt finds no way to one, and those of a new draw when it finds a way to none), then settle out the arm's gravity droop in clear air.
 3. `approach`:
    - Re-read the object and follow a shift under `grasp_refresh_max_shift_m`.
-   - Plan to a staging point `reaim_clearance_m` above the grasp while the object is still in the scene.
+   - Go to a staging point `reaim_clearance_m` above the grasp while the object is still in the scene, in a straight line, or planned where something blocks that.
    - Remove the object, lower the slab to the object's base, clear the octomap, exempt the hand from it and walk the last stretch as a straight line.
    - A miss backs straight up and retries from staging, up to `settle_attempts` more times, re-aiming for the arm's sag but never below the grasp. A hand that ends its line well above the grasp rests on something, and the pick is refused there. If it is still more than `max_grasp_offset_m` off, the pick is refused.
 4. `grasp`: start outside the widest measured side and creep in `grip_search_step_m` at a time until the thumb opposes a finger. A joint counts as pressing when it stalls `grip_min_position_error_rad` short of its target, or `grip_min_error_share` of its own travel for a joint with a short close such as the Inspire thumb, while pushing `grip_min_effort_nm`. Then hold every finger at its stall plus `grip_hold_bias_rad`. If the grip check below passes, attach the object to the palm.
@@ -76,7 +77,7 @@ The steps follow the feedback phases.
 
 ## How a place runs
 
-1. `preplace`: the target is the named surface from `/objects` (or a recent sighting) plus half its height and half the held object's, or the given `pose`. The hand keeps the hold the pick made, a generated side grasp or top-down: it moves by what brings the attached object's box to the target. Clear the octomap, exempt the hand and the held object, plan above the target and settle. Then re-aim, since reaching with a load moves the base: at a container's fresh pose, or at the spot on a table where it was chosen, which stays put in the `/objects` frame while the table's box, only the part in view, moves.
+1. `preplace`: the target is the named surface from `/objects` (or a recent sighting) plus half its height and half the held object's, or the given `pose`. The hand keeps the hold the pick made, a generated side grasp or top-down: it moves by what brings the attached object's box to the target. Clear the octomap, exempt the hand and the held object, plan above the target and settle. Then re-aim, since reaching with a load moves the base: at a container's fresh pose, or at the spot on a table where it was chosen, which stays put in the `/objects` frame while the table's box, only the part in view, moves. Where the arm does not reach the spot in that hold, hand and object are turned together about the vertical, by as little as it takes.
 2. `lower`: descend onto the target, stopping where every finger stays `place_finger_clearance_m` above the surface (the object drops the rest); a lowering that ends more than `max_place_offset_m` off fails with the object still held.
 3. `release`: open to `pinch_ready` and detach.
 4. `retreat`: back straight out. A released object seen again on `/objects` within `place_confirm_timeout_s` has to be inside the surface's footprint (or within `place_tolerance_m` of a `pose`); one not seen again counts as placed, unconfirmed, since the lowering ended on target.
@@ -130,7 +131,7 @@ reads a grip from `/joint_states` instead. A finger presses when it is at least
 `grasp_source` chooses:
 
 - `fixed_top_down` (default) descends on the object's centre with the hand at `grasp_rpy`.
-- `generated` asks the grasp service (`grasp_service`) and takes the best candidate that passes `min_grasp_score`, `max_approach_tilt_deg` and inverse kinematics. It stages `approach_standoff_m` back along its own approach axis. The grasps come in the camera's frame at their image's time and reach the planning frame through `world_frame`, past the body's sway since.
+- `generated` asks the grasp service (`grasp_service`) and takes the best candidate that passes `min_grasp_score`, `max_approach_tilt_deg` and inverse kinematics. It stages `approach_standoff_m` back along its own approach axis. The grasps come at their image's time and reach the planning frame through `world_frame`, past the body's sway since.
 
 There is no fallback between them. With `visualization:=true` every pick draws its candidates and
 choice on `~/grasp_plan`.

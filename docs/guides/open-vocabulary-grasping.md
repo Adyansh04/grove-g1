@@ -8,8 +8,7 @@ halves:
 2. `g1_perception`, in the container, lifts those masks into the object poses the manipulation
    skills consume.
 
-A vision-language model can turn an instruction into phrases, and a second host server proposes
-grasps.
+A vision-language model can turn an instruction into phrases, and GraspGenX proposes grasps.
 
 `./scripts/demos/open-vocabulary-grasping.sh <mock|vision|gsam2|graspgen|grounding>` tears down any
 stack left running, then opens a section's commands at once, in split panes of tilix (a window each
@@ -29,7 +28,7 @@ ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
   odometry:=ground_truth moveit:=true manipulation:=true perception:=true detector:=mock
 ```
 
-With the real models, once the server below is running:
+With the real model, once it is exported ([below](#the-detector)):
 
 ```bash
 ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
@@ -42,9 +41,9 @@ cylinder, so "white cup" finds nothing, where Grounded SAM 2 would take it anywa
 for colours ("red mug" is never a yellow one).
 
 `perception:=true` makes the object-pose source take measured poses instead of the simulator's. It
-also raises how old a pose the skills accept from 1 s to 8 s, because the detector answers in
-seconds. Each phrase costs the server a model pass, so ask only for what the task needs; the
-mission trees narrow the list themselves.
+also raises how old a pose the skills accept from 1 s to 8 s, because a detector looks once a second
+at most and the slowest answer in seconds. Each phrase costs time, so ask only for what the task
+needs; the mission trees narrow the list themselves.
 
 Objects arrive on `/objects` as `<phrase>_<index>`, such as `red_block_0`. The bare phrase,
 `red_block`, is an alias for the first object seen alone under that phrase, held until its track
@@ -75,16 +74,18 @@ checkpoint is gated, so first request access at https://huggingface.co/facebook/
 first start on a GPU it builds TensorRT engines from them, in about two minutes, and loads them in
 about a second after that.
 
-The engines take about 2.6 GB of VRAM on top of the simulator's. On an RTX 5090 a request takes
-about 36 ms for the frame plus 4.5 ms for each phrase. Checked against Meta's PyTorch SAM 3.1 on
-the same frames of the grasping table, every instance matched at a mean mask IoU of 0.999 and
+The engines take about 2.2 GB of VRAM on top of the simulator's. On an RTX 5080 a request takes
+about 42 ms with one phrase, 55 ms with six and 132 ms with 34. Checked against Meta's PyTorch SAM
+3.1 on the same frames of the grasping table, every instance matched at a mean mask IoU of 0.999 and
 scores within 0.015 of each other. Run it on frames from a new scene before trusting the detector
 there.
 
-## The protocol
+## The protocol of the host servers
 
-msgpack, with `msgpack_numpy` for the arrays, over a ZeroMQ REQ/REP socket, the same shape the
-GR00T policy server uses. A request is `{"endpoint": <name>, "data": {...}}`.
+The vision server and canopy's semantic server, either of which can
+[stand in for SAM 3.1](#swapping-the-model), speak msgpack, with `msgpack_numpy` for the arrays,
+over a ZeroMQ REQ/REP socket, the same shape the GR00T policy server uses. A request is
+`{"endpoint": <name>, "data": {...}}`.
 
 | Endpoint | Data | Reply |
 |---|---|---|
@@ -116,36 +117,30 @@ and live in the tabletop world:
 | Found by name: precision, recall (threshold) | 1.00, 0.83 (0.4) | 0.93, 0.88 (0.4) | 1.00, 0.66 (0.3) |
 | Mask IoU | 0.98 | 0.97 | 0.88 |
 | "red mug" asked of a yellow one | refused, every time | matched, every time | matched 3 % |
-| Time a request, GPU memory | 0.53 s, 5.6 GB | 0.74 s, 3.2 GB | 23 ms, 1 GB |
-| Live: detections a second, pose error | 0.8-1.0, 2.2 mm | 0.4, 2.2 mm | |
+| Time a request, GPU memory | 42 ms with one phrase, 132 ms with 34, 2.2 GB | 0.74 s, 3.2 GB | 23 ms, 1 GB |
+| Live: detections a second (at most 1, `detect_rate_hz`), pose error | 1.0, 2 mm | 0.4, 2.2 mm | |
 
-SAM 3.1 is the default for its masks and for reading a description; Grounded SAM 2 is as good on a
-bare name at about half the memory. YOLOE wants `box_threshold` 0.3 and misses a third of the
+SAM 3.1 is the default for its masks, for reading a description and for its speed; Grounded SAM 2 is
+as good on a bare name. YOLOE wants `box_threshold` 0.3 and misses a third of the
 objects close up, but it is fast enough to run on every frame.
 
 ## Grasps
 
-A second host server, [GraspGenX](https://github.com/NVlabs/GraspGenX), turns the same masks into
+https://github.com/user-attachments/assets/fe4872c0-13f7-4e54-b7cd-ce4491fd95c1
+
+*The toy robot, picked by its description with a generated grasp and put down on another table.*
+
+[GraspGenX](https://github.com/NVlabs/GraspGenX) turns the points of one object into
 six-degree-of-freedom grasps for the robot's hand, with no CAD model of anything. Its model
 conditions on a gripper's sweep volume, the space the fingers fill open and half closed, so it
-works for a hand it never trained on. The adapter sends the hand's own, from GraspGenX's
-`inspire_hand` description or, with `hand_model:=dex3`, its `unitree_g1` one.
+works for a hand it never trained on. It is given the hand's own, from GraspGenX's `inspire_hand`
+description or, with `hand_model:=dex3`, its `unitree_g1` one (`g1_perception`'s
+`config/graspgenx_<hand>.yaml`).
 
-On the host, again with `uv`:
-
-```bash
-./scripts/setup-graspgen.sh
-```
-
-It tracks upstream `main` and prints the commit it checked out. Upstream does not version the wire
-protocol, so once a commit works, pin it: `GRASPGEN_REF=<sha> ./scripts/setup-graspgen.sh`. Serve
-it; the first run downloads a few gigabytes of checkpoints into `~/ref/GraspGenX/ext`:
-
-```bash
-./scripts/serve.sh graspgen
-```
-
-Then ask for candidates:
+It runs in TensorRT beside the stack, as SAM 3.1 does: 250 scored grasps take about 6 ms on an RTX
+5080 and 0.7 GB of its memory. Its model is exported once, on the host:
+[graspgenx_inference](../../workspace/src/graspgenx_inference/graspgenx_inference/README.md#model)
+lists the commands. Then ask for candidates:
 
 ```bash
 ros2 launch g1_bringup bringup.launch.py world:=tabletop pin_pelvis:=true \
@@ -170,8 +165,9 @@ ros2 action send_goal /g1_manipulation_server/pick g1_msgs/action/Pick \
 `grasp_plan` then draws each candidate as an arrow along its approach: green for the one taken, red
 for too tilted, orange for out of reach.
 
-`grasp_engine:=mock` answers the same service from `/objects` alone, with three sensible grasps and
-one reaching up through the table, so the filtering can be tested without a GPU.
+`grasp_engine:=mock` answers the same service from `/objects` alone, with three sensible grasps for
+the Dex3 (`hand_model:=dex3`) and one reaching up through the table, so the filtering can be tested
+without a GPU.
 
 ### The one calibration
 
@@ -195,7 +191,7 @@ mirrored sweep volume is a different gripper.
 A detector takes a noun phrase. Turning "pick up the mug to the left of the bowl" into one is a
 different job, and a vision-language model does it, in the vision server. Beside SAM 3.1 it needs
 no segmentation model of its own, and in bfloat16 it takes about 4.5 GB, where float32's 8.5 GB
-and SAM 3.1's 2.6 GB do not fit on a 12 GB GPU:
+and SAM 3.1's 2.2 GB leave the simulator little of a 12 GB GPU:
 
 ```bash
 ./scripts/serve.sh vision --backend none --vlm Qwen/Qwen3-VL-2B-Instruct --dtype bfloat16

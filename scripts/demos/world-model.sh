@@ -12,11 +12,12 @@
 #   editor   check the saved world by hand in canopy's map editor
 #   stop     end whichever demo is running
 #
-# world:= picks the building: apartment (the default), home or warehouse. Each keeps its world in
-# data/worlds/<world>, which the next run resumes; world_dir:= saves and resumes nothing. Both
-# explorations read the head and chest cameras, as the acceptance test does. Other name:=value
-# arguments go to both launches, such as rviz:=false or strategy:=two_pass. --print lists the
-# commands instead of opening them. The real G1's exploration: scripts/robot/demo.sh explore.
+# world:= picks the building: apartment (the default), studio (small, for a quick look), home,
+# warehouse, or another of g1_bringup/worlds. Each keeps its world in data/worlds/<world>, which the
+# next run resumes; world_dir:= saves and resumes nothing. Both explorations read the head and
+# chest cameras, as the acceptance test does. Other name:=value arguments go to both launches, such
+# as rviz:=false or strategy:=two_pass. --print lists the commands instead of opening them. The
+# real G1's exploration: scripts/robot/demo.sh explore.
 # Fetch the worlds' assets once first: ./scripts/setup-world-assets.sh
 source "$(dirname "$0")/../lib/panes.sh"
 parse_args "$@"
@@ -26,8 +27,9 @@ take_arg target ""
 TARGET=$TAKEN
 take_arg move_bodies ""
 MOVES=$TAKEN
-if [[ ! "$SIM_WORLD" =~ ^(apartment|home|warehouse)$ ]]; then
-    echo "world:= is apartment, home or warehouse" >&2
+WORLDS=$ROOT/workspace/src/g1_bringup/worlds
+if [[ ! "$SIM_WORLD" =~ ^[a-z0-9_]+$ || ! -f "$WORLDS/$SIM_WORLD.truth.yaml" ]]; then
+    echo "world:= is one of: $(cd "$WORLDS" && printf '%s\n' *.truth.yaml | sed 's/\.truth\.yaml$//' | paste -sd ' ')" >&2
     exit 1
 fi
 
@@ -48,6 +50,8 @@ case "$SIM_WORLD" in
     apartment) QUERY="{query: dustbin, room: office}" ;;
     home) QUERY="{query: toilet}" ;;
     warehouse) QUERY="{query: forklift}" ;;
+    studio) QUERY="{query: mug}" ;;
+    *) QUERY="{query: chair}" ;;
 esac
 [[ -z "$TARGET" ]] || QUERY="{query: $TARGET}"
 ASK="ros2 service call /canopy/find_objects canopy_msgs/srv/FindObjects '$QUERY'"
@@ -61,8 +65,7 @@ case "$VARIANT" in
         ;;
     real)
         container bringup "$BRINGUP"
-        # SAM 3.1 (in TensorRT, started by the launch) leaves no room for the offline describer on a
-        # 12 GB GPU; the server only embeds and describes.
+        # The launch starts SAM 3.1 itself; the server only embeds and describes.
         host server "./scripts/serve.sh canopy --describer gemini"
         container canopy "wait_for_port 'the semantic server' 5561 && $CANOPY detector:=true describe:=true$LAUNCH_ARGS"
         container explore "$EXPLORE"

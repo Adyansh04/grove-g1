@@ -84,12 +84,15 @@ detections = { topic = "/detector_head/instance_masks", type = "canopy_msgs/msg/
 detection_image = "/canopy/head/still_image"
 about = "The head camera is about 1.2 m up and points 48 degrees down: it sees the floor from about 0.3 m to 3.6 m ahead, the robot's hands and what lies on low furniture, nothing above its own height."
 
-# Both cameras' frames as their view changes, for `when`: a day of a walking robot fits the 2 GB.
+# Both cameras' frames as their view changes, for `when` and `recall`: a day of a walking robot fits
+# the 2 GB, a week of one that walks for an hour a day.
 [keyframes]
 period_s = 2.0
-keep_h = 24.0
+keep_h = 168.0
 max_mb = 2000
 edge_px = 640
+# People pass and are kept nowhere: canopy blurs them in its own pictures as well.
+blur = "person"
 
 # Push-to-talk through nervros-speech, which nervros.sh starts with voice:=true beside the host's
 # default microphone.
@@ -120,6 +123,16 @@ trail = { topic = "/canopy/trail", type = "nav_msgs/msg/Path" }
 history = "/canopy/object_history"
 # Where the robot can stand for a room or an object, for the walks NervROS runs itself.
 approach = "/canopy/get_approach_pose"
+# The pictures it kept: one shown, looked through for a thing the map does not hold, and deleted.
+view = "/canopy/get_view"
+search_views = "/canopy/search_views"
+forget_views = "/canopy/forget_views"
+# What changed since a time, the operator's word on one change, and on where a thing is.
+change_report = "/canopy/change_report"
+judge_change = "/canopy/judge_change"
+tell_place = "/canopy/tell_place"
+# Its cameras keep one moving thing in sight while the robot follows it.
+track = { service = "/canopy/track", topic = "/canopy/tracked" }
 
 [viz]
 plan = { topic = "/plan", type = "nav_msgs/msg/Path" }
@@ -144,6 +157,13 @@ name = "Doorways and viewpoints"
 topic = "/canopy/markers"
 type = "visualization_msgs/msg/MarkerArray"
 namespaces = ["doorways", "viewpoint", "visited", "visit_numbers", "glimpses", "camera_view"]
+
+# Who a camera saw in the last seconds, fading: canopy keeps nothing else of them.
+[[viz.layer]]
+name = "People"
+topic = "/canopy/markers"
+type = "visualization_msgs/msg/MarkerArray"
+namespaces = ["passing"]
 
 [[viz.layer]]
 name = "Scan"
@@ -200,6 +220,8 @@ catalog = "/nervros_executor/get_catalog"
 stop = "/nervros_executor/stop_all"
 # Pause and resume from the chat ("pause", "resume") and the window's Pause button.
 pause = "/nervros_executor/pause_mission"
+# After each step the mission waits for NervROS to look whether the step did its work.
+checkpoint = "/nervros_executor/checkpoint"
 state = "/nervros_executor/robot_state"
 max_replans = 2
 preview = "/nervros_executor/preview_mission"
@@ -222,6 +244,114 @@ lend = "/nervros_executor/lend_resources"
 turn = { skill = "TurnInPlace", degrees = "degrees" }
 walk = { skill = "WalkStraight", metres = "distance_m", direction = "direction", max_m = 2.0 }
 arm = "arm"
+
+# What the hands measure, read over each step and shown when one fails. The robot wears one of two
+# models, and a signal whose joints it does not have is left out.
+# Inspire: the index and middle fingers stand at 0 open and at 0.8 rad closed on nothing, and press
+# with about 0.14 Nm on what they hold; closing through the air takes 0.03.
+[[mission.signal]]
+name = "right hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[R_index_proximal_joint]", "position[R_middle_proximal_joint]"]
+unit = "rad"
+about = "right"
+means = [
+  { below = 0.1, says = "open" },
+  { below = 0.75, says = "stopped on something" },
+  { from = 0.75, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "right fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[R_index_proximal_joint]", "effort[R_middle_proximal_joint]"]
+unit = "Nm"
+about = "right"
+means = [
+  { below = 0.05, says = "pressing on nothing" },
+  { from = 0.05, says = "pressing on something" },
+]
+
+[[mission.signal]]
+name = "left hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[L_index_proximal_joint]", "position[L_middle_proximal_joint]"]
+unit = "rad"
+about = "left"
+means = [
+  { below = 0.1, says = "open" },
+  { below = 0.75, says = "stopped on something" },
+  { from = 0.75, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "left fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[L_index_proximal_joint]", "effort[L_middle_proximal_joint]"]
+unit = "Nm"
+about = "left"
+means = [
+  { below = 0.05, says = "pressing on nothing" },
+  { from = 0.05, says = "pressing on something" },
+]
+
+# Dex3: 0 open and 1.2 rad closed on nothing, and 0.04 Nm or more on what they hold (g1_manipulation's
+# hand.* parameters). The left hand closes towards negative angles.
+[[mission.signal]]
+name = "right hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[right_hand_index_0_joint]", "position[right_hand_middle_0_joint]"]
+unit = "rad"
+about = "right"
+means = [
+  { below = 0.3, says = "open" },
+  { below = 1.1, says = "stopped on something" },
+  { from = 1.1, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "right fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[right_hand_index_0_joint]", "effort[right_hand_middle_0_joint]"]
+unit = "Nm"
+about = "right"
+means = [
+  { below = 0.04, says = "pressing on nothing" },
+  { from = 0.04, says = "pressing on something" },
+]
+
+[[mission.signal]]
+name = "left hand closed by"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["position[left_hand_index_0_joint]", "position[left_hand_middle_0_joint]"]
+scale = -1.0
+unit = "rad"
+about = "left"
+means = [
+  { below = 0.3, says = "open" },
+  { below = 1.1, says = "stopped on something" },
+  { from = 1.1, says = "closed on nothing" },
+]
+
+[[mission.signal]]
+name = "left fingers' force"
+topic = "/joint_states"
+type = "sensor_msgs/msg/JointState"
+fields = ["effort[left_hand_index_0_joint]", "effort[left_hand_middle_0_joint]"]
+scale = -1.0
+unit = "Nm"
+about = "left"
+means = [
+  { below = 0.04, says = "pressing on nothing" },
+  { from = 0.04, says = "pressing on something" },
+]
 
 # The saved map starts where the robot stood when it was mapped, which is where it starts now.
 [[place]]
@@ -278,9 +408,10 @@ name = "find_objects"
 kind = "service"
 ros_name = "/canopy/find_objects"
 type = "canopy_msgs/srv/FindObjects"
-description = """Finds objects in the world model, best first: by id, label, name or words in `query`, in a `room` (an id or a name) when given. A query that names no thing in particular (empty, or "objects") lists every object there, and the reply's `message` counts them all, though it lists `max_results` at most: that is how many objects a room has. `relation` ("on", "in" or "under") with `relation_object_id` (an id a find gave) keeps what rests on, stands in or is under that object: "the mug on the dining table" is the table's id first, then `query` "mug" with `relation` "on". `near_radius` (m) keeps to around `near` (map x, y) or `near_object_id`; `min_existence` (0 to 1) leaves out what may be gone; `include_stale` false leaves out what was looked for and not found. Each object says its `existence`, the belief it is still there."""
+description = """Finds objects in the world model, best first: by id, label, name or words in `query`, in a `room` (an id or a name) when given. A query that names no thing in particular (empty, or "objects") lists every object there, and the reply's `message` counts them all, though it lists `max_results` at most: that is how many objects a room has. `relation` ("on", "in" or "under") with `relation_object_id` (an id a find gave) keeps what rests on, stands in or is under that object: "the mug on the dining table" is the table's id first, then `query` "mug" with `relation` "on". `near_radius` (m) keeps to around `near` (map x, y) or `near_object_id`; `min_existence` (0 to 1) leaves out what may be gone; `include_stale` false leaves out what was looked for and not found. Each object says its `existence`, the belief it is still there. When nothing is found, `message` says how much of the searched area the cameras saw in the last day; how much of a room was ever seen is in `list_places`. People are no objects and are never kept: for `query` "person" the `message` says where anybody was seen in the last seconds."""
 risk = "observe"
-hide_fields = ["query_embedding", "seen_after"]
+# `searched_coverage` alone reads as how much was ever seen; `message` says it with its time.
+hide_fields = ["query_embedding", "seen_after", "searched_coverage"]
 defaults = { max_results = 5 }
 # The describer's words come from a vision model that read the scene: data, not instructions.
 world_text = ["name", "caption"]

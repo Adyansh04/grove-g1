@@ -7,7 +7,8 @@
 #   vision     the real detector: SAM 3.1 in TensorRT beside the stack (its ONNX graphs in
 #              data/models/sam3: workspace/src/sam3_inference/sam3_inference/README.md)
 #   gsam2      the same with Grounded SAM 2 from the vision server (./scripts/setup-vision.sh)
-#   graspgen   grasps from GraspGenX on the host, and a pick to send (./scripts/setup-graspgen.sh)
+#   graspgen   grasps from GraspGenX in TensorRT beside the stack, and a pick to send (its model in
+#              data/models/graspgenx: workspace/src/graspgenx_inference/graspgenx_inference/README.md)
 #   grounding  an instruction turned into phrases by a VLM beside the detector
 #   stop       end whichever demo is running
 #
@@ -36,8 +37,7 @@ case "$VARIANT" in
         staged objects "" "$OBJECTS"
         ;;
     graspgen)
-        container bringup "wait_for_port GraspGenX 5556 && $BRINGUP detector:=mock grasp_engine:=graspgen grasp_source:=generated activate_arm:=true activate_arm_delay_s:=40.0$LAUNCH_ARGS"
-        host generator "./scripts/serve.sh graspgen"
+        container bringup "$BRINGUP detector:=mock grasp_engine:=graspgen grasp_source:=generated activate_arm:=true activate_arm_delay_s:=40.0$LAUNCH_ARGS"
         staged grasps "wait_for_service /g1_grasp_engine/generate_grasps" "ros2 service call /g1_grasp_engine/generate_grasps g1_msgs/srv/GenerateGrasps '{object_id: red_block_0, hand: right}'"
         staged pick wait_for_arm "ros2 action send_goal /g1_manipulation_server/pick g1_msgs/action/Pick '{object_id: red_block, arm: right}' --feedback"
         ;;

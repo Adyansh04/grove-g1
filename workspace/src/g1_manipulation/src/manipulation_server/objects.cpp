@@ -180,8 +180,7 @@ G1ManipulationServer::waitForObject(const std::string& object_id, double timeout
 }
 
 std::vector<G1ManipulationServer::Detection> G1ManipulationServer::sightingsAfter(
-    const std::string& object_id, const rclcpp::Time& since, double timeout_s,
-    const std::function<bool()>& stop)
+    const std::string& object_id, const rclcpp::Time& since, double timeout_s, const Cancelled& stop)
 {
     // Its tracks too, red_mug_2 for red_mug: the bare name is withheld while a look-alike is in
     // view, and the hand beside an object can be one.
@@ -218,6 +217,43 @@ std::vector<G1ManipulationServer::Detection> G1ManipulationServer::sightingsAfte
         rclcpp::sleep_for(kObjectPollPeriod);
     }
     return {};
+}
+
+std::optional<geometry_msgs::msg::Point>
+G1ManipulationServer::shiftSince(const std::string& object_id, const geometry_msgs::msg::Pose& then)
+{
+    const auto fresh = lookUpObject(object_id, /*report=*/false);
+    if (!fresh)
+    {
+        RCLCPP_INFO(
+            get_logger(),
+            "'%s' is not in view; aiming at where it was seen",
+            object_id.c_str());
+        return std::nullopt;
+    }
+    const auto now_at = toPlanningFrame(fresh->results.front().pose.pose, fresh->header.frame_id);
+    if (!now_at)
+    {
+        return std::nullopt;
+    }
+    geometry_msgs::msg::Point shift;
+    shift.x            = now_at->position.x - then.position.x;
+    shift.y            = now_at->position.y - then.position.y;
+    shift.z            = now_at->position.z - then.position.z;
+    const double moved = std::hypot(shift.x, shift.y, shift.z);
+    if (moved > grasp_refresh_max_shift_m_)
+    {
+        RCLCPP_WARN(
+            get_logger(),
+            "'%s' moved %.0f mm since it was located, past the %.0f mm a swaying body makes; "
+            "aiming "
+            "at where it was",
+            object_id.c_str(),
+            moved * 1000.0,
+            grasp_refresh_max_shift_m_ * 1000.0);
+        return std::nullopt;
+    }
+    return shift;
 }
 
 std::optional<G1ManipulationServer::Detection>

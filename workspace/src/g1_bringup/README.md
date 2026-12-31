@@ -58,7 +58,8 @@ flowchart LR
 | `odometry` | `fast_lio` | What publishes `odom` to `base_footprint`: `fast_lio`, the LiDAR-inertial pipeline the robot runs, or `ground_truth`, the simulator's exact pose, for ruling the odometry out. |
 | `world` | `navigation` | The scene, staged only with sensors on (otherwise a bare floor). Values are in the next table. |
 | `props` | empty | The world's free bodies to keep, comma separated, such as `red_cube,red_cube_left`; the others are left out of the staged scene. Empty keeps them all. |
-| `move_bodies` | empty | Bodies to shift in the staged scene before it starts, `name:dx,dy` in metres joined by `;`, such as `coffee_table_1:2.5,2.45`: a room rearranged between two runs. Empty moves nothing. |
+| `move_bodies` | empty | Bodies to shift in the staged scene before it starts, `name:dx,dy` in metres joined by `;`, such as `coffee_table_1:2.5,2.45`: a room rearranged between two runs. `name:dx,dy,dz` puts one onto something of another height. Empty moves nothing. |
+| `actors` | empty | What walks through the world, by its name in `worlds/actors/`: `apartment_cart`, a cart pushed along the hallway and into the study, `apartment_person`, somebody who walks the same way, and `studio_person`, somebody at home in the kitchen. They wait while the robot stands right ahead of them. Each world has its own. |
 | `contact_log` | empty | A file the simulator appends each hand contact (what it met, peak force) and each grasp (how centred) to, as JSON lines, for `g1_manipulation`'s `grasp_eval`. Contacts over 5 N with the table or the robot are printed either way. |
 | `hand_model` | `G1_HAND_MODEL`, else `inspire` | The hands: `inspire`, Inspire's RH56DFQ, which the robot wears, or `dex3`, Unitree's Dex3-1. The simulator suites run with `dex3`, which they were tuned on. Picks the description, the simulator's robot model and the hand controllers' joints. With `inspire` the scenes are staged with the Inspire model, their grasp welds hang from its palm, and the simulator answers each hand's RS485 line on the pseudo-terminal `g1_description`'s `inspire_params.yaml` names. |
 | `headless` | `true` | `false` shows the MuJoCo viewer. See the viewer note under Operating notes. |
@@ -76,9 +77,9 @@ Values of `world`:
 | `grasp_eval` | Eight shapes on a table, four in reach of each hand: a cube, a can, a ball, a turned tall box, a tuna can, a bottle, a small cube and an L-shaped block. For measuring grasps with `contact_log` and `g1_manipulation`'s `grasp_eval`. |
 | `grasp_single` | `grasp_eval`'s eight shapes and the apartment's six props (a mug, a serum box, toys and figures), each in front of either hand (`<name>` on the right, `<name>_left` on the left), to stage one at a time with `props`. |
 | `lio` | A walled room for scoring odometry. |
-| `apartment` | Five furnished rooms off a hallway, see [worlds/README.md](worlds/README.md). |
+| `studio`, `apartment`, `home`, `warehouse`, `house_*` | Furnished buildings with a ground-truth file, see [worlds/README.md](worlds/README.md). |
 
-Localization has a committed map for `navigation` and `apartment` only.
+Localization has a committed map for `navigation` and the furnished buildings only.
 
 `bringup.launch.py`, manipulation, perception and VLA:
 
@@ -94,7 +95,7 @@ Localization has a committed map for `navigation` and `apartment` only.
 | `mock_rate_hz` | `10.0` | How often the mock detector answers. |
 | `mock_margin_m` | `0.005` | How far past an object's box the mock's mask may spill. |
 | `grasp_source` | `fixed_top_down` | `fixed_top_down`, or `generated`, which needs a `grasp_engine` that answers. |
-| `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (the GraspGenX server on the host). |
+| `grasp_engine` | `none` | `none`, `mock` (no GPU) or `graspgen` (GraspGenX in TensorRT, `graspgenx_inference`). |
 | `grasp_offset` | empty: the hand's server YAML sets it | The grasp generator's gripper frame to this robot's grasp frame, xyz then rpy, measured for GraspGenX's Dex3. |
 | `only_from_below` | `false` | Test aid: the mock generator offers only grasps from under the table, which the filter must refuse. |
 | `vla` | `false` | The learned-grasp skill and its policy engine. Needs `manipulation:=true`. |
@@ -122,7 +123,7 @@ The other launch files:
 | `mock_still_frames` | `false` | With `detector:=mock`, `true` has the mock answer the keyframes canopy asks about, as the real detector does, so that what it is asked for shows what the real one would cost. `false` masks the cameras' streams twice a second. |
 | `lidar_mock_labels` | empty | Classes a LiDAR-like ground-truth stand-in reports to canopy as its `lidar_objects` source, comma-separated, such as `dining table,coffee table,bed,sofa,chair`: canopy_perception's `mock_observation_source`, which reports a labelled box only while at least `min_points` of the MID-360's returns lie in it (`config/lidar_mock.yaml`), so walls and the LiDAR's blind zone hide what a real one would miss. The cameras' detector still has to find everything else. Simulation only. |
 | `canopy_params` | empty | A YAML over the G1's canopy values, for one run's settings. |
-| `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It runs against canopy's semantic server started with SAM 3.1 (`./scripts/serve.sh canopy --detector sam3.1`), with `config/segmenter.yaml`. |
+| `segmenter` | `false` | `segmenter:=true` starts canopy_perception's segmenter, a service that masks one camera's newest frame by a text prompt. It asks SAM 3.1 (`sam3_inference`), which the launch starts too unless `sam3:=false`, with `config/segmenter.yaml`. |
 | `camera_transport` | `raw` | `compressed` has canopy read each camera's JPEG color and lossless PNG depth and decode them on this machine under `/decoded`, for a link too slow for raw images, such as WiFi to the robot. |
 | `rviz` | `false` | `rviz:=true` opens `config/world_model.rviz`, canopy's view with the chest camera added. |
 
@@ -256,16 +257,17 @@ and `g1_vla` by path lookup. `package.xml` declares none of them. Each already d
 | Path | Contents |
 |---|---|
 | `config/sim_sensors.yaml` | LiDAR, IMU and camera parameters read by the patched simulator (the cameras by name and MJCF camera, mounted from `g1_description`'s `config/cameras.yaml`). The bodies that publish ground-truth poses. The grasp weld for scenes that declare one. |
-| `config/sim_sensors_apartment.yaml` | The apartment's `sim_sensors.yaml`, tracking every prop. Generated. `sim.launch.py` takes `sim_sensors_<world>.yaml` when one exists. |
+| `config/sim_sensors_<world>.yaml` | A furnished building's `sim_sensors.yaml`, tracking every prop. Generated. |
 | `config/world_model.yaml` | The G1's values for canopy: the planner's radius, clearances, speeds and dwell time, and the approach standoff and margin. |
 | `config/detector_sam3.yaml` | SAM 3.1 over canopy's `detector.yaml` for `world_model.launch.py detector:=true`: the segmentation service and the G1's 47 phrases (canopy's 34 plus what its lab holds). |
 | `config/mock_detector.yaml` | The mock detector's rate (`mock_rate_hz: 2.0`) for `world_model.launch.py detector:=mock`. |
 | `config/lidar_mock.yaml` | The LiDAR-like stand-in for `world_model.launch.py lidar_mock_labels:=`: the MID-360's frame, its reach (8 m), the returns a box needs (`min_points: 15`), noise and dropout. |
-| `config/segmenter.yaml` | The segmenter's model server (canopy's, 5561), thresholds and timeouts for `world_model.launch.py segmenter:=true`. |
+| `config/segmenter.yaml` | The segmenter's segmentation service (`sam3_inference`'s), thresholds and timeouts for `world_model.launch.py segmenter:=true`. |
 | `config/g1_sensors.rviz` | RViz without navigation. Fixed frame `odom`. |
 | `config/world_model.rviz` | canopy's world-model view plus the chest camera's picture. |
-| `mjcf/*.xml` | One scene per world and a pinned variant of each (`lio` and `apartment` have none), plus the flat, walk and pinned overlays. Staged next to the vendored model at launch and removed on shutdown. |
-| `worlds/` | The apartment's floor plan and ground truth. [worlds/README.md](worlds/README.md) says how they are generated. |
+| `mjcf/*.xml` | One scene per world, a `_pinned` variant of the six whose tests hold the pelvis, plus the flat, walk and pinned overlays. Staged next to the vendored model at launch and removed on shutdown. |
+| `worlds/` | The furnished buildings' floor plans and ground truth. [worlds/README.md](worlds/README.md) says how they are generated. |
+| `scripts/ask_world.py` | Asks canopy up to 50 questions about a furnished building and counts the right answers (see the [world model guide](../../../docs/guides/world-model.md)). |
 
 Controller configuration lives in `g1_controllers/config/lowcmd_controllers.yaml`, which
 `control.launch.py` loads.

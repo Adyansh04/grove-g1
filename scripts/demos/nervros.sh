@@ -7,9 +7,9 @@
 #             executor and the NervROS app: look, find things, walk to rooms and objects, and
 #             carry the mug from the dining table to the tray on the office desk
 #   chat      the same, with NervROS in the terminal instead of the app
-#   fetch     the apartment with the real detector (SAM 3.1) and grasp generator (GraspGenX) on
-#             the host, no local model: things nobody mapped, found by a phrase; search for one,
-#             pick it up, put it on a table or into the tray (needs their servers' setup, see
+#   fetch     the apartment with the real detector (SAM 3.1) and grasp generator (GraspGenX) in the
+#             container, no local model: things nobody mapped, found by a phrase; search for one,
+#             pick it up, put it on a table or into the tray (needs their models in data/models, see
 #             docs/guides/open-vocabulary-grasping.md)
 #   explore   the apartment with an empty world model: ask the robot to explore and watch the map
 #             fill in, in the app's World tab and viewer
@@ -55,8 +55,10 @@ EXPLORING="ros2 launch g1_bringup bringup.launch.py mode:=localization nav:=true
 # SLAM builds the map as the robot explores; canopy saves its floor plan with the world.
 MAPPING="ros2 launch g1_bringup bringup.launch.py mode:=mapping nav:=true keepout:=true world:=$SIM_WORLD headless:=true rviz:=false arms_at_sides:=true cameras:=head,chest$LAUNCH_ARGS"
 MAPPED=/root/data/worlds/$MAP_NAME
-# No SAM 3.1 of its own: no GPU room beside the local model, and fetch's perception runs one.
-CANOPY="ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock cameras:=head,chest segmenter:=true sam3:=false world_dir:="
+# No SAM 3.1 of its own: a 12 GB GPU does not hold it beside the local model, and fetch's perception
+# runs one. The mock answers canopy's frames as the real detector does, so canopy can also ask it for
+# words of a task, for people, and for a thing the robot follows.
+CANOPY="ros2 launch g1_bringup world_model.launch.py rviz:=false detector:=mock world:=$SIM_WORLD mock_still_frames:=true cameras:=head,chest segmenter:=true sam3:=false world_dir:="
 # Both stacks take the arms themselves at start with empty hands, so the executor may trust them.
 # Skills the agent teaches and keeps stay with the robot, in data/ beside its worlds.
 LEARNED="learned_skills_dir:=/root/data/skills/g1"
@@ -139,9 +141,8 @@ case "$VARIANT" in
         container bringup "$FETCH"
         container canopy "$CANOPY$SAVED"
         container executor "$FETCH_EXECUTOR"
-        # Claude talks (models.toml), so the GPU holds SAM 3.1 (in TensorRT, started by the
-        # bringup's perception) and GraspGenX beside the simulator.
-        host grasps "./scripts/serve.sh graspgen"
+        # Claude talks (models.toml), so the GPU holds SAM 3.1 and GraspGenX, which the bringup's
+        # perception starts, beside the simulator.
         host editor "python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/$SAVED_NAME"
         host nervros "$AGENT_ENV && cargo run -p nervros-gui -- --profile $PROFILE"
         voice_panes

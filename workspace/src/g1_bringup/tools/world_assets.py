@@ -10,6 +10,7 @@ are cached under <out>/.downloads.
 Host-side tooling, not a ROS node: it needs mujoco, trimesh and pillow, which the container lacks.
 
     ./scripts/setup-world-assets.sh
+    ./scripts/setup-world-assets.sh --houses
     python world_assets.py --only ph_sofa_02 --force
 """
 
@@ -33,6 +34,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 REPO = pathlib.Path(__file__).resolve().parents[4]
+WORLDS = pathlib.Path(__file__).resolve().parents[1] / "worlds"
 DEFAULT_OUT = REPO / "workspace" / "assets"
 
 MAX_TRIANGLES = 20000
@@ -43,6 +45,12 @@ GSO_RAW = "https://raw.githubusercontent.com/kevinzakka/mujoco_scanned_objects/m
 NVIDIA_REPO = "nvidia/PhysicalAI-Robotics-Manipulation-Objects-Kitchen-MJCF"
 NVIDIA_RAW = f"https://huggingface.co/datasets/{NVIDIA_REPO}/resolve/main/fixtures_lightwheel"
 FUEL_API = "https://fuel.gazebosim.org/1.0"
+SCENESMITH_REPO = "nepfaff/scenesmith-example-scenes"
+# Pinned: a plan's byte ranges are of this revision's archives.
+SCENESMITH_REVISION = "5425b6ac0ee7d5043af75f9ec78494cf5c94f3ca"
+SCENESMITH_RAW = (
+    f"https://huggingface.co/datasets/{SCENESMITH_REPO}/resolve/{SCENESMITH_REVISION}/House"
+)
 # Fuel's licence names, written the way the other sources' are.
 FUEL_LICENSES = {
     "Creative Commons Attribution 4.0 International": "CC BY 4.0",
@@ -70,6 +78,11 @@ SOURCES = {
     # Author and licence are per model, from Fuel's record of it.
     "fuel": {
         "source": "Gazebo Fuel",
+    },
+    "scenesmith": {
+        "source": "SceneSmith example scenes",
+        "author": "Nicholas Pfaff et al.",
+        "license": "Apache-2.0",
     },
 }
 
@@ -202,20 +215,40 @@ TEXTURES = {
 }
 
 
-def fetch(url, dest):
-    """Downloads url to dest once; a finished file is never fetched again."""
+def house_models() -> dict[str, dict]:
+    """The models that house plans bring with them, by id: `assets` of worlds/*.yaml."""
+    models = {}
+    for plan in sorted(WORLDS.glob("*.yaml")):
+        models |= yaml.safe_load(plan.read_text()).get("assets", {})
+    return models
+
+
+def fetch(
+    url: str, dest: pathlib.Path, span: tuple[int, int] | list[int] | None = None
+) -> pathlib.Path:
+    """Downloads url to dest once; a finished file is never fetched again. With `span`, only its
+    `(first byte, length)` part."""
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     partial = dest.with_name(dest.name + ".part")
+    headers = {"User-Agent": USER_AGENT}
+    if span:
+        headers["Range"] = f"bytes={span[0]}-{span[0] + span[1] - 1}"
     for attempt in range(4):
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            request = urllib.request.Request(url, headers=headers)
             with (
                 urllib.request.urlopen(request, timeout=120) as response,
                 open(partial, "wb") as out,
             ):
+                if span and response.status != 206:
+                    raise OSError(f"asked for {span[1]} bytes, was sent the whole file")
                 shutil.copyfileobj(response, out)
+                wanted = int(response.headers.get("Content-Length") or 0)
+            # A connection that drops ends the copy like a file that is through.
+            if wanted and partial.stat().st_size != wanted:
+                raise OSError(f"{partial.stat().st_size} of {wanted} bytes came")
             partial.replace(dest)
             return dest
         except OSError as error:
@@ -501,6 +534,34 @@ def nvidia_credit(ref):
     }
 
 
+def scenesmith_parts(spec: dict, cache: pathlib.Path) -> list[Part]:
+    """The parts of one thing in a SceneSmith house, in the thing's own frame. Each file is a byte
+    range of the house's archive, which is over a gigabyte."""
+    archive = f"{SCENESMITH_RAW}/scene_{spec['scenesmith']:03d}.tar"
+    root = cache / "scenesmith" / f"{spec['scenesmith']:03d}"
+    parts = []
+    for part in spec["parts"]:
+        file, *span = part["mesh"]
+        mesh = trimesh.load_mesh(fetch(archive, root / file, span), process=False)
+        image = None
+        if "texture" in part:
+            file, *span = part["texture"]
+            image = Image.open(fetch(archive, root / file, span))
+        turn = trimesh.transformations.quaternion_matrix(part["quat"])[:3, :3]
+        vertices = np.asarray(mesh.vertices) @ turn.T + part["pos"]
+        uv = getattr(mesh.visual, "uv", None)
+        parts.append(Part(part["mesh"][0], vertices, mesh.faces, uv, image, [1, 1, 1, 1]))
+    return parts
+
+
+def scenesmith_credit(spec: dict) -> dict:
+    return {
+        **SOURCES["scenesmith"],
+        "name": f"House {spec['scenesmith']}, {spec['class'].replace('_', ' ')}",
+        "url": f"https://huggingface.co/datasets/{SCENESMITH_REPO}",
+    }
+
+
 def write_obj(path, vertices, faces, uv):
     with open(path, "w") as out:
         np.savetxt(out, vertices, fmt="v %.5f %.5f %.5f")
@@ -526,6 +587,8 @@ def convert_model(asset_id, spec, out, cache):
         parts, credit = gso_parts(spec["gso"], cache), gso_credit(spec["gso"])
     elif "fuel" in spec:
         parts, credit = fuel_parts(spec["fuel"], cache), fuel_credit(spec["fuel"], cache)
+    elif "scenesmith" in spec:
+        parts, credit = scenesmith_parts(spec, cache), scenesmith_credit(spec)
     else:
         parts, credit = nvidia_parts(spec["nvidia"], cache), nvidia_credit(spec["nvidia"])
 
@@ -606,12 +669,18 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, default=DEFAULT_OUT)
     parser.add_argument("--only", nargs="*", help="asset ids to (re)build; default all")
     parser.add_argument("--force", action="store_true", help="rebuild even if converted")
+    parser.add_argument(
+        "--houses", action="store_true", help="also the furniture of the house_* worlds, 0.9 GB"
+    )
     args = parser.parse_args()
 
     out = args.out.resolve()
     cache = out / ".downloads"
-    wanted = set(args.only) if args.only else set(MODELS) | set(TEXTURES)
-    unknown = wanted - set(MODELS) - set(TEXTURES)
+    houses = house_models()
+    models = MODELS | houses
+    every = set(MODELS) | set(TEXTURES) | (set(houses) if args.houses else set())
+    wanted = set(args.only) if args.only else every
+    unknown = wanted - set(models) - set(TEXTURES)
     if unknown:
         sys.exit(f"unknown asset ids: {sorted(unknown)}")
 
@@ -620,15 +689,15 @@ def main():
         if marker.exists() and not args.force:
             continue
         print(f"==> {asset_id}", flush=True)
-        if asset_id in MODELS:
-            entry = convert_model(asset_id, MODELS[asset_id], out, cache)
+        if asset_id in models:
+            entry = convert_model(asset_id, models[asset_id], out, cache)
         else:
             entry = convert_texture(asset_id, TEXTURES[asset_id], out, cache)
         # Written last: its presence is what marks the asset as done.
         marker.write_text(yaml.safe_dump(entry, sort_keys=False, default_flow_style=None))
 
     manifest = {}
-    for asset_id in sorted(set(MODELS) | set(TEXTURES)):
+    for asset_id in sorted(set(models) | set(TEXTURES)):
         marker = out / asset_id / "asset.yaml"
         if marker.exists():
             manifest[asset_id] = yaml.safe_load(marker.read_text())
@@ -636,7 +705,7 @@ def main():
     (out / "manifest.yaml").write_text(
         header + yaml.safe_dump({"assets": manifest}, sort_keys=False, default_flow_style=None)
     )
-    missing = sorted((set(MODELS) | set(TEXTURES)) - set(manifest))
+    missing = sorted(every - set(manifest))
     print(
         f"{len(manifest)} assets in {out / 'manifest.yaml'}"
         + (f"; missing {missing}" if missing else "")

@@ -72,6 +72,9 @@ inline constexpr const char* kCatalogChanged     = "CATALOG_CHANGED";
 /// Fallback, RetryUntilSuccessful, Timeout and ForceSuccess.
 bool isControlNode(std::string_view tag);
 
+/// The node a mission waits at for the agent's verdict on a step, outside the skills' macros.
+inline constexpr const char* kCheckpoint = "Checkpoint";
+
 /**
  * @brief One thing wrong with a mission.
  */
@@ -101,6 +104,8 @@ struct Limits
     /// The most a mission's worst case may come to, in seconds. The watchdog ends a mission by then
     /// at the latest, so one that could run past it is turned away instead of cut off half done.
     double max_duration_s = 1800.0;
+    /// The longest a checkpoint waits for its answer, in seconds.
+    double checkpoint_wait_s = 10.0;
     /// Diagnostics reported; the rest are summed up in one.
     int max_diagnostics = 50;
 };

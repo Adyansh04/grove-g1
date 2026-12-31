@@ -36,11 +36,6 @@ DRAWN_TOPICS = [
     "/object_markers",
 ]
 
-# The stand-in generator's gripper frame to right_hand_grasp_frame. It reports a pose 10 cm above
-# the object's top face, so the grasp frame lands just under that face. Against the real
-# generator this vector is a measurement.
-GRASP_OFFSET = "[0.0, 0.0, 0.102, 1.5707963, 0.0, 0.0]"
-
 
 def _bringup(**arguments):
     launch_arguments = {
@@ -56,7 +51,6 @@ def _bringup(**arguments):
         "activate_arm": "true",
         "activate_arm_delay_s": "40.0",
         "grasp_source": "generated",
-        "grasp_offset": GRASP_OFFSET,
     }
     launch_arguments.update(arguments)
     return IncludeLaunchDescription(

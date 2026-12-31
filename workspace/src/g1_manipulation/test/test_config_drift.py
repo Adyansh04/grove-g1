@@ -39,9 +39,9 @@ def _merged(package, base, overlay, node):
     return parameters
 
 
-def test_every_hand_given_generated_grasps_is_one_the_adapter_answers():
-    # The server asks the adapter for each arm in generated_grasp_arms; the adapter answers its
-    # own hand, and the other only when it mirrors. A disagreement fails every pick on that side.
+def test_every_hand_given_generated_grasps_is_one_the_grasp_source_answers():
+    # The server asks the source for each arm in generated_grasp_arms; the source answers its own
+    # hand, and the other only when it mirrors. A disagreement fails every pick on that side.
     for overlay in ("", "_inspire"):
         server = _merged(
             "g1_manipulation",
@@ -49,16 +49,16 @@ def test_every_hand_given_generated_grasps_is_one_the_adapter_answers():
             overlay and f"g1_manipulation_server{overlay}.yaml",
             "g1_manipulation_server",
         )
-        adapter = _merged(
+        source = _merged(
             "g1_perception",
-            "g1_graspgen_adapter.yaml",
-            overlay and f"g1_graspgen_adapter{overlay}.yaml",
-            "g1_graspgen_adapter",
+            "g1_grasp_source.yaml",
+            overlay and f"g1_grasp_source{overlay}.yaml",
+            "g1_grasp_source",
         )
-        answered = {adapter["hand"]} | (
-            {"left", "right"} if adapter.get("mirror_other_hand", False) else set()
+        answered = {source["hand"]} | (
+            {"left", "right"} if source.get("mirror_other_hand", False) else set()
         )
-        assert set(server["generated_grasp_arms"]) <= answered, (overlay, server, adapter)
+        assert set(server["generated_grasp_arms"]) <= answered, (overlay, server, source)
 
 
 def test_a_hand_move_and_its_plan_fit_the_executors_move_hand_time():
@@ -72,10 +72,13 @@ def test_a_hand_move_and_its_plan_fit_the_executors_move_hand_time():
     assert server["planning_time_s"] + server["move_hand_max_s"] <= float(times["MoveHand"])
 
 
-def test_the_stand_in_grasps_grip_the_object_at_its_centre():
+def test_the_stand_in_offers_the_servers_top_grasp():
     # The server refuses a generated grasp whose grip lands more than max_grip_offset_m from the
-    # object's centre; the stand-in sets its grasp frame the grip depth above that centre.
+    # object's centre, and the arm cannot reach one turned round: the stand-in's grips land near the
+    # centre, with the palm as in the server's own top grasp.
     server = _parameters("g1_manipulation", "g1_manipulation_server.yaml", "g1_manipulation_server")
     stand_in = _parameters("g1_perception", "g1_mock_grasp_source.yaml", "g1_mock_grasp_source")
-    grip_depth_m = server["graspgen_to_grasp_frame_xyz_rpy"][2]
-    assert stand_in["grasp_frame_above_centre_m"] == grip_depth_m
+    _, _, grip_depth_m, _, _, yaw_rad = server["graspgen_to_grasp_frame_xyz_rpy"]
+    grip_above_centre_m = stand_in["gripper_above_centre_m"] - grip_depth_m
+    assert 0.0 <= grip_above_centre_m < server["max_grip_offset_m"]
+    assert stand_in["top_grasp_yaw_rad"] == yaw_rad

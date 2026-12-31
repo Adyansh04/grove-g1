@@ -95,11 +95,7 @@ int main(int argc, char** argv)
         const double      tick_rate_hz = node->declare_parameter<double>("tick_rate_hz", 10.0);
         const int groot2_port = static_cast<int>(node->declare_parameter<int>("groot2_port", 1667));
         auto      claim       = std::make_shared<g1_orchestration::ArmClaim>();
-        claim->fingers.joints = node->declare_parameter<std::vector<std::string>>(
-            "finger_joints",
-            std::vector<std::string>{});
-        claim->fingers.closed_rad = node->declare_parameter<double>("finger_closed_rad", 0.3);
-        claim->fingers.timeout_s  = node->declare_parameter<double>("finger_read_timeout_s", 2.0);
+        claim->fingers        = g1_orchestration::declareFingers(*node);
 
         if (tree_file.empty())
         {

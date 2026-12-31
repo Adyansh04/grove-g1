@@ -27,8 +27,8 @@ flowchart LR
 | `g1_detector` | canopy_perception's `detector`, configured by `config/g1_detector.yaml`. With `detector:=vision`, sends camera frames and the phrase list to SAM 3.1 in TensorRT, sam3_inference's `sam3_segmentation` node, which the launch starts beside it; with `detector:=server`, to a host model server on 5561 instead (Grounded SAM 2 from the vision server). Publishes the instance masks it answers with. |
 | `g1_detector` (mock) | canopy_perception's `mock_detector`: cuts the same masks out of simulator ground truth against the real rendered depth. No GPU, no server, no network. Simulation only. Launched as `g1_detector` too, so a tree writes the same `phrases` whichever detector runs. |
 | `g1_object_geometry` | Deprojects each mask, finds the surface the object stands on, fits a box, and tracks it across frames so an id keeps naming one object. |
-| `g1_graspgen_adapter` | Sends the depth frame, its intrinsics and one object's mask to [GraspGenX](https://github.com/NVlabs/GraspGenX) on the host and serves the grasps it answers with. The Dex3-1 goes as its sweep volume (`sweep_volume`, twelve numbers), not by name. Poses come back in the generator's own gripper frame, so the arm side applies one measured offset. Left-hand requests are refused, since mirroring a sweep volume describes a different gripper. A bare name such as `toy_robot` is the one track of it in view, as on `/objects`; masks more than `max_mask_age_s` behind the newest depth frame are refused. Python, see below. |
-| `g1_mock_grasp_source` | Answers the same service from `/objects` alone: three sensible grasps and one reaching up through the table. No GPU. |
+| `g1_grasp_source` | Cuts one tracked object's points out of the depth frame its mask was cut from, hands them to [GraspGenX](https://github.com/NVlabs/GraspGenX) (`graspgenx_inference`, which the launch starts beside it) with z up, and serves the grasps it answers with. The hand goes as its measures (`config/graspgenx_<hand_model>.yaml`). Poses come back in GraspGenX's own gripper frame, so the arm side applies one measured offset. The other hand's requests are refused, or with `mirror_other_hand` answered with this hand's grasps in the mirrored scene. A bare name such as `toy_robot` is the one track of it in view, as on `/objects`; masks more than `max_mask_age_s` behind the newest depth frame are refused, and so is a request GraspGenX has not answered within `model_timeout_s`. |
+| `g1_mock_grasp_source` | Answers the same service from `/objects` alone: three sensible grasps for the Dex3 and one reaching up through the table. No GPU. |
 | `g1_instruction_grounder` | Asks a vision-language model on the host to turn an instruction into the noun phrases the detector can be asked for. The detector takes "red block", not "the mug to the left of the bowl". Writes them onto the detector's `phrases`, its whole control interface. Needs `grounding:=true` and a vision server started with `--vlm`. Python, see below. |
 | `g1_perception_visualizer` | Draws each detection on the frame it was cut from, and the simulator's ground truth labelled with how far off perception is. Only runs with `visualization:=true`. |
 
@@ -52,7 +52,7 @@ object poses are `vision_msgs/Detection3DArray`.
 | `g1_detector` | `/camera/color/image_raw` | `/g1_perception/instance_masks` |
 | `g1_detector` (mock) | `/g1_sensor_relay/object_poses`, `/camera/aligned_depth_to_color/image_raw`, `/camera/color/camera_info` | `/g1_perception/instance_masks` |
 | `g1_object_geometry` | `/g1_perception/instance_masks`, `/camera/aligned_depth_to_color/image_raw` (32FC1, metres), `/camera/aligned_depth_to_color/camera_info` | `/g1_object_geometry/object_poses`, in the camera frame<br>`/g1_object_geometry/tracked_masks`, the input masks relabelled with object ids |
-| `g1_graspgen_adapter` | `/g1_object_geometry/tracked_masks`, the depth image and its `camera_info` | `/g1_grasp_engine/generate_grasps` (`g1_msgs/GenerateGrasps`) |
+| `g1_grasp_source` | `/g1_object_geometry/tracked_masks`, the depth image and its `camera_info`, `/propose_grasps` (`graspgenx_inference_msgs/ProposeGrasps`) | `/g1_grasp_engine/generate_grasps` (`g1_msgs/GenerateGrasps`) |
 | `g1_mock_grasp_source` | `/objects` | `/g1_grasp_engine/generate_grasps` |
 | `g1_instruction_grounder` | `/camera/color/image_raw` | `/ground_instruction` (`g1_msgs/GroundInstruction`). Writes `phrases` on `/g1_detector`. |
 | `g1_perception_visualizer` | `/camera/color/image_raw`, `/camera/color/camera_info`, `/g1_object_geometry/tracked_masks`, `/g1_object_geometry/object_poses`, `/g1_sensor_relay/object_poses` | `/g1_perception_visualizer/annotated_image` (rgb8): masks tinted per object, fitted boxes, `id score` labels, and `unmeasured` on an instance the geometry rejected.<br>`/g1_perception_visualizer/ground_truth` (`MarkerArray`, transient local, in `fixed_frame`): a box per object labelled `<n> mm off` or `not seen`. |
@@ -120,18 +120,15 @@ view (at most `max_surface_extent_m` across), for PlaceOn to set things down on.
 runs. Both detectors re-read it every pass, and an empty list idles them. The mission trees use that
 to run perception only for the steps that need it.
 
-The other nodes read `config/g1_perception_visualizer.yaml`, `config/g1_graspgen_adapter.yaml`,
+The other nodes read `config/g1_perception_visualizer.yaml`, `config/g1_grasp_source.yaml`,
 `config/g1_instruction_grounder.yaml` and `config/g1_mock_grasp_source.yaml`. The visualizer's colour
 history has to outlast the detector's latency.
 
-## Why two nodes are Python
+## Why one node is Python
 
-`g1_graspgen_adapter` and `g1_instruction_grounder` are ZMQ and msgpack clients. The models they talk
-to need torch and CUDA, which this image does not have. The models run on the host, and these nodes
-speak their wire protocol, as `g1_vla`'s policy adapter does.
-
-Both share socket handling with the detector (`canopy_perception/host_clients.py`).
-`g1_perception/host_clients.py` adds the grasp generator's call. The rest of the package is C++.
+`g1_instruction_grounder` is a ZMQ and msgpack client of the vision server on the host, whose models
+need torch, which this image does not have. It shares socket handling with the detector
+(`canopy_perception/host_clients.py`). The rest of the package is C++.
 
 ## What the geometry assumes
 
@@ -180,5 +177,5 @@ covers the servers and the grasp and grounding variants.
 | `test_perception_visualizer` | No | Which drawn instance counts as measured, including a rejected one whose raw label equals an alias. |
 | `test_visualizer` | No | The visualizer on synthetic frames. The annotated image. Ground truth moved into `odom` and labelled with the error. An empty frame left untouched. Masks that arrive before their frame. |
 | `test_grounder` | No | The grounder against a stub. An instruction becomes phrases. The target is one of them. The phrases actually reach the detector's parameter. Exemplar points survive. An empty instruction is refused. |
-| `test_graspgen_adapter` | No | The grasp adapter against a stub generator. The request encoding the real server would reject. The frame and stamp of the answer. Ordering by confidence. An unknown object. A left-hand request refused rather than mirrored. A bare name taken as its track. Masks long behind the camera refused. |
+| `test_grasp_source` | No | The grasp source against a stand-in for the model. The points it hands over, their frame and stamp. An unknown object. The other hand refused, or mirrored. A bare name taken as its track. The model's refusal, its absence, or its silence reaching the caller. Masks long behind the camera refused. |
 | `test_perception_objects` | Yes | Measured poses against the simulator's own for every tabletop prop: position and size, both names published, and the stamp being the measurement's rather than the publisher's. |

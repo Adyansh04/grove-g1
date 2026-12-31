@@ -6,28 +6,35 @@ which `g1_bringup/launch/world_model.launch.py` wires to the G1's topics. An exp
 the robot through the building until the camera has seen what it can. Missions then name their
 targets ("the dustbin in the office") instead of carrying coordinates.
 
-`./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left
-running, then opens a section's commands at once, in split panes of tilix (a window each in
-another terminal). `world:=home` or `world:=warehouse` picks another building than the apartment;
-each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an older canopy
-saved is refused with the command that upgrades it). `stop` ends it, and
-`--print` lists the commands instead. Other arguments after the section, such as `rviz:=false`
-or `strategy:=two_pass`, go to both launches.
+`./scripts/demos/world-model.sh <mock|real|search|patrol|editor>` tears down any stack left running,
+then opens a section's commands at once, in split panes of tilix (a window each in another
+terminal). `world:=home`, or any world of the table below, picks another building than the
+apartment; each keeps its world in `data/worlds/<world>`, which the next run resumes (a world an
+older canopy saved is refused with the command that upgrades it). `stop` ends it, and `--print`
+lists the commands instead. Other arguments after the section, such as `rviz:=false` or
+`strategy:=two_pass`, go to both launches.
+
+https://github.com/user-attachments/assets/ea1e355c-df28-4d11-b519-77a570908792
+
+*A home nobody has mapped, explored with SAM 3.1 on the head and chest cameras.*
 
 ## In simulation, with ground-truth masks
 
-Three worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
+These worlds come with a ground-truth file for scoring, `g1_bringup/worlds/<world>.truth.yaml`:
 
 | World | Rooms | Objects | What it tests |
 |---|---|---|---|
+| `studio` | 3 | 31 | a small flat for quick runs, explored in six minutes: a living room and kitchen in one open space, a laden table with room to move it, twins, things that hide others |
 | `apartment` | 6 | 52 | rooms off one hallway, furnished |
 | `home` | 7 | 57 | an irregular flat: L-shaped and angled rooms, an open kitchen, a bent corridor |
 | `warehouse` | 3 | 83 | a hall of racks and pallets with a loading dock, a break room and an office |
+| `house_097`, `house_185`, `house_186`, `house_187`, `house_189` | 2 or 3 | 38 to 54 | homes and a practice from SceneSmith's example scenes, which nobody here furnished |
 
-Fetch their assets once on the host (about 0.4 GB; nothing is committed):
+Fetch their assets once on the host (about 0.4 GB, and 0.9 GB more with `--houses`; nothing is
+committed):
 
 ```bash
-./scripts/setup-world-assets.sh
+./scripts/setup-world-assets.sh --houses
 ```
 
 Then, inside the container:
@@ -64,6 +71,19 @@ after another, in the order of canopy's default strategy, `room_by_room`:
 `world_model.launch.py strategy:=two_pass` sees the whole building in one camera pass instead of
 room by room.
 
+`ask_world.py` scores the map by what it is for: up to 50 questions made from the world's truth (is
+there a mug, how many chairs, which room is the sofa in, where is it, what stands on the table),
+answered through canopy's services and counted by kind. It needs a run on the world's committed map
+(`mode:=localization`), which shares the truth's frame:
+
+```bash
+ros2 run g1_bringup ask_world.py studio
+ros2 run g1_bringup ask_world.py studio --moved 'coffee_table_1:1.5,0'   # a run with move_bodies
+```
+
+With `--moved` it also asks where the moved things are, and whether they are still known as the same
+ones.
+
 To look for one thing rather than map everything, the `SearchFor` skill uses canopy's
 `target_search`: it looks at each likely match up close, then searches the rooms the thing is
 likeliest in, and reports a find once a close look sees it again. NervROS sends it as a mission;
@@ -87,6 +107,9 @@ walks every room with canopy's `reverify` strategy:
 ./scripts/demos/world-model.sh patrol
 ```
 
+NervROS sends the robot on the same patrol when asked whether anything changed
+([Exploring](nervros.md#exploring-watching-the-map-fill-in)).
+
 A pane prints canopy's `/canopy/object_events`: a piece seen at its new place, once two looks at
 its old place have found it gone, is reported `moved` and keeps its id.
 
@@ -105,8 +128,11 @@ it a few centimetres clear. When the robot is already clear it does nothing.
 
 When the tree finishes, `world_dir` holds:
 
-- the map SLAM made, as a floor plan with each room closed and the furniture solid (`map.pgm`,
-  `map.yaml`);
+- the map to localize on, walls and furniture as a scan shows them (`map.pgm`, `map.yaml`), and
+  beside it the floor plan, each room closed and the furniture solid (`floor_plan.pgm`,
+  `floor_plan.yaml`);
+- the lanes of that floor plan for Nav2's route server (`route_graph.geojson`), which gets each new
+  graph at once while it runs;
 - a picture of it with the rooms and objects drawn in (`semantic_map.png`);
 - `world.yaml`, with every room and object in plain text;
 - `scene_graph.json`, the building as a scene graph for tools outside ROS: rooms with their
@@ -128,10 +154,13 @@ python3 workspace/src/canopy/editor/canopy_editor.py data/worlds/apartment   # h
 ros2 service call /canopy/reload std_srvs/srv/Trigger   # in the container, if canopy is still up
 ```
 
+With a drawing of the building, **Floor plan…** takes all rooms and their names at once: click three
+corners on the drawing and on the map, and check the rooms it lists.
+
 `world-model.sh editor world:=home` opens another building's world. What you fix stays fixed in
-later runs on that world. Until it reloads, canopy refuses to save over
-your edits. The [editor's guide](../../workspace/src/canopy/editor/doc/guide.md) shows each feature
-and what to check, with screenshots.
+later runs on that world. Until it reloads, canopy refuses to save over your edits. The
+[editor's guide](../../workspace/src/canopy/editor/doc/guide.md) shows each feature and what to
+check, with screenshots.
 
 ## Asking the world model
 
@@ -141,10 +170,18 @@ ros2 service call /canopy/get_approach_pose canopy_msgs/srv/GetApproachPose "{ta
 ros2 topic echo --qos-durability transient_local /canopy/rooms
 ```
 
-A room can be named by its id (`R3`), its name (`room C`) or its type (`office`), and an object
-by the detector's word or a synonym from canopy's room table ("dustbin" finds a trash can). A search
-that finds nothing reports how much of the searched area the camera has seen, so "not found" means "not
-in the 96 % of the office the camera saw", not "absent".
+A room can be named by its id (`R3`), its name (`room C`) or its type (`office`), and an object by
+the detector's word or a synonym from canopy's room table ("dustbin" finds a trash can). A search
+that finds nothing reports how much of the searched area the cameras saw in the last 24 hours, so
+"not found" means "not in the 96 % of the office they saw", not "absent".
+
+A thing that is gone from its place has other places it may be at (`expected` in the answer), and a
+search looks there first:
+
+https://github.com/user-attachments/assets/69fcb143-ec3d-49c4-a9ea-edb6ea48c27c
+
+*The toy robot is no longer on the desk. The search starts at the TV cabinet, where it stood
+before.*
 
 In a tree, `ResolveTarget` turns a target into a pose facing it, for `NavigateToPose`:
 
@@ -198,7 +235,18 @@ ros2 service call /canopy/look_now canopy_msgs/srv/LookNow "{also: ['toy robot']
 - `WithPace` around part of a tree holds a pace for that part.
 
 A mug that someone else takes off a table the robot stands at is noticed within a minute, sooner
-after a look. One taken while the robot is elsewhere is noticed the next time it passes.
+after a look. One taken while the robot is elsewhere is noticed the next time it passes, or on a
+patrol (`world-model.sh patrol`), which goes first where a change is likeliest:
+
+https://github.com/user-attachments/assets/007d0ea6-ef87-49ac-98a2-713f37eed6a5
+
+*The dining table was moved overnight, with a mug, a bowl, a book and a laptop on it.*
+
+People are no change: canopy shows somebody while a camera sees them, and keeps nothing of them.
+
+https://github.com/user-attachments/assets/4e53a86f-3a6a-487b-9891-8407f54521fe
+
+*Somebody walks through the flat while the robot explores it.*
 
 ## With real models
 
@@ -222,11 +270,11 @@ per camera asks SAM 3.1 about the frames the robot took standing still and the s
 embeddings, each object gets a name and a caption, and a room whose objects do not settle its type
 is typed from those frames.
 
-SAM 3.1's engines and SigLIP 2 take about 3.5 GB of VRAM. Beside the simulator on a 12 GB GPU that
-leaves no room for the offline describer (Qwen3.5-4B in llama.cpp, about 4 GB), hence
-`--describer gemini`; past Gemini's daily limits, an object keeps its detector's word. YOLOE-26
-needs about 1.7 GB with SigLIP 2 and leaves room for the offline describer: serve with
-`./scripts/serve.sh canopy --detector yoloe`, which starts the offline VLM first, and launch with
+SAM 3.1's engines and SigLIP 2 take about 3.6 GB of VRAM, the simulator 1.3 GB. The offline
+describer (Qwen3.5-4B in llama.cpp) takes 4 GB more: `--describer gemini,openai` starts it and has
+it answer past Gemini's daily limits. Without it, an object then keeps its detector's word. YOLOE-26
+needs about 1.7 GB with SigLIP 2: serve with `./scripts/serve.sh canopy --detector yoloe`, which
+starts the offline VLM first, and launch with
 `detector_params:=/root/workspace/src/canopy/canopy_perception/config/detector_yoloe.yaml sam3:=false`.
 
 The acceptance test (`g1_bringup`'s `test_explore_apartment`) runs this way with

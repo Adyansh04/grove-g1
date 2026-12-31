@@ -15,18 +15,12 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(sam3_inference_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(tensorrt_engine REQUIRED)
 find_package(ZLIB REQUIRED)
 # The engine needs CUDA and TensorRT; without them only the CPU parts (tokenizer, tensor types,
-# request checks) and their tests build. TensorRT ships no CMake package: its libraries come from
-# NVIDIA's apt repository.
-find_package(CUDAToolkit QUIET)
-find_library(NVINFER_LIBRARY nvinfer)
-find_library(NVONNXPARSER_LIBRARY nvonnxparser)
-if(CUDAToolkit_FOUND AND NVINFER_LIBRARY AND NVONNXPARSER_LIBRARY)
-  set(SAM3_WITH_ENGINE ON)
-else()
-  set(SAM3_WITH_ENGINE OFF)
-  message(WARNING "sam3_inference: CUDA or TensorRT not found, building the CPU parts only")
+# request checks, mask cut-out) and their tests build.
+if(NOT tensorrt_engine_WITH_CUDA)
+  message(WARNING "sam3_inference: no CUDA or TensorRT, building the CPU parts only")
 endif()
 
 function(sam3_target_defaults target)
@@ -36,6 +30,7 @@ endfunction()
 
 add_library(sam3_inference_cpu SHARED
   src/clip_tokenizer.cpp
+  src/cut_out.cpp
   src/request_checks.cpp
   src/tensor_types.cpp
 )
@@ -43,7 +38,10 @@ target_include_directories(sam3_inference_cpu PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
 )
-target_link_libraries(sam3_inference_cpu PRIVATE ZLIB::ZLIB)
+target_link_libraries(sam3_inference_cpu
+  PUBLIC opencv_core
+  PRIVATE opencv_imgproc ZLIB::ZLIB
+)
 sam3_target_defaults(sam3_inference_cpu)
 install(TARGETS sam3_inference_cpu
   EXPORT export_${PROJECT_NAME}
@@ -52,11 +50,11 @@ install(TARGETS sam3_inference_cpu
   RUNTIME DESTINATION bin
 )
 
-if(SAM3_WITH_ENGINE)
+if(tensorrt_engine_WITH_CUDA)
   add_library(sam3_inference_core SHARED src/sam3_engine.cpp)
   target_link_libraries(sam3_inference_core
-    PUBLIC sam3_inference_cpu opencv_core
-    PRIVATE opencv_imgproc CUDA::cudart ${NVINFER_LIBRARY} ${NVONNXPARSER_LIBRARY}
+    PUBLIC sam3_inference_cpu
+    PRIVATE opencv_imgproc tensorrt_engine::tensorrt_engine
   )
   sam3_target_defaults(sam3_inference_core)
 
@@ -72,6 +70,7 @@ if(SAM3_WITH_ENGINE)
     ${rcl_interfaces_TARGETS}
     ${sam3_inference_msgs_TARGETS}
     ${sensor_msgs_TARGETS}
+    tensorrt_engine::tensorrt_engine_node
   )
   sam3_target_defaults(sam3_segmentation_component)
   # Images keep arriving while a request runs.
@@ -100,13 +99,17 @@ install(FILES scripts/export_sam3.py DESTINATION share/${PROJECT_NAME}/scripts)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_sam3_cpu test/test_clip_tokenizer.cpp test/test_cpu_parts.cpp)
-  target_link_libraries(test_sam3_cpu sam3_inference_cpu)
+  ament_add_gtest(test_sam3_cpu
+    test/test_clip_tokenizer.cpp
+    test/test_cpu_parts.cpp
+    test/test_cut_out.cpp
+  )
+  target_link_libraries(test_sam3_cpu sam3_inference_cpu opencv_imgproc)
   target_compile_definitions(test_sam3_cpu PRIVATE
     SAM3_VOCABULARY="${CMAKE_CURRENT_SOURCE_DIR}/resources/bpe_simple_vocab_16e6.txt.gz")
   sam3_target_defaults(test_sam3_cpu)
 
-  if(SAM3_WITH_ENGINE)
+  if(tensorrt_engine_WITH_CUDA)
     # Needs a GPU and the engines: built for manual runs, never registered with ctest.
     add_executable(check_sam3_engine test/check_sam3_engine.cpp)
     target_link_libraries(check_sam3_engine PRIVATE

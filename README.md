@@ -18,36 +18,11 @@ The earlier Humble line, where Unitree's own leg controller walks the robot and 
 adds the arms, lives on the
 [`humble-unitree`](https://github.com/Adyansh04/grove-g1/tree/humble-unitree) branch.
 
-## What it does
+[See it work](#see-it-work) · [What is inside](#what-is-inside) · [Architecture](#architecture) ·
+[Quick start](#quick-start) · [Guides](#guides) · [Packages](#packages) ·
+[Development](#development) · [Tests](#tests)
 
-- **Walking.** A learned locomotion policy walks and balances the robot. It runs at 50 Hz as a
-  `ros2_control` controller and drives the legs and waist over `rt/lowcmd`. One hardware component
-  owns all 29 body motors. The 14 arm joints belong to an ordinary `JointTrajectoryController`, so
-  MoveIt moves the arms while the policy keeps the robot up.
-- **Navigation.** SLAM Toolbox maps a building, AMCL localizes against the saved map, and Nav2
-  drives to a goal. Odometry comes from FAST-LIO2 on the Mid360 LiDAR.
-- **Manipulation.** MoveIt plans for either arm or both, collision-checked against a live octomap
-  from the LiDAR, and each hand is a planning group with named postures: the Inspire RH56DFQ by
-  default, or the Dex3-1. Pick and place are actions. A BehaviorTree.CPP tree strings them together
-  with navigation: drive to a bench, close the last half metre on the measured object, pick a ball,
-  carry it across the building and drop it into a box.
-- **Perception.** Objects are named in plain text, segmented in the head camera and placed in 3D
-  with the aligned depth image. Without `perception:=true`, their poses come from the simulator.
-- **World model.** [canopy](https://github.com/Adyansh04/canopy) explores a building until its
-  cameras have seen every room. It keeps the rooms, the objects in them and the camera coverage on
-  the SLAM map, so missions name their targets ("the dustbin in the office") instead of carrying
-  coordinates.
-- **Talking to it.** [NervROS](https://github.com/Adyansh04/nervros) looks through the cameras,
-  asks canopy where things are, and turns what you ask into missions you approve.
-  `nervros_executor` checks and runs them with the same skills as the hand-written trees. It keeps
-  the robot out of rooms and objects you name (Nav2 plans around them too), pauses and resumes
-  missions, and lets a step use what an earlier one found, so "find a mug and pick it up" is one
-  mission.
-- **Learned grasping.** A vision-language-action policy (GR00T N1.7) proposes arm motion, and each
-  action chunk is checked against the planning scene before it runs. The pipeline works end to end,
-  but the pretrained policy does not grasp yet: that needs demonstrations recorded on this robot.
-
-## Demos
+## See it work
 
 ### On the real G1
 
@@ -62,32 +37,62 @@ https://github.com/user-attachments/assets/edcfee73-0cc6-4302-b754-59355ed0ff46
 while canopy builds the rooms and SAM 3.1 finds objects in the head camera's frames, shown beside
 RViz.*
 
-How it runs on the robot, from the robot image to a session:
-[the real-robot guide](docs/guides/real-robot.md).
+[The real-robot guide](docs/guides/real-robot.md) has the steps, from the robot image to a session.
 
-### Navigation with Nav2
+The clips below are from the simulator.
 
-![Nav2 demo](docs/media/grove_nav2_demo.gif)
+### Ask for something
 
-### Arm planning with MoveIt
+NervROS turns a sentence into a plan you approve. SAM 3.1 finds the thing by its words, GraspGenX
+proposes the grasps, MoveIt moves the arm, and each step is checked before the next begins.
 
-![MoveIt demo](docs/media/grove_moveit_demo.gif)
+https://github.com/user-attachments/assets/fe4872c0-13f7-4e54-b7cd-ce4491fd95c1
 
-### Pick and place
+*"Pick up the orange toy robot from the office desk with your right hand and put it on the dining
+table."*
 
-![Pick and place demo](docs/media/grove_pick_place_demo.gif)
+### Have it follow you
 
-### Exploring an apartment with canopy
+https://github.com/user-attachments/assets/da516a05-9c61-43f1-afcf-b785c3a6b6ee
 
-https://github.com/user-attachments/assets/347d91c4-3810-4e02-85bc-f8b860215505
+*"Follow me", past a storage room it was told to stay out of. Walks are sped up.*
 
-### Talking to the robot with NervROS
+### Let it explore
 
-https://github.com/user-attachments/assets/9db9e88d-0e8f-4cfe-8ed9-3682b3a96143
+https://github.com/user-attachments/assets/ea1e355c-df28-4d11-b519-77a570908792
 
-*NervROS fetches a mug for the simulated G1: the plan, the approval, then the walk, the pick and
-the place, four times faster while the robot works. NervROS's
-[guide](https://github.com/Adyansh04/nervros/blob/main/docs/guide.md) has a video of most uses.*
+*A home it has never seen: canopy cuts the rooms from the growing map, names them, and boxes the
+objects both cameras find.*
+
+### See what was moved
+
+https://github.com/user-attachments/assets/007d0ea6-ef87-49ac-98a2-713f37eed6a5
+
+*A patrol finds the dining table at a new place and takes what stood on it to have gone along, until
+the cameras have checked.*
+
+### Without the agent
+
+| Navigation with Nav2 | Arm planning with MoveIt | Pick and place |
+|---|---|---|
+| ![Nav2 demo](docs/media/grove_nav2_demo.gif) | ![MoveIt demo](docs/media/grove_moveit_demo.gif) | ![Pick and place demo](docs/media/grove_pick_place_demo.gif) |
+
+More clips are in [canopy's README](https://github.com/Adyansh04/canopy#see-it-work) and
+[NervROS's guide](https://github.com/Adyansh04/nervros/blob/main/docs/guide.md), which shows most
+uses in a clip each.
+
+## What is inside
+
+| Part | What it does |
+|---|---|
+| Walking | A learned locomotion policy walks and balances the robot. It runs at 50 Hz as a `ros2_control` controller and drives the legs and waist over `rt/lowcmd`. The arms belong to a controller of their own, so MoveIt moves them while the policy keeps the robot up. |
+| Navigation | SLAM Toolbox maps a building, AMCL localizes on the saved map, and Nav2 walks to a goal, around keep-out zones or along marked lanes. Odometry comes from FAST-LIO2 on the Mid360 LiDAR. |
+| Manipulation | MoveIt plans for either arm or both against a live octomap from the LiDAR. Each hand is a planning group with named postures: the Inspire RH56DFQ by default, or the Dex3-1. Pick and place are actions, and a BehaviorTree.CPP tree strings them together with navigation. |
+| Perception | SAM 3.1 segments objects named in plain text, and the aligned depth image places them in 3D. GraspGenX proposes grasps for things nobody modelled. Both run in C++ on TensorRT. |
+| World model | [canopy](https://github.com/Adyansh04/canopy) keeps the rooms, the objects in them and what the cameras have seen on the SLAM map, so missions name their targets ("the dustbin in the office") instead of carrying coordinates. It tells what was moved, taken away or put down since a patrol. |
+| Agent | [NervROS](https://github.com/Adyansh04/nervros) looks through the cameras, asks canopy where things are, and turns what you ask into missions you approve. It asks where only you know, keeps the rules you give it, and remembers what was done and seen. |
+| Missions | `nervros_executor` checks NervROS's missions and runs them with the same skills as the hand-written trees. It pauses and resumes them, checks each step as it ends, and lets a step use what an earlier one found. |
+| Learned grasping | A vision-language-action policy (GR00T N1.7) proposes arm motion, and each action chunk is checked against the planning scene before it runs. The pipeline works end to end, but the pretrained policy does not grasp yet: that needs demonstrations recorded on this robot. |
 
 ## Architecture
 
@@ -123,6 +128,7 @@ DDS rail stays the same. Two rules shape the design, and both hold in simulation
 | [`g1_vla`](workspace/src/g1_vla) | Learned grasping: a policy's action chunks, checked against the planning scene before they run. |
 | [`g1_orchestration`](workspace/src/g1_orchestration) | The behaviour trees that turn navigation and manipulation into missions, and `nervros_executor`, which checks and runs NervROS's, pauses and resumes them, and hands one step's result to the next. |
 | [`g1_msgs`](workspace/src/g1_msgs) | The stack's own actions, services and messages. |
+| [`sam3_inference`](workspace/src/sam3_inference/sam3_inference), [`graspgenx_inference`](workspace/src/graspgenx_inference/graspgenx_inference) | SAM 3.1's masks and GraspGenX's grasps as ROS 2 services, in C++ on TensorRT ([`tensorrt_engine`](workspace/src/tensorrt_engine)). Neither depends on the G1. |
 
 ### canopy and NervROS
 
@@ -152,7 +158,7 @@ cp .env.example .env
 - The first `start` pulls the dev image CI publishes, `ghcr.io/adyansh04/grove-g1-dev` (about
   10 GB), tagged by what it is built from (`./scripts/dev-image-tag.sh`). It builds the image
   from the Dockerfile instead only when the Dockerfile was changed and CI has not built it yet.
-- The apartment that the world-model and NervROS demos use needs its meshes once, about 330 MB:
+- The apartment that the world-model and NervROS demos use needs its meshes once, about 0.4 GB:
   run `./scripts/setup-world-assets.sh` on the host.
 - In an existing clone, `git submodule update --init` fetches the submodules, and
   `git config submodule.recurse true` makes `git pull` keep them in step.
@@ -160,8 +166,12 @@ cp .env.example .env
   `livox_ros_driver2` and `fast_lio_humanoid` in `workspace/src`, and the simulator,
   `unitree_mujoco`, in `workspace/vendor`.
 
-Then pick a demo. Each guide explains what runs and why, and each launcher opens its commands at
-once.
+Then pick a demo from the guides below, and run its launcher, such as
+`./scripts/demos/pick-and-place.sh in-place`.
+
+## Guides
+
+Each guide explains what runs and why, and each launcher opens its commands at once.
 
 | Guide | What it covers | Launcher |
 |---|---|---|
@@ -169,13 +179,13 @@ once.
 | [Pick and place](docs/guides/pick-and-place.md) | The manipulation skills and the behaviour trees that sequence them with navigation. | `pick-and-place.sh` |
 | [Learned grasping](docs/guides/learned-grasping.md) | A vision-language-action policy behind the planning-scene gate. Runs; does not grasp yet. | `learned-grasping.sh` |
 | [Open-vocabulary perception](docs/guides/open-vocabulary-grasping.md) | Objects named in text and measured in 3D, generated grasps, and instructions turned into phrases. | `open-vocabulary-grasping.sh` |
-| [Exploring and asking what is where](docs/guides/world-model.md) | canopy exploring an apartment, a home or a warehouse: its rooms, its objects, finding one thing, and furniture that moved. | `world-model.sh` |
+| [Exploring and asking what is where](docs/guides/world-model.md) | canopy exploring an apartment, a home, a warehouse or another of nine buildings: its rooms, its objects, finding one thing, and what has changed. | `world-model.sh` |
 | [Talking to the robot with NervROS](docs/guides/nervros.md) | An agent you chat with: it looks, finds things, fixes the world model, runs missions you approve (pick and place included), keeps the robot out of zones you name, and watches the robot for you. | `nervros.sh` |
 | [Running on the real G1](docs/guides/real-robot.md) | The robot image on the Orin, the link over the cable or WiFi, a session from stand to release, the Inspire hands, recording and safety. | `robot/demo.sh` |
 | [Checking the map by hand](workspace/src/canopy/editor/doc/guide.md) | canopy's map editor: what to check in a saved world and how to fix it. | `world-model.sh editor` |
 
-The launchers live in `scripts/demos/`, the real G1's in `scripts/robot/`. Run one without arguments to list its variants, then name
-one: `./scripts/demos/pick-and-place.sh in-place`. A launcher:
+The launchers live in `scripts/demos/`, the real G1's in `scripts/robot/`. Run one without arguments
+to list its variants. A launcher:
 
 - tears down any stack left running,
 - opens each command in a pane of one tilix window (or a window each in another terminal),
@@ -216,10 +226,10 @@ The real G1 is driven from its own Orin, not from this container. The Orin runs 
 and the sensor drivers in `robot/Dockerfile`'s image, which `scripts/robot/robot.sh` builds here,
 loads onto the Orin over the robot's Ethernet and runs there; the
 [real-robot guide](docs/guides/real-robot.md) has the steps. Robot work runs on ROS domain 7
-through Zenoh routers of its own (`robot.sh operator` opens it here), apart from the simulator's domain 1 and router. Only the hardware component reaches the
-robot's own DDS domain, pinned to the address given as `robot_address`. `sim.launch.py` refuses
-to start unless `CYCLONEDDS_URI` pins loopback, so the simulator cannot come up pointed at a
-robot.
+through Zenoh routers of its own (`robot.sh operator` opens it here), apart from the simulator's
+domain 1 and router. Only the hardware component reaches the robot's own DDS domain, pinned to the
+address given as `robot_address`. `sim.launch.py` refuses to start unless `CYCLONEDDS_URI` pins
+loopback, so the simulator cannot come up pointed at a robot.
 
 ## Tests
 

@@ -125,6 +125,7 @@ def _sim_args(context, navigating, want_manipulation, want_perception, want_move
         "world": LaunchConfiguration("world"),
         "props": LaunchConfiguration("props"),
         "move_bodies": LaunchConfiguration("move_bodies"),
+        "actors": LaunchConfiguration("actors"),
         "hand_model": LaunchConfiguration("hand_model"),
         "contact_log": LaunchConfiguration("contact_log"),
         "cameras": LaunchConfiguration("cameras"),
@@ -137,13 +138,24 @@ def _sim_args(context, navigating, want_manipulation, want_perception, want_move
     }
 
 
-def _route_graph(world):
-    """The world's route graph, where it has one."""
-    graph = os.path.join(_share("g1_navigation"), "config", f"route_graph_{world}.geojson")
+# The world whose committed map bears another name, as g1_navigation's localization.launch.py has it.
+MAP_NAMES = {"navigation": "facility"}
+
+
+def _route_graph(mode, world, map_file):
+    """The lanes of the map Nav2 localizes on: canopy's beside a saved world's map, those laid with the
+    build for a committed one. None on a map that still grows, whose lanes canopy hands over."""
+    if mode != "localization":
+        return ""
+    graph = (
+        os.path.join(os.path.dirname(map_file), "route_graph.geojson")
+        if map_file
+        else os.path.join(_share("g1_navigation"), "maps", f"{MAP_NAMES.get(world, world)}.geojson")
+    )
     return graph if os.path.isfile(graph) else ""
 
 
-def _navigation(mode, want_nav, want_moveit, world):
+def _navigation(mode, want_nav, want_moveit, route_graph):
     """nav_stack.launch.py stages no simulator of its own, which is what makes including it
     beside _simulator() safe. use_composition and container_name are not declared here and not
     forwarded, so nav_stack's own defaults apply. With MoveIt up, the collision monitor's high
@@ -153,7 +165,7 @@ def _navigation(mode, want_nav, want_moveit, world):
         mode=mode,
         nav="true" if want_nav else "false",
         collision_high_cloud="/filtered_cloud" if want_moveit else "/livox/lidar",
-        route_graph=_route_graph(world),
+        route_graph=route_graph,
     )
 
 
@@ -300,7 +312,10 @@ def _setup(context, *args, **kwargs):
     ]
     if navigating:
         world = LaunchConfiguration("world").perform(context)
-        actions.append(_navigation(mode, want_nav, want_moveit, world))
+        # localization.launch.py's own argument, set only where the caller names a map.
+        map_file = LaunchConfiguration("map", default="").perform(context)
+        route_graph = _route_graph(mode, world, map_file)
+        actions.append(_navigation(mode, want_nav, want_moveit, route_graph))
     if want_moveit:
         actions.append(_moveit())
     if want_perception:
@@ -440,7 +455,7 @@ def generate_launch_description():
                 default_value="none",
                 choices=["none", "mock", "graspgen"],
                 description="Who answers for six-degree-of-freedom grasps: nobody, a stand-in that "
-                "needs no GPU, or the GraspGenX server on the host.",
+                "needs no GPU, or GraspGenX in TensorRT (graspgenx_inference).",
             ),
             DeclareLaunchArgument(
                 "phrases",
@@ -525,10 +540,17 @@ def generate_launch_description():
                 "joined by ';' (sim.launch.py's move_bodies). Empty moves nothing.",
             ),
             DeclareLaunchArgument(
+                "actors",
+                default_value="",
+                description="What walks through the simulated world, by its name in g1_bringup's "
+                "worlds/actors/ (sim.launch.py's actors). Empty is nobody.",
+            ),
+            DeclareLaunchArgument(
                 "world",
                 default_value="navigation",
                 description="Which scene to stage. 'navigation' is the facility, 'apartment' "
-                "five furnished rooms, 'home' an irregular flat and 'warehouse' a hall of racks; "
+                "five furnished rooms, 'home' an irregular flat, 'studio' a small one for quick "
+                "runs, 'warehouse' a hall of racks, and the rest are in worlds/README.md; "
                 "each has a committed map, which localization picks by world, and against any "
                 "other world it will not converge. 'manipulation' is one "
                 "object at arm's length, for a pick without navigating to the workbench first; "

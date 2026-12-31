@@ -9,8 +9,8 @@
     # over that run, this list kept 28 objects (the household list 17), among them the glass facade,
     # a fire extinguisher, tables and suitcases. Left out on purpose: drawer unit (one per drawer),
     # office chair (splits chairs), door (fires on cabinet doors), and cable, paper, mat, shoe and
-    # plastic bag (clutter that moves). Each phrase costs SAM 3.1's decoder about 41 ms a frame:
-    # 2.3 s a frame for these 47, 1.8 s for the 34.
+    # plastic bag (clutter that moves). Each phrase costs SAM 3.1 about 2.5 ms a frame on an RTX
+    # 5080: 0.13 s a frame for the 34, 0.17 s for these 47.
     phrases:
       - chair
       - armchair

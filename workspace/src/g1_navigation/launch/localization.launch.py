@@ -1,4 +1,5 @@
-"""Localization against the committed map: map_server serves it, AMCL owns map -> odom.
+"""Localization against the committed map: map_server serves it, AMCL owns map -> odom, and
+g1_start_pose has AMCL find where the robot stands before it walks.
 
 The alternative to slam.launch.py, never run alongside it: both would broadcast map -> odom.
 Does not include the scan pipeline; scan.launch.py does, and both modes need it.
@@ -17,14 +18,14 @@ from launch_ros.descriptions import ComposableNode
 SHARE = get_package_share_directory("g1_navigation")
 PARAMS_FILE = os.path.join(SHARE, "config", "localization.yaml")
 
-# The committed map of each g1_bringup world that has one. `world` is the caller's argument
-# (bringup, nav_sim); launched alone, or for any other world, this is the facility's map.
+# The committed map of each g1_bringup world that has one: maps/<world>.yaml, but for the facility's.
+# `world` is the caller's argument (bringup, nav_sim); launched alone, or for a world without a map,
+# this is the facility's.
 WORLD_MAPS = {
-    "navigation": "facility.yaml",
-    "apartment": "apartment.yaml",
-    "home": "home.yaml",
-    "warehouse": "warehouse.yaml",
-}
+    file.removesuffix(".yaml"): file
+    for file in sorted(os.listdir(os.path.join(SHARE, "maps")))
+    if file.endswith(".yaml")
+} | {"navigation": "facility.yaml"}
 
 
 def _world_map():
@@ -112,5 +113,15 @@ def _composed():
     )
 
 
+def _start_pose():
+    return Node(
+        package="g1_navigation",
+        executable="g1_start_pose",
+        name="g1_start_pose",
+        output="both",
+        parameters=[PARAMS_FILE],
+    )
+
+
 def generate_launch_description():
-    return LaunchDescription(_arguments() + [_standalone(), _composed()])
+    return LaunchDescription(_arguments() + [_standalone(), _composed(), _start_pose()])

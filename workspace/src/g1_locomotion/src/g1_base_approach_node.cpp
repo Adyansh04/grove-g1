@@ -117,9 +117,11 @@ BaseApproachNode::BaseApproachNode()
     limits_.min_forward_m = declare_parameter<double>("min_forward_m", d.min_forward_m);
     limits_.heading_tolerance_rad =
         declare_parameter<double>("heading_tolerance_rad", d.heading_tolerance_rad);
-    limits_.settle_slack_m = declare_parameter<double>("settle_slack_m", d.settle_slack_m);
-    limits_.nudge_band_m   = declare_parameter<double>("nudge_band_m", d.nudge_band_m);
-    max_nudges_            = static_cast<int>(declare_parameter<std::int64_t>("max_nudges", 12));
+    limits_.settle_slack_m  = declare_parameter<double>("settle_slack_m", d.settle_slack_m);
+    limits_.blocked_slack_m = declare_parameter<double>("blocked_slack_m", d.blocked_slack_m);
+    limits_.nudge_band_m    = declare_parameter<double>("nudge_band_m", d.nudge_band_m);
+    max_nudges_             = static_cast<int>(declare_parameter<std::int64_t>("max_nudges", 12));
+    max_closings_           = static_cast<int>(declare_parameter<std::int64_t>("max_closings", 5));
 
     standoff_ids_ = declare_parameter<std::vector<std::string>>(
         "standoff_object_ids",

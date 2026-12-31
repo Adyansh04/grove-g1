@@ -43,6 +43,18 @@ public:
     }
 };
 
+/// Fails and says why as a checkpoint does, which names the step it checks.
+class Checking : public Reporting
+{
+public:
+    using Reporting::Reporting;
+
+    static BT::PortsList providedPorts()
+    {
+        return { BT::InputPort<std::string>("why"), BT::InputPort<std::string>("step") };
+    }
+};
+
 /// Never finishes on its own.
 class Forever : public BT::StatefulActionNode
 {
@@ -99,6 +111,7 @@ struct Rig
         factory.registerSimpleAction("Ok", [](BT::TreeNode&) { return BT::NodeStatus::SUCCESS; });
         factory.registerSimpleAction("Nope", [](BT::TreeNode&) { return BT::NodeStatus::FAILURE; });
         factory.registerNodeType<Reporting>("Reporting");
+        factory.registerNodeType<Checking>("Checkpoint");
         factory.registerNodeType<Forever>("Forever");
         factory.registerNodeType<Flaky>("Flaky");
     }
@@ -344,6 +357,21 @@ TEST(MissionObserver, FindsTheStepOfAFailureFromItsPath)
     EXPECT_EQ(observer->failure()->path, "s2_Boom/broke");
     EXPECT_EQ(observer->failure()->step, "s2");
     EXPECT_EQ(observer->failure()->reason, "the grasp missed");
+}
+
+TEST(MissionObserver, ACheckpointsFailureIsOfTheStepItChecks)
+{
+    Rig rig;
+    rig.load(
+        R"(<Sequence><SubTree ID="Macro" name="s1_Macro"/><SubTree ID="Macro" name="s2_Macro"/>
+        <Checkpoint name="check_s1" step="s1" why="the hand holds nothing"/></Sequence>)",
+        kMacro);
+    auto observer = rig.watch(MissionObserver::Level::kAll);
+
+    rig.run();
+
+    ASSERT_TRUE(observer->failure().has_value());
+    EXPECT_EQ(observer->failure()->step, "s1") << "not s2, which ran last";
 }
 
 TEST(MissionObserver, ATimeoutThatGivesUpIsTheFailureAndKnowsItsStep)

@@ -116,6 +116,14 @@ geometry_msgs::msg::Pose
 atOffset(const geometry_msgs::msg::Pose& surface, const geometry_msgs::msg::Point& offset);
 
 /**
+ * @brief Where @p hand goes to bring what it holds, its centre at @p held_at, to @p object_at, both
+ *        turned by @p turn_rad about the vertical.
+ */
+geometry_msgs::msg::Pose carriedTo(
+    const geometry_msgs::msg::Pose& hand, const geometry_msgs::msg::Point& held_at,
+    const geometry_msgs::msg::Point& object_at, double turn_rad);
+
+/**
  * @brief Orientations to try a hand at a point in: @p current first, then @p count more spread
  *        evenly at random over all of them, the same ones every time.
  */
@@ -153,6 +161,11 @@ private:
     template <typename ActionT>
     using GoalHandle = rclcpp_action::ServerGoalHandle<ActionT>;
 
+    /// Asked before a motion begins: true leaves the arm where it is, and the motion has failed.
+    /// Empty for a motion that is made whatever happens, as out of the way after a stop.
+    using Cancelled = std::function<bool()>;
+    static bool stopAsked(const Cancelled& cancelled) { return cancelled && cancelled(); }
+
     /// Where the hand goes and where it starts from, whichever source the grasp came from.
     struct GraspPlan
     {
@@ -160,6 +173,9 @@ private:
         geometry_msgs::msg::Pose pregrasp;
         std::string              origin;     ///< What produced it, for the log and the markers.
         geometry_msgs::msg::Pose candidate;  ///< A generated grasp's own pose, for the markers.
+        /// The arm's joints at the pregrasp, from where it can follow the line in to the grasp;
+        /// empty where no such way was found or looked for.
+        std::vector<double> arm_at_pregrasp;
     };
 
     /// A generated candidate the filter looked at, in the planning frame, and what it decided.
@@ -278,7 +294,18 @@ private:
     /// turns true first.
     std::vector<Detection> sightingsAfter(
         const std::string& object_id, const rclcpp::Time& since, double timeout_s,
-        const std::function<bool()>& stop);
+        const Cancelled& stop);
+
+    /**
+     * @brief How far an object has moved in the planning frame since it was at @p then.
+     *
+     * The pelvis leans as the arm reaches, and the planning frame with it.
+     *
+     * @return Nothing, with the reason logged, when the object is not in view or has moved further
+     *         than grasp_refresh_max_shift_m: that is another object or a bad frame.
+     */
+    std::optional<geometry_msgs::msg::Point>
+    shiftSince(const std::string& object_id, const geometry_msgs::msg::Pose& then);
 
     /**
      * @brief The last sighting of @p object_id, if within sighting_memory_s.
@@ -327,8 +354,9 @@ private:
         const ArmContext& arm) const;
 
     /**
-     * @brief The grasp-frame goal that brings the held object's box centre to @p object_at, the
-     *        hand turned as it holds it now, so a place keeps the hold the pick made.
+     * @brief The grasp-frame goal that brings the held object's box centre to @p object_at, in the
+     *        hold the pick made: hand and object as they are now, turned by @p turn_rad about the
+     *        vertical.
      *
      * @param held The attached object, as the planning scene returns it: relative to the palm.
      * @return Nothing when the attach is not relative to the palm; graspFrameGoal() then.
@@ -336,7 +364,30 @@ private:
     static std::optional<geometry_msgs::msg::Pose> heldPlaceGoal(
         MoveGroup& group, const ArmContext& arm,
         const moveit_msgs::msg::AttachedCollisionObject& held,
-        const geometry_msgs::msg::Point&                 object_at);
+        const geometry_msgs::msg::Point& object_at, double turn_rad);
+
+    /**
+     * @brief The least turn about the vertical, rad, with which the arm can hold the held object
+     *        above @p object_at, clear of the scene, and lower it straight onto it.
+     * @details What is put down may stand turned any way, and no arm takes the one hold the pick
+     * made over every spot. With no turn the arm can lower in one line, the least one it can stand
+     * above and at the spot with.
+     * @return Zero also when no turn will do, or when cancelled: the plan that then fails says why.
+     */
+    double placeTurn(
+        MoveGroup& group, const ArmContext& arm,
+        const moveit_msgs::msg::AttachedCollisionObject& held,
+        const geometry_msgs::msg::Point& object_at, const Cancelled& cancelled);
+
+    /**
+     * @brief The straight line @p link of @p group walks from where it is in @p from to @p to.
+     * @param[out] way The states on it, as far as it goes.
+     * @return The share of it the joints can follow, 1 for all of it.
+     */
+    double lineFrom(
+        const moveit::core::RobotState& from, const moveit::core::JointModelGroup& group,
+        const std::string& link, const geometry_msgs::msg::Pose& to,
+        std::vector<moveit::core::RobotStatePtr>& way) const;
 
     /**
      * @brief How far the hand reaches below the base of the object it holds, as it holds it now.
@@ -363,22 +414,28 @@ private:
      * that do not solve at the pregrasp, each group best first. There is no fallback between the
      * two sources.
      *
-     * @param[out] why Why there is nothing to attempt, when it returns nothing.
+     * @param[out] why Why there is nothing to attempt, when it returns none.
      * @param[out] verdicts Every candidate the filter judged, for drawing; null skips the record.
+     * @return Nothing when no grasps could be had, as from a generator that does not answer; empty
+     *         when none of those offered was usable, and another draw may bring others.
      */
-    std::vector<GraspPlan> chooseGrasps(
+    std::optional<std::vector<GraspPlan>> chooseGrasps(
         const Detection& detection, const geometry_msgs::msg::Pose& object_pose,
-        const ArmContext& arm, std::string& why, std::vector<ConsideredGrasp>* verdicts);
+        const ArmContext& arm, std::string& why, std::vector<ConsideredGrasp>* verdicts,
+        const Cancelled& cancelled);
 
     /// Draws the candidates and the chosen grasp on ~/grasp_plan; @p plan is null when none was.
     void publishGraspPlan(const GraspPlan* plan, const std::vector<ConsideredGrasp>& verdicts);
 
-    /// Calls the grasp service, or returns nothing with the reason in @p why.
-    std::optional<g1_msgs::srv::GenerateGrasps::Response>
-    requestGrasps(const std::string& object_id, const ArmContext& arm, std::string& why);
+    /// Calls the grasp service, or returns nothing with the reason in @p why: it did not answer
+    /// within grasp_timeout_s, it refused, or the goal was cancelled meanwhile.
+    std::optional<g1_msgs::srv::GenerateGrasps::Response> requestGrasps(
+        const std::string& object_id, const ArmContext& arm, std::string& why,
+        const Cancelled& cancelled);
 
     /**
-     * @brief Seeds the next plan from the measured state, clamped into the group's URDF limits.
+     * @brief Seeds the next plan from the measured state, clamped into the group's URDF limits,
+     * with what the hands hold.
      *
      * MoveIt rejects a start joint outside its limit by any amount, and a joint commanded onto its
      * limit tracks a little past it.
@@ -389,11 +446,24 @@ private:
      * @brief Plans and executes so that @p link reaches @p pose.
      *
      * @param what Name of the step, for the log.
-     * @return False on a planning or an execution failure, logged.
+     * @return False on a planning or an execution failure, logged, or when cancelled.
      */
     bool moveTo(
         MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-        const std::string& what);
+        const std::string& what, const Cancelled& cancelled);
+
+    /**
+     * @brief Plans and executes to a plan's pregrasp: to the arm's posture there from which it can
+     *        follow the line in, or, with none or no way to it, to the pose in any posture.
+     * @return False on a planning or an execution failure, logged, or when cancelled.
+     */
+    bool moveToPregrasp(
+        MoveGroup& group, const GraspPlan& plan, const std::string& link,
+        const Cancelled& cancelled);
+
+    /// Plans to the target @p group has been given and executes that; false on a failure, logged
+    /// under @p what, or when cancelled.
+    bool moveToTarget(MoveGroup& group, const std::string& what, const Cancelled& cancelled);
 
     /**
      * @brief Plans for the group's current target, sampling again within one planning_time_s.
@@ -406,12 +476,9 @@ private:
     /**
      * @brief Plans and executes to a named SRDF pose.
      *
-     * @param cancelled Asked once the plan is made: true leaves the arm where it is.
      * @return False on a planning or an execution failure, logged, or when cancelled.
      */
-    bool moveToNamed(
-        MoveGroup& group, const std::string& named_target,
-        const std::function<bool()>& cancelled = {});
+    bool moveToNamed(MoveGroup& group, const std::string& named_target, const Cancelled& cancelled);
 
     /**
      * @brief Walks @p link toward @p pose in a straight line, however far it gets.
@@ -420,11 +487,12 @@ private:
      * A line that cannot start is logged with what the arm touches where it stands.
      *
      * @param min_fraction Below this the line is not executed, leaving the arm where it was.
-     * @return The fraction the line covered, or 0 if it could not be walked or executed.
+     * @return The fraction the line covered, or 0 if it could not be walked or executed, or was
+     *         cancelled.
      */
     double moveStraight(
         MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-        const std::string& what, double min_fraction);
+        const std::string& what, double min_fraction, const Cancelled& cancelled);
 
     /**
      * @brief What @p group's arm touches where it stands, by move_group's state check.
@@ -436,7 +504,7 @@ private:
     /**
      * @brief What a robot state touches in move_group's planning scene, octomap included.
      *
-     * @param state The state to check.
+     * @param state The state to check, with what the hands hold in the scene.
      * @param group_name The planning group the check is for.
      * @return Empty when the state is valid, the touching pairs ("a on b" joined by "; ") or what
      *         else is wrong when it is not, and nothing when move_group could not be asked.
@@ -467,11 +535,12 @@ private:
      * The arm is position-controlled and settles short of its target under gravity, so each pass
      * re-commands the measured residual on top of the last target.
      *
-     * @return false only if the arm cannot be measured; running out of attempts is not a failure.
+     * @return false only if the arm cannot be measured, or when cancelled; running out of attempts
+     *         is not a failure.
      */
     bool settleOnPose(
         MoveGroup& group, const geometry_msgs::msg::Pose& pose, const std::string& link,
-        const std::string& what);
+        const std::string& what, const Cancelled& cancelled);
 
     /**
      * @brief Descends onto @p grasp from above, re-aiming until the hand measures there.
@@ -482,17 +551,19 @@ private:
      * well above @p grasp rests on something, and the descent is refused there.
      *
      * @param max_offset_m Still this far off after the last attempt, the descent is refused.
+     * @return False when refused, or when cancelled on the way.
      */
     bool descendOnto(
         MoveGroup& group, const geometry_msgs::msg::Pose& pregrasp,
-        const geometry_msgs::msg::Pose& grasp, const std::string& link, double max_offset_m);
+        const geometry_msgs::msg::Pose& grasp, const std::string& link, double max_offset_m,
+        const Cancelled& cancelled);
 
     /**
      * @brief Backs the grasp frame reaim_clearance_m straight up from wherever it is.
      *
      * For an exit from low over a surface, before the collision exemptions are restored.
      */
-    void backOff(const ArmContext& arm, MoveGroup& group);
+    void backOff(const ArmContext& arm, MoveGroup& group, const Cancelled& cancelled);
 
     /**
      * @brief Executes a two-point trajectory from the fingers' measured positions to @p targets.
@@ -525,9 +596,12 @@ private:
      *
      * @param widest_m The wider horizontal side of the measured box, where the close starts.
      * @param narrowest_m The narrower side, which bounds how far the close may go.
-     * @return false only if the hand would not move; no contact is left to the caller's grip check.
+     * @return false only if the hand would not move, or when cancelled before a contact; no contact
+     *         is left to the caller's grip check.
      */
-    bool closeHandOn(MoveGroup& hand, const ArmContext& arm, double widest_m, double narrowest_m);
+    bool closeHandOn(
+        MoveGroup& hand, const ArmContext& arm, double widest_m, double narrowest_m,
+        const Cancelled& cancelled);
 
     /**
      * @brief Where closeHandOn() starts and where it gives up, as fractions of `open` to `closed`.
@@ -687,7 +761,7 @@ private:
     double place_edge_margin_m_{ 0.05 };
     double place_container_max_m_{ 0.40 };
     double grasp_depth_below_top_m_{ 0.020 };
-    /// m. How far above the object's base a generated grasp's wrist and open hand must stay.
+    /// m. How far above the object's base a generated grasp's wrist and hand must stay on the way in.
     double grasp_surface_clearance_m_{ 0.010 };
     /// m. How far above the object's base a generated grasp's closing fingers must stay.
     double grasp_closing_clearance_m_{ 0.005 };
@@ -744,8 +818,9 @@ private:
     std::vector<std::string> generated_grasp_arms_{ "right" };
     double                   grasp_timeout_s_{ 20.0 };
     double                   min_grasp_score_{ 0.5 };
-    int                      max_grasp_candidates_{ 50 };
+    int                      max_grasp_candidates_{ 40 };
     int                      grasp_tries_{ 3 };
+    int                      grasp_rounds_{ 3 };
     double                   max_approach_tilt_rad_{ 0.0 };
     double                   min_approach_forward_{ -0.3 };
     double                   approach_standoff_m_{ 0.12 };
@@ -770,7 +845,7 @@ private:
     std::array<double, 6> graspgen_offset_{ 0.0,  0.0,
                                             0.07, std::numbers::pi / 2.0,
                                             0.0,  std::numbers::pi };
-    /// The left hand's, for the grasps the adapter mirrors; see mirroredGripperOffset().
+    /// The left hand's, for the grasps the source mirrors; see mirroredGripperOffset().
     std::array<double, 6> graspgen_offset_mirrored_{};
 
     /// Where the last close was commanded to, as a fraction of `open` to `closed`. The grip check

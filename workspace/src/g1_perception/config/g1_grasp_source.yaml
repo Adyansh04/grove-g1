@@ -1,0 +1,40 @@
+# Grasps on a tracked object from GraspGenX (graspgenx_inference), loaded by
+# g1_perception/launch/perception.launch.py with grasp_engine:=graspgen. The hand's measures, all the
+# model knows of it, are in graspgenx_<hand_model>.yaml.
+g1_grasp_source:
+  ros__parameters:
+    # The hand those measures are of.
+    hand: "right"
+    # Answer the other hand with this one's grasps in the mirrored scene, reflected back: right for
+    # a hand that is this one's mirror image. Off, a request for the other hand is refused.
+    mirror_other_hand: false
+
+    # Best grasps answered with. The caller drops most by how they come at the object: many are
+    # needed for a few that the arm can reach.
+    max_grasps: 600
+
+    # s. Masks further behind the newest depth frame are refused: the object may have moved since
+    # the detector last saw it.
+    max_mask_age_s: 5.0
+
+    # s. A request GraspGenX has not answered by then is refused with that reason. Below the
+    # manipulation server's grasp_timeout_s, or the pick gives up first and never hears it.
+    model_timeout_s: 30.0
+
+    # Frame the object's points are handed over in, and the grasps come back in: z must point up,
+    # since some grasps are proposed from above.
+    up_frame: "odom"
+
+    # Edge depth blends object and background. One pixel is less than g1_object_geometry takes off:
+    # the model's grasps are sized by the points it sees.
+    mask_erosion_px: 1
+    # The camera's usable band, and points further than depth_gate_m from the object's median depth
+    # dropped, m (as g1_object_geometry.yaml).
+    min_depth_m: 0.15
+    max_depth_m: 2.5
+    depth_gate_m: 0.15
+
+    # Masks come after the frame they were cut from: as g1_object_geometry.yaml.
+    depth_history_s: 5.0
+    depth_history_max_frames: 150
+    stamp_tolerance_ms: 130.0

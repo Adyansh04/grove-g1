@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace g1_locomotion
 {
@@ -32,7 +33,8 @@ bool limitsAreUsable(const ApproachLimits& limits)
            limits.lateral_tolerance_m > 0.0 && limits.heading_tolerance_rad > 0.0 &&
            limits.min_forward_m >= 0.0 &&
            limits.min_forward_m < limits.target_x_m - limits.forward_tolerance_m &&
-           limits.settle_slack_m >= 0.0 && limits.nudge_band_m >= 0.0;
+           limits.settle_slack_m >= 0.0 && limits.blocked_slack_m >= limits.settle_slack_m &&
+           limits.nudge_band_m >= 0.0;
 }
 
 bool gaitLimitsAreUsable(const GaitLimits& gait)
@@ -94,12 +96,38 @@ ApproachCommand planApproach(
     return command;
 }
 
-bool settledInReach(double object_x_m, double object_y_m, const ApproachLimits& limits)
+bool settledInReach(double object_x_m, double object_y_m, const ApproachLimits& limits, bool blocked)
 {
     const double forward = object_x_m - limits.target_x_m;
+    const double slack   = blocked ? limits.blocked_slack_m : limits.settle_slack_m;
     return object_x_m >= limits.min_forward_m && forward >= -limits.forward_tolerance_m &&
-           forward <= limits.forward_tolerance_m + limits.settle_slack_m &&
+           forward <= limits.forward_tolerance_m + slack &&
            std::abs(object_y_m - limits.target_y_m) <= limits.lateral_tolerance_m;
+}
+
+std::string whyOutOfReach(double object_x_m, double object_y_m, const ApproachLimits& limits)
+{
+    const double forward = object_x_m - limits.target_x_m;
+    const double lateral = object_y_m - limits.target_y_m;
+    const double nearest =
+        std::max(limits.min_forward_m, limits.target_x_m - limits.forward_tolerance_m);
+    if (const double past = forward - limits.forward_tolerance_m - limits.blocked_slack_m;
+        past > 0.0)
+    {
+        return std::format("{:.2f} m past the arm's reach: something is in the robot's way", past);
+    }
+    if (object_x_m < nearest)
+    {
+        return std::format("{:.2f} m too near for the arm", nearest - object_x_m);
+    }
+    if (const double aside = std::abs(lateral) - limits.lateral_tolerance_m; aside > 0.0)
+    {
+        return std::format(
+            "{:.2f} m too far to the robot's {}",
+            aside,
+            lateral > 0.0 ? "left" : "right");
+    }
+    return {};
 }
 
 std::optional<Nudge>

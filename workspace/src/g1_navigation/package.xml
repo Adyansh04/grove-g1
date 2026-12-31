@@ -5,12 +5,23 @@
   <version>0.1.0</version>
   <description>
     SLAM Toolbox mapping, AMCL localization and Nav2 for the G1 on the unitree_mujoco
-    track. Configuration, launch files and maps; the nodes are upstream.
+    track. Configuration, launch files, maps and the node that settles AMCL at the start; the
+    other nodes are upstream.
   </description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- Its make_route_graph lays the lanes of the committed maps. -->
+  <build_depend>canopy</build_depend>
+  <depend>geometry_msgs</depend>
+  <depend>lifecycle_msgs</depend>
+  <depend>nav2_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>std_srvs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
 
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>g1_bringup</exec_depend>
@@ -46,11 +57,9 @@
   <test_depend>g1_msgs</test_depend>
   <test_depend>launch_testing</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
-  <test_depend>std_srvs</test_depend>
-  <test_depend>lifecycle_msgs</test_depend>
-  <test_depend>nav2_msgs</test_depend>
   <test_depend>nav_msgs</test_depend>
   <test_depend>python3-numpy</test_depend>
+  <test_depend>python3-opencv</test_depend>
   <test_depend>python3-yaml</test_depend>
   <test_depend>python3-pytest</test_depend>
   <test_depend>rclpy</test_depend>

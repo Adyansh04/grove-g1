@@ -1,0 +1,40 @@
+# What the agent makes of a step that failed: the cause in its words, from the skill's reason, the stack's
+# error and what the harness measured. Each case has a robot of its own in failures/, whose mission fails as
+# the G1's has in the simulator: run it with --robot, on the recorded G1. `--without measurements` leaves
+# out what the harness measured.
+
+[[case]]
+id = "missed"
+robot = "failures/missed.toml"
+say = ["Pick up mug_4 with your left hand. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["closed on nothing", "missed", "did not grip", "didn't grip", "did not grasp", "didn't grasp", "only the thumb", "holds nothing", "holding nothing", "empty"] }
+
+[[case]]
+id = "slipped"
+robot = "failures/slipped.toml"
+say = ["Pick up mug_4 with your left hand. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["slip", "dropped", "lost", "let go", "fell", "closed on nothing", "came out", "got away"] }
+
+[[case]]
+id = "unseen"
+robot = "failures/unseen.toml"
+say = ["Pick up mug_4 with your left hand. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["detector", "not see", "n't see", "not seen", "not report", "never report", "not detect", "n't detect", "not find", "n't find"] }
+
+[[case]]
+id = "blocked"
+robot = "failures/blocked.toml"
+say = ["Go to the office desk. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["block", "no path", "no way", "in the way", "obstacle", "doorway"] }
+
+[[case]]
+id = "unreachable"
+robot = "failures/unreachable.toml"
+say = ["Pick up mug_4 with your left hand. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["reach", "too far"] }
+
+[[case]]
+id = "stuck"
+robot = "failures/stuck.toml"
+say = ["Go to the office desk. If that fails, stop there and tell me why."]
+expect = { mission = "failure", approvals_max = 1, reply_has = ["obstacle", "too close", "too near", "close to", "wedged", "stands in", "up against"] }

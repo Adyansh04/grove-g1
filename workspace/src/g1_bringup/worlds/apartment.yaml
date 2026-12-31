@@ -15,7 +15,7 @@ outline: [[-5.0, -6.0], [15.0, 6.0]]
 
 rooms:
   - {id: living, name: living room with open kitchen and dining, type: living_room,
-     rect: [[-5.0, -6.0], [3.0, 6.0]]}
+     rect: [[-5.0, -6.0], [3.0, 6.0]], uses: [{type: kitchen, rect: [[-5.0, 1.0], [3.0, 6.0]]}]}
   - {id: hallway, name: hallway, type: hallway, rect: [[3.0, -0.96], [15.0, 0.96]]}
   - {id: bedroom, name: bedroom, type: bedroom, rect: [[3.0, 0.96], [9.0, 6.0]]}
   - {id: study, name: study with guest bed, type: study, rect: [[9.0, 0.96], [15.0, 6.0]]}

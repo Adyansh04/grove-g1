@@ -47,9 +47,28 @@ struct SkillArg
     /// Names where a planner may get the value instead of asking a model, such as
     /// "label(object_id)". The executor still requires the argument in the mission.
     std::string default_from;
+    /// The value it usually has, such as 90 for a turn's degrees: a plan may use it without the
+    /// operator having said it. Empty when only they can say.
+    std::string usual;
     /// For a number, the least and the most it may be.
     double min = 0.0;
     double max = 0.0;
+};
+
+/**
+ * @brief How a skill brings the base up to what it handles, for a planner to tell whether a hand
+ *        will get to it.
+ */
+struct SkillApproach
+{
+    /// The farthest it moves the base, m.
+    double m = 0.0;
+    /// How near the base's centre gets to the edge of what the thing stands on, m.
+    double edge_m = 0.0;
+    /// The farthest ahead of the base's centre it leaves the thing, m.
+    double to_m = 0.0;
+    /// How far to a side of the robot's heading the thing may be when it starts, degrees.
+    double ahead_deg = 0.0;
 };
 
 /**
@@ -72,6 +91,8 @@ struct Skill
     double max_duration_s = 0.0;
     /// ID of the macro subtree that implements it.
     std::string macro;
+    /// How it closes on what it handles; none for a skill that does not.
+    std::optional<SkillApproach> approach;
     /// For a skill a planner taught: "draft" until a mission with it succeeds, then "kept";
     /// empty for the library's.
     std::string learned;

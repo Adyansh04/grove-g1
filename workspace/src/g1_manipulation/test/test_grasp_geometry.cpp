@@ -10,6 +10,7 @@
 #include <tf2/LinearMath/Matrix3x3.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/LinearMath/Vector3.hpp>
+#include <tf2/utils.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <vector>
 
@@ -215,6 +216,27 @@ TEST(PlaceOffset, AnOffsetTurnsWithItsSurface)
     const auto at         = g1_manipulation::atOffset(surface, pointAt(0.1, 0.0, 0.0));
     EXPECT_NEAR(at.position.x, 1.0, 1e-9);
     EXPECT_NEAR(at.position.y, 2.1, 1e-9);
+}
+
+TEST(CarriedTo, TheHandGoesRoundWhatItHoldsAsThatIsTurned)
+{
+    // Held from behind and a little above.
+    geometry_msgs::msg::Pose hand;
+    hand.position       = pointAt(0.3, 0.0, 1.0);
+    const auto held_at  = pointAt(0.4, 0.0, 0.9);
+    const auto there    = pointAt(1.0, 2.0, 0.5);
+    const auto straight = g1_manipulation::carriedTo(hand, held_at, there, 0.0);
+    EXPECT_NEAR(straight.position.x, 0.9, 1e-9);
+    EXPECT_NEAR(straight.position.y, 2.0, 1e-9);
+    EXPECT_NEAR(straight.position.z, 0.6, 1e-9);
+    EXPECT_NEAR(straight.orientation.w, 1.0, 1e-9);
+
+    // A quarter turn to the left puts the hand on the object's right.
+    const auto turned = g1_manipulation::carriedTo(hand, held_at, there, std::numbers::pi / 2.0);
+    EXPECT_NEAR(turned.position.x, 1.0, 1e-9);
+    EXPECT_NEAR(turned.position.y, 1.9, 1e-9);
+    EXPECT_NEAR(turned.position.z, 0.6, 1e-9);
+    EXPECT_NEAR(tf2::getYaw(turned.orientation), std::numbers::pi / 2.0, 1e-9);
 }
 
 TEST(HandOrientations, StartWithTheHandsOwnAndAreTheSameUnitRotationsEachTime)

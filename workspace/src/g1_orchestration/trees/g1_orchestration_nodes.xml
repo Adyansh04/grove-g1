@@ -11,6 +11,9 @@
             <input_port name="use_current_heading" type="bool" default="false">Hold whatever heading the robot already has, instead of working_yaw.</input_port>
             <input_port name="working_yaw" type="double">Heading to hold while approaching, usually NavigateToPose's goal_yaw; unused with use_current_heading.</input_port>
         </Action>
+        <Action ID="Checkpoint">
+            <input_port name="step" type="std::string">The step whose work is checked, such as s2.</input_port>
+        </Action>
         <Action ID="CleanUpWorld">
             <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/clean_up">The service to call.</input_port>
@@ -34,6 +37,11 @@
             <input_port name="slack_s" type="double" default="8.000000">Seconds the allowance adds for the walk to start and settle.</input_port>
             <input_port name="speed" type="double" default="0.300000">Commanded speed, m/s, kept within 0.2 to 0.4: the gait barely moves below, and above the costmap's 3 m window makes the collision check abort.</input_port>
         </Action>
+        <Action ID="Dwell">
+            <input_port name="base_frame" type="std::string" default="">This robot's base frame, when several robots share canopy's map; empty for one.</input_port>
+            <input_port name="dwell_s" type="double" default="2.000000">How long to stand at a heading at most, s; less once canopy has a still view.</input_port>
+            <input_port name="looked" type="std::string" default="/canopy/looked">canopy's topic that says so; empty to stand the whole time.</input_port>
+        </Action>
         <Action ID="FindObjects">
             <input_port name="query" type="std::string">What to find, such as mug.</input_port>
             <input_port name="relation" type="std::string" default="">on, in or under, with relation_object_id; empty for none.</input_port>
@@ -47,6 +55,7 @@
             <output_port name="object_ids" type="std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;">Every match's id, best first.</output_port>
         </Action>
         <Action ID="GetApproachPose">
+            <input_port name="robot" type="std::string" default="">Which of the robots sharing the map is to stand there; empty for the first.</input_port>
             <input_port name="room" type="std::string" default="">A room to keep to; empty for any.</input_port>
             <input_port name="server_timeout_s" type="double" default="0.000000">How long to wait for a server that is not there, s; 0 for timeout_s.</input_port>
             <input_port name="service_name" type="std::string" default="/canopy/get_approach_pose">The service to call.</input_port>
@@ -65,8 +74,10 @@
         </Action>
         <Action ID="LookAround">
             <input_port name="action_name" type="std::string" default="spin">Nav2's spin action.</input_port>
-            <input_port name="dwell_s" type="double" default="2.000000">How long to stand at each heading, s.</input_port>
+            <input_port name="base_frame" type="std::string" default="">This robot's base frame, when several robots share canopy's map; empty for one.</input_port>
+            <input_port name="dwell_s" type="double" default="2.000000">How long to stand at a heading at most, s; less once canopy has a still view.</input_port>
             <input_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face in turn, rad; the robot faces the first.</input_port>
+            <input_port name="looked" type="std::string" default="/canopy/looked">canopy's topic that says so; empty to stand the whole time.</input_port>
             <input_port name="turn_allowance_s" type="double" default="15.000000">How long Nav2 may take for one turn, s.</input_port>
         </Action>
         <Action ID="LookFor">

@@ -53,8 +53,8 @@ g1_manipulation_server:
     # drops the rest. At 10 mm a curled middle finger still met the table (8-12 N in simulation).
     place_finger_clearance_m: 0.020
     # GraspGenX describes the right hand. The left takes generated grasps only where
-    # g1_perception's adapter mirrors them (mirror_other_hand, held equal by test_config_drift);
-    # otherwise it grasps from the object's box.
+    # g1_perception's grasp source mirrors them (mirror_other_hand, held equal by
+    # test_config_drift); otherwise it grasps from the object's box.
     generated_grasp_arms: [right]
 
     # How far the object may shift between being located and the descent, and still be followed.
@@ -165,21 +165,26 @@ g1_manipulation_server:
 
     # Generated grasps only.
     grasp_service: "/g1_grasp_engine/generate_grasps"
-    # Longer than the adapter's own zmq_timeout_ms (30 s), or a slow generator reads as silent.
+    # The generator answers in milliseconds, but its first request may wait for the model to load.
     grasp_timeout_s: 35.0
     min_grasp_score: 0.5
-    max_grasp_candidates: 50
+    # Best candidates the arm is solved for, up to 0.6 s of IK each: those that come at the
+    # object the wrong way or grip it off centre are dropped before and do not count.
+    max_grasp_candidates: 40
     # Usable candidates kept, best first: when MoveIt finds no way to one's pregrasp, the next is
     # tried before the pick fails.
     grasp_tries: 3
+    # Times the generator is asked before a pick fails for want of a usable grasp; it draws others
+    # each time. Once more when MoveIt finds no way to any of those kept.
+    grasp_rounds: 3
     # Past a right angle a grasp reaches up through the surface. Level is kept: a can, a bottle or
     # a tall box offers almost only side grasps (at 75 degrees this filter and the next left a can
     # 2 of its 50 candidates).
     max_approach_tilt_deg: 90.0
-    # m. A generated grasp is dropped when its wrist or its open hand, as the arm brings it in,
-    # comes nearer than this to the plane of the object's base, or its hand anywhere along the
-    # close comes into another object: no generator sees the table or the neighbours, and a hand
-    # the arm drives into them is what breaks on the real hand.
+    # m. A generated grasp is dropped when its wrist or its hand, as the arm brings it in at
+    # `pinch_ready`, comes nearer than this to the plane of the object's base, or its hand anywhere
+    # along the close comes into another object: no generator sees the table or the neighbours, and
+    # a hand the arm drives into them is what breaks on the real hand.
     grasp_surface_clearance_m: 0.010
     # m. The closing fingers may come this near the plane of the object's base, nearer than the
     # arm-carried hand, since each finger stops itself at its force limit: a light touch is fine.

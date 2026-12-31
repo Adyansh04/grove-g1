@@ -236,12 +236,30 @@ def test_an_explicit_start_delay_beats_the_branch_default(bringup, mode):
     assert args["sim_start_delay_s"] == "9.5"
 
 
-def test_only_a_world_with_a_route_graph_gets_one(bringup, tmp_path, monkeypatch):
-    (tmp_path / "config").mkdir()
-    (tmp_path / "config" / "route_graph_apartment.geojson").write_text("{}")
+def test_the_route_graph_is_the_one_beside_the_map(bringup, tmp_path, monkeypatch):
+    (tmp_path / "maps").mkdir()
+    (tmp_path / "maps" / "apartment.geojson").write_text("{}")
+    saved = tmp_path / "saved"
+    saved.mkdir()
     monkeypatch.setattr(bringup, "_share", lambda package: str(tmp_path))
-    assert bringup._route_graph("apartment").endswith("route_graph_apartment.geojson")
-    assert bringup._route_graph("navigation") == ""
+    assert bringup._route_graph("localization", "apartment", "").endswith("maps/apartment.geojson")
+    assert bringup._route_graph("localization", "perception", "") == ""
+    assert bringup._route_graph("localization", "apartment", str(saved / "map.yaml")) == ""
+    (saved / "route_graph.geojson").write_text("{}")
+    assert bringup._route_graph("localization", "apartment", str(saved / "map.yaml")) == str(
+        saved / "route_graph.geojson"
+    )
+    assert bringup._route_graph("mapping", "apartment", "") == ""
+
+
+def test_the_lanes_are_those_of_the_map_the_robot_localizes_on(bringup, tmp_path, monkeypatch):
+    localization = _load(NAVIGATION_LAUNCH_DIR, "localization.launch.py")
+    (tmp_path / "maps").mkdir()
+    monkeypatch.setattr(bringup, "_share", lambda package: str(tmp_path))
+    for world, map_file in localization.WORLD_MAPS.items():
+        lanes = tmp_path / "maps" / map_file.replace(".yaml", ".geojson")
+        lanes.write_text("{}")
+        assert bringup._route_graph("localization", world, "") == str(lanes), world
 
 
 @pytest.mark.parametrize("mode", ["none", "mapping", "localization"])

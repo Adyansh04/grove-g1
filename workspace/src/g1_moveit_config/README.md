@@ -1,8 +1,9 @@
 # g1_moveit_config
 
-MoveIt 2 planning for the G1's two 7-DoF arms and its hands, Dex3 or Inspire RH56DFQ, layered on
-the controllers the control stack already runs. `ament_cmake`. Configuration and launch only: `move_group` and
-`servo_node` are upstream.
+MoveIt 2 planning for the G1's two 7-DoF arms and its hands, Dex3 or Inspire RH56DFQ, layered on the
+controllers the control stack already runs. `ament_cmake`. Configuration, launch files and two
+adapters for `move_group`'s planning pipeline, which have an arm that sagged into a touch step out
+of it before a plan; `move_group` and `servo_node` themselves are upstream.
 
 ```mermaid
 flowchart LR
@@ -37,7 +38,7 @@ arm channel and each hand's topic keep exactly one writer.
 | `joint_limits.yaml` | The velocity and acceleration limits trajectories are timed against. |
 | `moveit_controllers.yaml` | The three `FollowJointTrajectory` controllers, and `moveit_manage_controllers: false`. The hand controllers' joints are the Dex3's. |
 | `moveit_hand_controllers_inspire.yaml` | The hand controllers on the Inspire hand's six actuated joints, laid over the Dex3's with `hand_model:=inspire`. |
-| `ompl_planning.yaml` | RRTConnect on the arm groups. |
+| `ompl_planning.yaml` | RRTConnect on the arm groups, and the adapters around it. Two are this package's own (`g1_start_from_touch`): an arm that sagged into a touch of the torso or a table, from where MoveIt plans nothing, first steps out of it, at 0.2 rad/s and by at most 0.04 rad a joint. One deeper in is left for MoveIt to refuse. |
 | `sensors_3d.yaml` | `/livox/lidar` into a 25 mm octomap. |
 | `servo.yaml` | MoveIt Servo on `both_arms`. Takes `control_msgs/JointJog` on `/servo_node/delta_joint_cmds` and `geometry_msgs/TwistStamped` on `/servo_node/delta_twist_cmds`, and streams to `/arm_trajectory_controller/joint_trajectory`. |
 
@@ -239,6 +240,7 @@ other. `test_robot_model` asserts those stay enabled.
 |---|---|---|
 | `test_moveit_config_drift` | no | This package against `g1_controllers`' controller config and `g1_description`'s hand clamps, for both hand models. The hands' postures and the dual-arm group. The composite-group solver rule. The octomap sensor config. |
 | `test_robot_model_dex3`, `test_robot_model_inspire` | no | Per hand model: the planning frame. No hand or waist joints in an arm group. The collision matrix's adjacent, cross-arm and thumb-to-fingertip pairs. The end effectors and the named poses, the hands' free of self-collision. |
+| `test_start_from_touch` | no | The two adapters: an arm in a slight touch steps out of it, slowly and into nothing else; one pushed into something is left for MoveIt to refuse. |
 | `test_launch_threading` | no | What `g1_bringup`'s `moveit:=true` branch stages, the RViz choice, and that a workspace without this package still launches. |
 | `test_octomap_blocks_a_plan` | yes | The octomap fills from the LiDAR and MoveIt collision-checks against it: a reach into a mapped obstacle is rejected, with `<octomap>` named in the contact. |
 | `test_moveit_lowcmd` | yes | MoveIt with the pelvis unpinned. Every motor claimed before the acquire. The freeze traded for the trajectory controller and back. Both arms moving without the balance policy losing the robot. Both hands activating. The left hand closing and opening through MoveIt. |

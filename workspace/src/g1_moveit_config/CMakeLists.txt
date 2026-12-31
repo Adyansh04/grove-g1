@@ -4,10 +4,29 @@ project(g1_moveit_config)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/g1_common.cmake)
 
 find_package(ament_cmake REQUIRED)
+find_package(moveit_core REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(rclcpp REQUIRED)
+
+# --- libraries -------------------------------------------------------------
+
+# Adapters that move_group loads into its planning pipeline (config/ompl_planning.yaml).
+add_library(g1_start_from_touch SHARED src/start_from_touch.cpp)
+g1_target_defaults(g1_start_from_touch)
+target_link_libraries(g1_start_from_touch PUBLIC
+  moveit_core::moveit_planning_interface
+  moveit_core::moveit_planning_scene
+  moveit_core::moveit_robot_trajectory
+  pluginlib::pluginlib
+  rclcpp::rclcpp
+)
+pluginlib_export_plugin_description_file(moveit_core g1_moveit_config_plugins.xml)
 
 # --- install ---------------------------------------------------------------
 
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY include/ DESTINATION include)
+install(TARGETS g1_start_from_touch DESTINATION lib)
 
 # --- tests -----------------------------------------------------------------
 
@@ -19,9 +38,11 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gmock REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
-  find_package(moveit_core REQUIRED)
   find_package(srdfdom REQUIRED)
   find_package(urdf REQUIRED)
+
+  ament_add_gmock(test_start_from_touch test/test_start_from_touch.cpp)
+  target_link_libraries(test_start_from_touch g1_start_from_touch moveit_core::moveit_test_utils)
 
   # One env block for every pytest test: pytest 8+ imports every module in the directory while
   # collecting any single file, so a sibling's missing variable breaks collection.
@@ -78,6 +99,7 @@ if(BUILD_TESTING)
         G1_TEST_SRDF_PATH="${_srdf}"
         G1_TEST_HAND_MODEL="${_hands}")
       target_link_libraries(test_robot_model_${_hands}
+        g1_start_from_touch
         moveit_core::moveit_robot_model
         moveit_core::moveit_robot_state
         moveit_core::moveit_planning_scene

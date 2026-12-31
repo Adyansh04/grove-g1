@@ -71,6 +71,7 @@ private:
 };
 
 struct ArmClaim;
+class CheckpointDesk;
 
 /**
  * @brief What every leaf here needs from the tree.
@@ -87,6 +88,10 @@ struct RosContext
     /// The arms this run took, for the trees g1_bt_executor runs, which take and release them
     /// themselves. Null elsewhere: a mission may not touch the arms' authority.
     std::shared_ptr<ArmClaim> arm_claim = nullptr;
+    /// Where a mission's checkpoints ask and the agent answers. Null in a tree with no agent.
+    CheckpointDesk* checkpoints = nullptr;
+    /// How long a checkpoint waits for its answer, in seconds.
+    double checkpoint_wait_s = 10.0;
 };
 
 /// Whether a leaf should refuse to start what it is about to: the mission is winding down.
@@ -117,6 +122,12 @@ inline std::string describeResultCode(rclcpp_action::ResultCode code)
             break;
     }
     return "the goal ended in an unknown state";
+}
+
+/// The error code of a Nav2 action as LeafReport::failureCode() has it; empty for none.
+inline std::string nav2Code(std::uint16_t code)
+{
+    return code == 0 ? std::string{} : std::format("nav2:{}", code);
 }
 
 /**

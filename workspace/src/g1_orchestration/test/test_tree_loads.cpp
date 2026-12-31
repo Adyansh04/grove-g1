@@ -9,11 +9,13 @@
 #include <gmock/gmock.h>
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "g1_orchestration/skill_nodes.hpp"
@@ -63,6 +65,34 @@ TEST(TreeLoads, EveryShippedTreeParses)
         auto factory = makeFactory(node);
         EXPECT_NO_THROW({ BT::Tree tree = factory.createTreeFromFile(tree_file.string()); })
             << tree_file.filename();
+    }
+}
+
+TEST(TreeLoads, ExploringTakesTheStrategyOfWhatItLooksFor)
+{
+    auto node    = std::make_shared<rclcpp::Node>("test_explore_for");
+    auto factory = makeFactory(node);
+    factory.registerBehaviorTreeFromFile(std::string(G1_TREES_DIR) + "/library/ExploreBuilding.xml");
+    // No world model here: no viewpoint comes, and the rest of the macro has nothing to call.
+    auto none           = std::make_shared<BT::TestNodeConfig>();
+    none->return_status = BT::NodeStatus::FAILURE;
+    factory.addSubstitutionRule("NextViewpoint", none);
+    for (const char* leaf : { "CleanUpWorld", "SaveWorld" })
+    {
+        factory.addSubstitutionRule(leaf, std::make_shared<BT::TestNodeConfig>());
+    }
+
+    // Empty is canopy's default strategy.
+    for (const auto& [look_for, strategy] :
+         { std::pair{ "unseen", "" }, std::pair{ "changes", "reverify" } })
+    {
+        BT::Tree tree = factory.createTreeFromText(std::format(
+            R"(<root BTCPP_format="4"><BehaviorTree ID="Main">
+                 <SubTree ID="ExploreBuilding" look_for="{}"/>
+               </BehaviorTree></root>)",
+            look_for));
+        EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::SUCCESS);
+        EXPECT_EQ(tree.subtrees.back()->blackboard->get<std::string>("strategy"), strategy);
     }
 }
 

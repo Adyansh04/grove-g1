@@ -14,7 +14,7 @@ from launch.actions import (
     OpaqueFunction,
     SetEnvironmentVariable,
 )
-from launch.conditions import IfCondition, LaunchConfigurationNotEquals
+from launch.conditions import IfCondition
 from launch.substitutions import EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
@@ -75,7 +75,8 @@ def _arguments():
         DeclareLaunchArgument(
             "route_graph",
             default_value="",
-            description="The route graph route_server walks by, a GeoJSON file; empty runs none.",
+            description="The route graph route_server starts with, a GeoJSON file; empty for one "
+            "it is given later, through its set_route_graph service.",
         ),
         DeclareLaunchArgument(
             "marking_cloud",
@@ -174,26 +175,21 @@ def _servers(context, *args, **kwargs):
                     [*params, {"autostart": LaunchConfiguration("autostart")}],
                     [],
                 ),
-                # Only where the world has a graph, under a manager of its own: a graph that will not
-                # load leaves Nav2 up without its lanes.
-                GroupAction(
-                    condition=LaunchConfigurationNotEquals("route_graph", ""),
-                    actions=[
-                        server(
-                            "nav2_route",
-                            "route_server",
-                            "route_server",
-                            [*params, {"graph_filepath": LaunchConfiguration("route_graph")}],
-                            TF_REMAPPINGS,
-                        ),
-                        server(
-                            "nav2_lifecycle_manager",
-                            "lifecycle_manager",
-                            "lifecycle_manager_route",
-                            [*params, {"autostart": LaunchConfiguration("autostart")}],
-                            [],
-                        ),
-                    ],
+                # Under a manager of its own: a graph that will not load leaves Nav2 up without its
+                # lanes.
+                server(
+                    "nav2_route",
+                    "route_server",
+                    "route_server",
+                    [*params, {"graph_filepath": LaunchConfiguration("route_graph")}],
+                    TF_REMAPPINGS,
+                ),
+                server(
+                    "nav2_lifecycle_manager",
+                    "lifecycle_manager",
+                    "lifecycle_manager_route",
+                    [*params, {"autostart": LaunchConfiguration("autostart")}],
+                    [],
                 ),
                 # Only with keepout: the filter reads the mask once this server names it, so who
                 # reads the mask says whether the zones reach Nav2.

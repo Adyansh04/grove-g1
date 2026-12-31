@@ -128,23 +128,31 @@ private:
     };
 
     /**
-     * @brief Opens the SDK channels and waits for the first hand state.
+     * @brief Opens the SDK channels and waits for a new hand state.
      *
      * @return false if the channels could not be opened or no state arrived in time.
      */
     bool initializeSdk();
 
     /**
-     * @brief Closes the SDK channels.
+     * @brief Opens the SDK channels that are not open yet.
+     *
+     * They stay open until the component goes: the SDK's DDS library aborts the process, and the
+     * balance with it, when a reader is closed as a message arrives.
      */
-    void shutdownSdk();
+    void openChannels();
 
     /**
-     * @brief The one teardown path: release frame, then channels.
+     * @brief Closes the SDK channels.
+     */
+    void closeChannels();
+
+    /**
+     * @brief The one way out of driving the hand: the release frame, and nothing after it.
      *
      * Shared by deactivate, error and shutdown so an error can never skip the release.
      */
-    void releaseAndShutdown();
+    void release();
 
     /**
      * @brief SDK subscription callback; stamps the state with its arrival time.
@@ -223,8 +231,10 @@ private:
 
     /// Set by the SDK's subscriber thread; read() takes it without blocking.
     realtime_tools::RealtimeThreadSafeBox<HandSample> state_box_;
-    /// The latest sample read() took; only read() touches it.
-    HandSample        latest_state_;
+    /// The latest sample read() took. on_activate() sets it before it raises sdk_initialized_, only
+    /// read() touches it after that.
+    HandSample latest_state_;
+    /// Whether read() takes samples: from an activation to the release.
     std::atomic<bool> sdk_initialized_{ false };
     std::atomic<bool> first_state_received_{ false };
 

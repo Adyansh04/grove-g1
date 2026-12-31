@@ -1,14 +1,19 @@
 # The stand-in grasp generator, loaded by perception.launch.py with grasp_engine:=mock. Three
-# top-down grasps and one from under the table, so a filter that accepts everything fails a test.
+# top-down grasps for the Dex3 (hand_model:=dex3) and one from under the table, so a filter that
+# accepts everything fails a test.
 g1_mock_grasp_source:
   ros__parameters:
-    # Refuses other hands, as the real adapter does.
+    # Refuses other hands, as g1_grasp_source does.
     hand: "right"
 
     # `only_from_below` comes from the launch file: a key here, under the node's name, would
     # override it.
 
-    # m. How far the grasp frame stands above the object's centre: the server's grip depth along
-    # the approach (graspgen_to_grasp_frame_xyz_rpy's z), so the grip lands on the centre. Held
-    # equal by g1_manipulation's test_config_drift.
-    grasp_frame_above_centre_m: 0.07
+    # m. How far the gripper's frame stands above the object's centre: the server's grip depth along
+    # the approach (graspgen_to_grasp_frame_xyz_rpy's z), and 25 mm, since the thumb, which hangs
+    # 63 mm below the grip, would meet the table under the centre of the tabletop's 90 mm block.
+    # g1_manipulation's test_config_drift holds the grip within what the server takes.
+    gripper_above_centre_m: 0.095
+    # rad. The gripper's yaw at which the hand takes the server's own top grasp: that vector's yaw,
+    # held equal by the same test.
+    top_grasp_yaw_rad: 3.1415927

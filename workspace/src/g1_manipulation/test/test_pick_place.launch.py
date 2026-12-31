@@ -14,6 +14,8 @@ import unittest
 import launch_testing
 import launch_testing.actions
 import rclpy
+from action_msgs.msg import GoalStatus, GoalStatusArray
+from action_msgs.srv import CancelGoal
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, TimerAction
@@ -22,6 +24,7 @@ from rcl_interfaces.msg import Parameter, ParameterType
 from rcl_interfaces.srv import GetParameters, SetParameters
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from vision_msgs.msg import Detection3DArray
 
 from g1_msgs.action import Pick, Place, SetArmPosture
@@ -31,6 +34,8 @@ STACK_SETTLE_S = 55.0
 READY_TIMEOUT_S = STACK_SETTLE_S + 30.0
 
 OBJECT_ID = "red_block"
+#: The controller every motion of an arm goes through.
+ARM_CONTROLLER = "/arm_trajectory_controller/follow_joint_trajectory/_action"
 
 PICK_TIMEOUT_S = 240.0
 POSTURE_TIMEOUT_S = 90.0
@@ -78,6 +83,15 @@ class TestPickPlace(unittest.TestCase):
         cls.place = ActionClient(cls.node, Place, "/g1_manipulation_server/place")
         cls.posture = ActionClient(
             cls.node, SetArmPosture, "/g1_manipulation_server/set_arm_posture"
+        )
+        cls.arm_goals = set()
+        cls.node.create_subscription(
+            GoalStatusArray,
+            f"{ARM_CONTROLLER}/status",
+            lambda msg: cls.arm_goals.update(
+                bytes(status.goal_info.goal_id.uuid) for status in msg.status_list
+            ),
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
         )
 
     @classmethod
@@ -237,3 +251,48 @@ class TestPickPlace(unittest.TestCase):
         result = self._send(self.pick, Pick.Goal(object_id="no_such_object", arm="right"), 60.0)
         self.assertFalse(result.success)
         self.assertIn("locating", result.message)
+
+    def _stop_a_pick_in_its_approach(self, motions):
+        """Stops a pick as the executor's StopAll does, once its approach has begun `motions` of the
+        arm: the skill's goal and the arm's trajectory are cancelled. Returns how it ended, and how
+        many motions of the arm came after."""
+        phases = []
+        send = self.pick.send_goal_async(
+            Pick.Goal(object_id=OBJECT_ID, arm="right"),
+            feedback_callback=lambda message: phases.append(message.feedback.phase),
+        )
+        rclpy.spin_until_future_complete(self.node, send, timeout_sec=30.0)
+        handle = send.result()
+        self.assertTrue(handle.accepted, "goal was rejected")
+        ended = handle.get_result_async()
+        before = None
+        while not ended.done():
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+            if "approach" not in phases:
+                continue
+            before = before or set(self.arm_goals)
+            if len(self.arm_goals - before) >= motions:
+                break
+        self.assertFalse(ended.done(), "the pick ended before it could be stopped")
+
+        handle.cancel_goal_async()
+        cancel = self.node.create_client(CancelGoal, f"{ARM_CONTROLLER}/cancel_goal")
+        self.assertTrue(cancel.wait_for_service(timeout_sec=10.0))
+        cancel.call_async(CancelGoal.Request())
+        seen = set(self.arm_goals)
+        rclpy.spin_until_future_complete(self.node, ended, timeout_sec=60.0)
+        self.assertIsNotNone(ended.result(), "the stopped pick never ended")
+        self._spin(3.0)
+        return ended.result(), len(self.arm_goals - seen)
+
+    def test_07_a_stopped_pick_starts_no_other_motion(self):
+        """A stop cuts the arm's line short, which must not read as a line to try again."""
+        for motions, wayback in ((1, 0), (2, 1)):
+            with self.subTest(
+                stopped_in=("the way to the staging point", "the descent")[motions - 1]
+            ):
+                ended, after = self._stop_a_pick_in_its_approach(motions)
+                self.assertEqual(ended.status, GoalStatus.STATUS_CANCELED, ended.result.message)
+                self.assertIn("cancelled", ended.result.message)
+                # Out of a descent the hand goes straight up, once.
+                self.assertLessEqual(after, wayback)

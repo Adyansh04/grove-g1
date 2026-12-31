@@ -19,10 +19,15 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from nav2_msgs.action import NavigateToPose
-from nav_msgs.msg import OccupancyGrid
+from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.action import ActionClient
 from rclpy.node import Node
-from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
+from rclpy.qos import (
+    QoSDurabilityPolicy,
+    QoSProfile,
+    QoSReliabilityPolicy,
+    qos_profile_sensor_data,
+)
 from sensor_msgs.msg import Imu
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformListener
@@ -35,6 +40,10 @@ GOAL_Y = -2.5
 # World z of the body z-axis: 1.0 upright, 0.0 on its side. Not the quaternion's w, which yaw
 # alone drives down.
 MIN_UPRIGHT_Z = 0.64
+
+# The facility's map lies up to 0.07 m beside the simulator's world.
+MAX_START_ERROR_M = 0.12
+MAX_START_ERROR_RAD = 0.05
 
 BRINGUP_TIMEOUT_S = 180.0
 GOAL_TIMEOUT_S = 180.0
@@ -65,6 +74,10 @@ def generate_test_description():
         ),
         {},
     )
+
+
+def yaw_of(q):
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
 class NavigateToPoseTest(unittest.TestCase):
@@ -121,8 +134,8 @@ class NavigateToPoseTest(unittest.TestCase):
             rclpy.spin_once(self.node, timeout_sec=0.05)
 
     def pose_in_map(self):
-        t = self.buffer.lookup_transform("map", "base_footprint", rclpy.time.Time())
-        return t.transform.translation.x, t.transform.translation.y
+        t = self.buffer.lookup_transform("map", "base_footprint", rclpy.time.Time()).transform
+        return t.translation.x, t.translation.y, yaw_of(t.rotation)
 
     def controller_states(self):
         self.assertTrue(
@@ -142,6 +155,23 @@ class NavigateToPoseTest(unittest.TestCase):
         self.assertTrue(self.imu, "no IMU messages on /imu_sensor_broadcaster/imu")
         q = self.imu[-1].orientation
         return 1.0 - (2.0 * ((q.x * q.x) + (q.y * q.y)))
+
+    def test_at_the_start_the_robot_is_found_where_it_stands(self):
+        # Runs first (alphabetical order), before the robot walks: it slips off its spawn while
+        # the odometry starts, and AMCL alone would not notice until it has walked.
+        self.assertTrue(self.tf_ready, "map -> base_footprint never became available")
+        truth = []
+        self.node.create_subscription(
+            Odometry, "/g1_sensor_relay/base_state", truth.append, qos_profile_sensor_data
+        )
+        self.spin(5.0)  # g1_start_pose weighs 30 scans, 10 a second.
+        self.assertTrue(truth, "no ground truth on /g1_sensor_relay/base_state")
+        there = truth[-1].pose.pose
+        x, y, yaw = self.pose_in_map()
+        off_m = math.hypot(x - there.position.x, y - there.position.y)
+        off_rad = math.remainder(yaw - yaw_of(there.orientation), 2.0 * math.pi)
+        self.assertLess(off_m, MAX_START_ERROR_M)
+        self.assertLess(abs(off_rad), MAX_START_ERROR_RAD)
 
     def test_reaches_the_goal(self):
         self.assertTrue(self.ready, "navigate_to_pose action server never appeared")
@@ -203,7 +233,7 @@ class NavigateToPoseTest(unittest.TestCase):
             "NavigateToPose did not succeed",
         )
 
-        x, y = self.pose_in_map()
+        x, y, _ = self.pose_in_map()
         error = math.hypot(x - GOAL_X, y - GOAL_Y)
         # config/nav2_params.yaml's xy_goal_tolerance, with margin for the distance the gait
         # coasts after the goal checker fires.
@@ -212,7 +242,7 @@ class NavigateToPoseTest(unittest.TestCase):
         )
 
     def test_the_policy_carried_the_robot_the_whole_way(self):
-        # Runs after test_reaches_the_goal (alphabetical order). Nav2 can succeed on a robot the
+        # Runs after test_reaches_the_goal. Nav2 can succeed on a robot the
         # emergency freeze caught, since the freeze holds it upright.
         upright = self.uprightness()
         self.assertGreater(

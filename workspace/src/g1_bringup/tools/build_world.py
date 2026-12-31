@@ -12,6 +12,13 @@ apartment's:
 
     ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py \
         --plan workspace/src/g1_bringup/worlds/home.yaml
+
+With --actors worlds/actors/<name>.yaml it writes only mjcf/actors/<name>.xml: what walks through a
+world while it runs, for sim.launch.py's actors:=<name>.
+
+With --draw <file>.svg it writes only the floor plan an architect might have drawn of the world, to
+load into canopy's map editor; --wall-shift 0.3 moves each wall by 5 cm up to that, as where a
+building differs from its plan.
 """
 
 import argparse
@@ -226,6 +233,111 @@ def wall_segments(plan):
         missing = [d["centre"] for i, d in enumerate(plan["doorways"]) if i not in used]
         raise ValueError(f"doorways not on any wall: {missing}")
     return segments, lintels
+
+
+def shifted_walls(plan: dict, most: float, seed: int) -> dict:
+    """`plan` with each wall moved square to itself by 0.05 m to `most` m, either way: what ends on a
+    wall follows it, and its doorways move with it."""
+    corners = outline_corners(plan)
+    lines = [[corners[i], corners[(i + 1) % len(corners)]] for i in range(len(corners))]
+    count = len(lines)
+    lines += plan["walls"]
+    chance = np.random.default_rng(seed)
+    frames = [wall_frame(a, b) for a, b in lines]
+    # Walls on one line are one wall, drawn in pieces.
+    by_line = {}
+    for frame in frames:
+        line = tuple(np.round([*frame[0], *frame[2]], 6) + 0.0)
+        by_line.setdefault(line, chance.uniform(0.05, most) * chance.choice([-1.0, 1.0]))
+    shifts = np.array([by_line[tuple(np.round([*f[0], *f[2]], 6) + 0.0)] for f in frames])
+
+    def across(frame, point):
+        return float(np.dot(np.subtract(point, frame[0]), frame[2]))
+
+    def moved(i, point):
+        """`point` of wall i, where the shifted wall meets the one it ends on."""
+        ends_on = [
+            j
+            for j, frame in enumerate(frames)
+            if abs(across(frame, point)) < 1e-6 and abs(np.dot(frame[2], frames[i][2])) < 0.99
+        ]
+        walls = [i, *ends_on[:1]]
+        normals = np.array([frames[j][2] for j in walls])
+        # The least step that puts the point on both shifted lines.
+        step = np.linalg.pinv(normals) @ shifts[walls]
+        return [float(v) for v in np.add(point, step)]
+
+    walls = [[moved(i, a), moved(i, b)] for i, (a, b) in enumerate(lines)]
+    doorways = []
+    for door in plan["doorways"]:
+        wall = next(i for i, f in enumerate(frames) if abs(across(f, door["centre"])) < 1e-6)
+        centre = np.add(door["centre"], shifts[wall] * np.array(frames[wall][2]))
+        doorways.append({**door, "centre": [float(v) for v in centre]})
+    return {
+        **plan,
+        "outline": [a for a, _ in walls[:count]],
+        "walls": walls[count:],
+        "doorways": doorways,
+    }
+
+
+def widest_place(corners: list) -> np.ndarray:
+    """The point of a room farthest from its walls, to 0.1 m: where its name goes on a plan."""
+    low = np.min(corners, axis=0)
+    cells = Image.new("1", tuple(int(v) for v in np.ceil((np.max(corners, axis=0) - low) * 10) + 3))
+    ImageDraw.Draw(cells).polygon([tuple((np.array(c) - low) * 10 + 1) for c in corners], fill=1)
+    away = ndimage.distance_transform_edt(np.asarray(cells))
+    # The middle of the widest places, near one of them: a corridor has many.
+    rows, columns = np.nonzero(away >= away.max() - 0.5)
+    nearest = np.argmin((rows - rows.mean()) ** 2 + (columns - columns.mean()) ** 2)
+    return low + (np.array([columns[nearest], rows[nearest]]) - 1) / 10.0
+
+
+def drawing_svg(plan: dict) -> str:
+    """The world's floor plan as a drawing: walls, the swing of each door, and each room's name."""
+    scale, margin = 100.0, 0.6
+    (x0, y0), (x1, y1) = outline_bounds(plan)
+    width, height = (x1 - x0 + 2 * margin) * scale, (y1 - y0 + 2 * margin) * scale
+
+    def at(x, y):
+        return (x - x0 + margin) * scale, (y1 + margin - y) * scale
+
+    def point(x, y):
+        return "{:.1f},{:.1f}".format(*at(x, y))
+
+    half = plan["wall"]["thickness"] / 2.0
+    segments, lintels = wall_segments(plan)
+    parts = []
+    for frame, start, end, _ in segments:
+        box = [(start, -half), (end, -half), (end, half), (start, half)]
+        points = " ".join(point(*wall_point(frame, *corner)) for corner in box)
+        parts.append(f'<polygon points="{points}" fill="#222"/>')
+    for frame, start, end, _ in lintels:
+        hinge, leaf, latch = (
+            point(*wall_point(frame, along, across))
+            for along, across in ((start, half), (start, half + end - start), (end, half))
+        )
+        radius = f"{(end - start) * scale:.1f}"
+        sweep = int(np.cross([*frame[1], 0], [*frame[2], 0])[2] > 0)
+        parts.append(
+            f'<path d="M{hinge} L{leaf} A{radius},{radius} 0 0 {sweep} {latch}" fill="none" '
+            'stroke="#aaa" stroke-width="2"/>'
+        )
+    for room in plan["rooms"]:
+        x, y = at(*widest_place(outline_corners({"outline": room.get("polygon") or room["rect"]})))
+        parts.append(
+            f'<text x="{x:.1f}" y="{y:.1f}" font-family="sans-serif" font-size="26" '
+            f'text-anchor="middle" fill="#333">{room["name"]}</text>'
+        )
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" '
+            f'viewBox="0 0 {width:.0f} {height:.0f}">',
+            '<rect width="100%" height="100%" fill="#fff"/>',
+            *parts,
+            "</svg>\n",
+        ]
+    )
 
 
 def face_xml(x, y, nx, ny, half_w, half_h, zc):
@@ -533,6 +645,168 @@ def scene_xml(plan, props, manifest, root):
     return "\n".join(out)
 
 
+# Somebody in mid-stride, facing +x: capsules from one point to another with a radius, and ellipsoids
+# at a point with half axes, each in the colour of what it is; metres, from the floor between the feet.
+PERSON_COLOURS = {
+    "skin": (0.86, 0.66, 0.53),
+    "hair": (0.16, 0.10, 0.07),
+    "top": (0.70, 0.16, 0.13),
+    "trousers": (0.15, 0.20, 0.34),
+    "shoes": (0.10, 0.10, 0.10),
+    "eyes": (0.05, 0.05, 0.05),
+}
+PERSON = (
+    ("shoes", (0.17, -0.10, 0.04), (0.33, -0.11, 0.04), 0.042),
+    ("shoes", (-0.27, 0.10, 0.07), (-0.13, 0.11, 0.04), 0.042),
+    ("trousers", (0.19, -0.10, 0.10), (0.11, -0.10, 0.50), 0.052),
+    ("trousers", (-0.23, 0.10, 0.12), (-0.05, 0.10, 0.50), 0.052),
+    ("trousers", (0.11, -0.10, 0.50), (0.00, -0.09, 0.90), 0.072),
+    ("trousers", (-0.05, 0.10, 0.50), (0.00, 0.09, 0.90), 0.072),
+    ("trousers", (0.00, -0.07, 0.94), (0.00, 0.07, 0.94), 0.095),
+    ("top", (0.00, 0.00, 1.20), (0.115, 0.180, 0.300)),
+    ("top", (0.00, -0.14, 1.40), (0.00, 0.14, 1.40), 0.068),
+    ("top", (0.00, -0.20, 1.39), (-0.10, -0.23, 1.13), 0.046),
+    ("top", (0.00, 0.20, 1.39), (0.10, 0.23, 1.13), 0.046),
+    ("top", (-0.10, -0.23, 1.13), (-0.02, -0.21, 0.92), 0.038),
+    ("top", (0.10, 0.23, 1.13), (0.24, 0.20, 0.98), 0.038),
+    ("skin", (0.00, -0.21, 0.85), (0.045, 0.025, 0.060)),
+    ("skin", (0.29, 0.19, 0.95), (0.060, 0.025, 0.045)),
+    ("skin", (0.00, 0.00, 1.44), (0.01, 0.00, 1.54), 0.052),
+    ("skin", (0.02, 0.00, 1.63), (0.095, 0.075, 0.115)),
+    ("skin", (0.12, 0.00, 1.62), (0.020, 0.014, 0.018)),
+    ("hair", (-0.01, 0.00, 1.665), (0.100, 0.083, 0.100)),
+    ("eyes", (0.105, -0.032, 1.645), (0.010, 0.013, 0.008)),
+    ("eyes", (0.105, 0.032, 1.645), (0.010, 0.013, 0.008)),
+)
+PERSON_BOX_M = (0.66, 0.52, 1.77)
+
+
+def person_xml(top: str | None) -> list[str]:
+    """The shapes of a PERSON whose clothes are of colour `top`, from the middle of its box."""
+    colours = PERSON_COLOURS | ({"top": top} if top else {})
+    half = PERSON_BOX_M[2] / 2
+    lines = []
+    for part, at, *shape in PERSON:
+        start = (at[0], at[1], at[2] - half)
+        if len(shape) == 2:
+            (x, y, z), radius = shape
+            what = f'type="capsule" fromto="{fmt(*start, x, y, z - half)}" size="{fmt(radius)}"'
+        else:
+            what = f'type="ellipsoid" pos="{fmt(*start)}" size="{fmt(*shape[0])}"'
+        lines.append(f'      <geom class="apt_shape" {what} rgba="{fmt(*colours[part], 1)}"/>')
+    return lines
+
+
+def actor_prop(actor: dict, manifest: dict) -> Prop:
+    """An actor as a prop: a model whose front, facing -y, is turned to +x, the way actors walk, or
+    the hidden box of a figure."""
+    entry = {"body": actor["body"], "pose": [*actor["path"][0][:2], 0]}
+    if actor.get("figure") == "person":
+        middle = [0, 0, PERSON_BOX_M[2] / 2]
+        return Prop(
+            None,
+            entry | {"boxes": [{"size": PERSON_BOX_M, "pos": middle, "hidden": True}]},
+            manifest,
+        )
+    meshes = [{"asset": actor["asset"], "pos": [0, 0, 0], "yaw": 90}]
+    return Prop(None, entry | {"meshes": meshes, "scale": actor.get("scale", 1.0)}, manifest)
+
+
+def actors_xml(name: str, actors: list[dict], manifest: dict, root: str) -> tuple[str, list[Prop]]:
+    """What walks through a world: mocap bodies, and the path of each for the simulator, which moves
+    them (unitree_mujoco's scripted_motion.cc). Its names keep clear of the world's, whose props may
+    be of the same models."""
+    props = [actor_prop(actor, manifest) for actor in actors]
+    lines = assets_xml(props, None, manifest, root)
+    bodies = []
+    for actor, prop in zip(actors, props, strict=True):
+        first, *rest = prop_xml(prop, manifest)
+        bodies.append(first.replace("<body ", '<body mocap="true" '))
+        if "figure" in actor:
+            bodies += person_xml(actor.get("top"))
+        bodies += rest
+    paths = [
+        f'    <numeric name="path_{actor["body"]}" data="{int(actor["round"])}  '
+        + "  ".join(fmt(*point) for point in actor["path"])
+        + '"/>'
+        for actor in actors
+    ]
+    out = [
+        f'<mujoco model="g1_{name}_actors">',
+        f"  <!-- Generated by tools/build_world.py from worlds/actors/{name}.yaml; edit that and",
+        "       regenerate. sim.launch.py's actors:= stages it into any world. -->",
+        "  <default>",
+        '    <default class="apt_visual">',
+        f'      <geom type="mesh" group="{MESH_GROUP}" contype="0" conaffinity="0"/>',
+        "    </default>",
+        '    <default class="apt_shape">',
+        f'      <geom group="{MESH_GROUP}" contype="0" conaffinity="0"/>',
+        "    </default>",
+        '    <default class="apt_proxy">',
+        f'      <geom type="box" group="{LIDAR_GROUP}" contype="1" conaffinity="1" '
+        'material="proxy" rgba="0.9 0.5 0.1 0"/>',
+        "    </default>",
+        "  </default>",
+        "",
+        "  <asset>",
+        '    <material name="proxy" rgba="1 1 1 1"/>',
+        *lines,
+        "  </asset>",
+        "",
+        "  <custom>",
+        "    <!-- Goes round (1) or ends (0), then x, y, the wait there and the speed from there. -->",
+        *paths,
+        "  </custom>",
+        "",
+        "  <worldbody>",
+        *bodies,
+        "  </worldbody>",
+        "</mujoco>",
+        "",
+    ]
+    text = "\n".join(out).replace('"apt_', '"actor_').replace('"proxy"', '"actor_proxy"')
+    for asset in {actor["asset"] for actor in actors if "asset" in actor}:
+        text = re.sub(rf'"({re.escape(asset)}_[^"/]*)"', r'"actor_\1"', text)
+    return text, props
+
+
+def check_paths(world: str, actors: list[dict], props: list[Prop]) -> None:
+    """Refuses a path that touches what the world's map shows."""
+    meta = yaml.safe_load((MAPS / f"{world}.yaml").read_text())
+    with Image.open(MAPS / meta["image"]) as image:
+        occupied = np.asarray(image)[::-1] == OCCUPIED
+    clearance = ndimage.distance_transform_edt(~occupied) * MAP_RESOLUTION_M
+    for actor, prop in zip(actors, props, strict=True):
+        points = [point[:2] for point in actor["path"]]
+        points += points[:1] if actor["round"] else []
+        for a, b in zip(points, points[1:], strict=False):
+            for t in np.linspace(0.0, 1.0, max(2, int(math.dist(a, b) / MAP_RESOLUTION_M))):
+                x, y = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+                col = int((x - meta["origin"][0]) / MAP_RESOLUTION_M)
+                row = int((y - meta["origin"][1]) / MAP_RESOLUTION_M)
+                if clearance[row, col] < max(prop.size[:2]) / 2:
+                    raise ValueError(
+                        f"{actor['body']} would touch something at ({x:.2f}, {y:.2f}): "
+                        f"{clearance[row, col]:.2f} m of room"
+                    )
+
+
+def build_actors(path: pathlib.Path, manifest: dict) -> None:
+    """Writes mjcf/actors/<name>.xml from worlds/actors/<name>.yaml, tried in the world it is for."""
+    plan = yaml.safe_load(path.read_text())
+    text, props = actors_xml(path.stem, plan["actors"], manifest, PLACEHOLDER)
+    check_paths(plan["world"], plan["actors"], props)
+    scene = (BRINGUP / "mjcf" / f"g1_{plan['world']}_scene.xml").read_text()
+    inner = text[text.index("  <default>") : text.rindex("</mujoco>")]
+    model = mujoco.MjModel.from_xml_string(
+        standalone(scene.replace("</mujoco>", inner + "</mujoco>"))
+    )
+    if model.nmocap != len(props):
+        raise ValueError(f"{model.nmocap} mocap bodies for {len(props)} actors")
+    (BRINGUP / "mjcf" / "actors" / f"{path.stem}.xml").write_text(text)
+    print(", ".join(f"{p.body} {fmt(*p.size)} m" for p in props))
+
+
 def standalone(xml):
     """The scene without the robot, with host asset paths: what compiles on the host. The welds
     go too: their palms are the robot's."""
@@ -552,6 +826,8 @@ def rest_on_supports(props, plan, manifest):
     by_body = {p.body: p for p in props}
     for prop in props:
         if not prop.on:
+            # A height and nothing under it: it hangs on a wall.
+            prop.z_base = float(prop.z_override or 0.0)
             continue
         support = by_body[prop.on]
         if support.on:
@@ -598,7 +874,7 @@ def rest_on_supports(props, plan, manifest):
 
 
 def occupancy(model, data, plan):
-    """What the 2D scan can see: the footprint of every group 2 box reaching into the scan band.
+    """What the 2D scan can see: the outline of every group 2 box reaching into the scan band.
 
     Walls, the counter and the prop proxies are all boxes, so this is exact; anything else in
     the LiDAR's group is refused rather than silently left off the map.
@@ -628,7 +904,10 @@ def occupancy(model, data, plan):
     # would in a scanned map.
     labels, _ = ndimage.label(~occupied)
     free = labels == labels[spawn_cell(origin)]
-    return occupied, free, origin, (centres_x, centres_y)
+    # So does what is behind a surface. Drawn solid, furniture is as good a match for a pose that
+    # puts the scan inside it as for the right one, and AMCL drifts into it.
+    outline = occupied & ndimage.binary_dilation(free, np.ones((3, 3), bool))
+    return outline, free, origin, (centres_x, centres_y)
 
 
 def spawn_cell(origin):
@@ -743,6 +1022,8 @@ def truth_yaml(plan, props, seen, rig):
             polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
         rooms.append(
             {"id": room["id"], "name": room["name"], "type": room["type"], "polygon": polygon}
+            # Parts of an open room that go by a type of their own too, such as its kitchen corner.
+            | ({"uses": room["uses"]} if "uses" in room else {})
         )
     objects = []
     for prop in props:
@@ -798,10 +1079,23 @@ def sensor_yaml(props, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--plan", type=pathlib.Path, default=BRINGUP / "worlds" / "apartment.yaml")
+    parser.add_argument("--actors", type=pathlib.Path, help="worlds/actors/<name>.yaml, on its own")
+    parser.add_argument("--draw", type=pathlib.Path, help="an SVG floor plan of the world, alone")
+    parser.add_argument("--wall-shift", type=float, default=0.0, help="most a drawn wall is off, m")
+    parser.add_argument("--seed", type=int, default=0, help="for --wall-shift")
     args = parser.parse_args()
 
-    plan = yaml.safe_load(args.plan.read_text())
+    if args.draw:
+        plan = yaml.safe_load(args.plan.read_text())
+        if args.wall_shift > 0.0:
+            plan = shifted_walls(plan, args.wall_shift, args.seed)
+        args.draw.write_text(drawing_svg(plan))
+        return
     manifest = yaml.safe_load((ASSETS / "manifest.yaml").read_text())["assets"]
+    if args.actors:
+        build_actors(args.actors, manifest)
+        return
+    plan = yaml.safe_load(args.plan.read_text())
     name = plan["name"]
     props = [
         Prop(room, entry, manifest) for room, entries in plan["props"].items() for entry in entries

@@ -1,0 +1,6 @@
+# Laid over g1_grasp_source.yaml by perception.launch.py with hand_model:=inspire.
+g1_grasp_source:
+  ros__parameters:
+    # The left RH56DFQ is the right one's mirror image, so it takes the right hand's grasps found in
+    # the mirrored scene. g1_manipulation's Inspire overlay asks for both hands' (drift-tested).
+    mirror_other_hand: true

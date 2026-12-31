@@ -1,0 +1,20 @@
+# Somebody who walks through the apartment, once: for a robot told "follow me", and for canopy, which must
+# keep nothing of them. They wait ahead of the robot until the stack is up, walk down the hallway, stop,
+# come back a little, and go on into the study at an ordinary walk, out of the robot's sight.
+#
+# tools/build_world.py --actors turns this into mjcf/actors/apartment_person.xml; run it with
+# bringup.launch.py world:=apartment actors:=apartment_person.
+world: apartment
+actors:
+  - body: person_1
+    figure: person
+    top: [0.13, 0.42, 0.55]
+    round: false
+    # x, y (m), how long they wait there (s), how fast they go on (m/s)
+    path:
+      - [2.0, 0.0, 130, 0.4]
+      - [7.0, 0.0, 12, 0.3]
+      - [6.6, 0.0, 8, 0.4]
+      - [10.5, 0.0, 0, 1.0]
+      - [12.0, 0.0, 0, 1.0]
+      - [12.0, 3.3, 0, 0.4]

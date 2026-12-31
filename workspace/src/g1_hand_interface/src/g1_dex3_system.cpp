@@ -7,11 +7,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <thread>
 #include <unitree/robot/channel/channel_factory.hpp>
+#include <utility>
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "pluginlib/class_list_macros.hpp"
@@ -207,30 +209,17 @@ G1Dex3System::on_init(const hardware_interface::HardwareComponentInterfaceParams
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
-G1Dex3System::~G1Dex3System() { shutdownSdk(); }
+G1Dex3System::~G1Dex3System() { closeChannels(); }
 
 bool G1Dex3System::initializeSdk()
 {
     try
     {
-        // A no-op if the body component or the other hand already initialised the factory.
-        unitree::robot::ChannelFactory::Instance()->Init(domain_id_, network_interface_);
-
-        handstate_subscriber_ =
-            std::make_shared<unitree::robot::ChannelSubscriber<unitree_hg::msg::dds_::HandState_>>(
-                state_topic_);
-        handstate_subscriber_->InitChannel(
-            [this](const void* message) { handStateCallback(message); },
-            1);
-
-        handcmd_publisher_ =
-            std::make_shared<unitree::robot::ChannelPublisher<unitree_hg::msg::dds_::HandCmd_>>(
-                cmd_topic_);
-        handcmd_publisher_->InitChannel();
-
+        openChannels();
         // Refuse to drive fingers we cannot see: seeding from measured is what makes the first
         // command a no-op instead of a jump.
-        const auto deadline = std::chrono::steady_clock::now() + kFirstStateTimeout;
+        first_state_received_ = false;
+        const auto deadline   = std::chrono::steady_clock::now() + kFirstStateTimeout;
         while (!first_state_received_.load())
         {
             if (std::chrono::steady_clock::now() > deadline)
@@ -239,30 +228,45 @@ bool G1Dex3System::initializeSdk()
                     logger_,
                     "no HandState on %s -- is the hand powered?",
                     state_topic_.c_str());
-                shutdownSdk();
                 return false;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-
-        sdk_initialized_ = true;
         return true;
     }
     catch (const std::exception& e)
     {
         RCLCPP_ERROR(logger_, "SDK init failed: %s", e.what());
-        shutdownSdk();
         return false;
     }
 }
 
-/// Idempotent and unguarded: a failed initializeSdk() can leave channels open.
-void G1Dex3System::shutdownSdk()
+void G1Dex3System::openChannels()
+{
+    // A no-op if the body component or the other hand already initialised the factory.
+    unitree::robot::ChannelFactory::Instance()->Init(domain_id_, network_interface_);
+    if (!handstate_subscriber_)
+    {
+        auto subscriber =
+            std::make_shared<unitree::robot::ChannelSubscriber<unitree_hg::msg::dds_::HandState_>>(
+                state_topic_);
+        subscriber->InitChannel([this](const void* message) { handStateCallback(message); }, 1);
+        handstate_subscriber_ = std::move(subscriber);
+    }
+    if (!handcmd_publisher_)
+    {
+        auto publisher =
+            std::make_shared<unitree::robot::ChannelPublisher<unitree_hg::msg::dds_::HandCmd_>>(
+                cmd_topic_);
+        publisher->InitChannel();
+        handcmd_publisher_ = std::move(publisher);
+    }
+}
+
+void G1Dex3System::closeChannels()
 {
     handstate_subscriber_.reset();
     handcmd_publisher_.reset();
-    sdk_initialized_      = false;
-    first_state_received_ = false;
 }
 
 void G1Dex3System::handStateCallback(const void* message)
@@ -297,9 +301,11 @@ hardware_interface::CallbackReturn G1Dex3System::on_activate(const rclcpp_lifecy
             "HandState carried %zu motors, need %zu -- refusing to activate",
             sample.motors,
             kNumHandJoints);
-        shutdownSdk();
         return hardware_interface::CallbackReturn::ERROR;
     }
+    // Before read() may run: the last activation's sample would read as a hand gone stale.
+    latest_state_    = sample;
+    sdk_initialized_ = true;
 
     for (std::size_t i = 0; i < kNumHandJoints; ++i)
     {
@@ -316,33 +322,33 @@ hardware_interface::CallbackReturn G1Dex3System::on_activate(const rclcpp_lifecy
 
 hardware_interface::CallbackReturn G1Dex3System::on_deactivate(const rclcpp_lifecycle::State&)
 {
-    releaseAndShutdown();
+    release();
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
 hardware_interface::CallbackReturn G1Dex3System::on_error(const rclcpp_lifecycle::State&)
 {
-    releaseAndShutdown();
+    release();
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
 hardware_interface::CallbackReturn G1Dex3System::on_shutdown(const rclcpp_lifecycle::State&)
 {
-    releaseAndShutdown();
+    release();
     return hardware_interface::CallbackReturn::SUCCESS;
 }
 
-void G1Dex3System::releaseAndShutdown()
+void G1Dex3System::release()
 {
-    // Cleared first so write() stops, then any write() already inside is waited out before the
-    // publisher it uses is reset.
+    // Cleared first so write() stops, then any write() already inside is waited out: the release
+    // frame has to be the last.
     seeded_ = false;
     while (in_write_.load())
     {
         std::this_thread::yield();
     }
     publish(false);
-    shutdownSdk();
+    sdk_initialized_ = false;
 }
 
 std::vector<hardware_interface::StateInterface::ConstSharedPtr>

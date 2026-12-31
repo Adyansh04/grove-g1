@@ -5,12 +5,13 @@
  * @file mock_grasp_source_node.hpp
  * @brief A grasp generator stand-in that needs no GPU or model.
  *
- * Serves the real adapter's service from /objects alone: three top-down grasps and one from
+ * Serves g1_grasp_source's service from /objects alone: three top-down grasps and one from
  * under the table, so a grasp filter that refuses nothing fails a test.
  */
 
 #include <g1_msgs/srv/generate_grasps.hpp>
 #include <memory>
+#include <numbers>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 #include <vision_msgs/msg/detection3_d_array.hpp>
@@ -33,7 +34,8 @@ private:
     rclcpp::Service<g1_msgs::srv::GenerateGrasps>::SharedPtr            service_;
 
     vision_msgs::msg::Detection3DArray::ConstSharedPtr objects_;
-    double                                             grasp_frame_above_centre_m_{ 0.07 };
+    double                                             gripper_above_centre_m_{ 0.095 };
+    double                                             top_grasp_yaw_rad_{ std::numbers::pi };
 };
 
 }  // namespace g1_perception

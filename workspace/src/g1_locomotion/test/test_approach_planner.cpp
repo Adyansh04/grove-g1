@@ -269,6 +269,36 @@ TEST(ApproachNudge, NoneInReachOutOfReachAheadOrFarOutSideways)
         << "out of reach ahead: only a drive closes that";
 }
 
+TEST(SettledInReach, AnObjectFarInOnADeskIsLeftToTheArmOnceTheRobotGetsNoNearer)
+{
+    const ApproachLimits limits = defaults();
+    const double         edge   = limits.target_x_m + limits.forward_tolerance_m;
+    const double         far_in = edge + limits.settle_slack_m + 0.015;
+    EXPECT_FALSE(settledInReach(far_in, limits.target_y_m, limits));
+    EXPECT_TRUE(settledInReach(far_in, limits.target_y_m, limits, true));
+    EXPECT_FALSE(
+        settledInReach(edge + limits.blocked_slack_m + 0.005, limits.target_y_m, limits, true));
+}
+
+TEST(BlockedApproach, SaysWhichLimitItMissed)
+{
+    const auto limits = defaults();
+    const auto why    = [&](double ahead, double aside) {
+        return g1_locomotion::whyOutOfReach(
+            limits.target_x_m + ahead,
+            limits.target_y_m + aside,
+            limits);
+    };
+    EXPECT_EQ(why(0.0, 0.0), "");
+    EXPECT_EQ(why(limits.forward_tolerance_m + limits.blocked_slack_m - 0.005, 0.0), "");
+    EXPECT_EQ(
+        why(limits.forward_tolerance_m + limits.blocked_slack_m + 0.03, 0.0),
+        "0.03 m past the arm's reach: something is in the robot's way");
+    EXPECT_EQ(why(-limits.forward_tolerance_m - 0.02, 0.0), "0.02 m too near for the arm");
+    EXPECT_EQ(why(0.0, limits.lateral_tolerance_m + 0.05), "0.05 m too far to the robot's left");
+    EXPECT_EQ(why(0.0, -limits.lateral_tolerance_m - 0.05), "0.05 m too far to the robot's right");
+}
+
 TEST(ApproachProgress, ABlockedApproachStallsAndOneThatClosesDoesNot)
 {
     g1_locomotion::ApproachProgress progress(0.05, 20.0);

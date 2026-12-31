@@ -1,0 +1,5 @@
+# Whether tensorrt_engine::tensorrt_engine exists: it was built with CUDA and TensorRT.
+set(tensorrt_engine_WITH_CUDA @TENSORRT_ENGINE_WITH_CUDA@)
+if(tensorrt_engine_WITH_CUDA)
+  find_package(CUDAToolkit REQUIRED)
+endif()

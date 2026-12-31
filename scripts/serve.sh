@@ -3,7 +3,6 @@
 #
 #   ./scripts/serve.sh groot [args]      the GR00T policy for learned grasping, on 5555
 #   ./scripts/serve.sh vision [args]     Grounded SAM 2 masks and instruction grounding, on 5560
-#   ./scripts/serve.sh graspgen [args]   GraspGenX grasps for the Dex3-1, on 5556
 #   ./scripts/serve.sh canopy [args]     canopy's semantic server on 5561: embeddings and
 #                                        describers (SAM 3.1 runs in TensorRT in the stack), YOLOE-26
 #                                        masks with --detector yoloe, and the offline VLM with YOLOE
@@ -21,7 +20,6 @@ CANOPY="$ROOT/workspace/src/canopy"
 # Where each setup script installs, overridable the same way.
 GROOT_HOME="${GROOT_HOME:-${HOME}/ref/Isaac-GR00T}"
 VISION_HOME="${VISION_HOME:-${HOME}/ref/grove-vision}"
-GRASPGEN_HOME="${GRASPGEN_HOME:-${HOME}/ref/GraspGenX}"
 CANOPY_HOME="${CANOPY_HOME:-${HOME}/.local/share/canopy}"
 
 # Says which setup script to run, rather than failing later on an import.
@@ -44,17 +42,10 @@ case "$server" in
         require "$VISION_HOME/.venv/bin/python" ./scripts/setup-vision.sh
         exec "$VISION_HOME/.venv/bin/python" "$ROOT/servers/vision_server.py" --port 5560 "$@"
         ;;
-    graspgen)
-        require "$GRASPGEN_HOME/client-server/graspgenx_server.py" ./scripts/setup-graspgen.sh
-        cd "$GRASPGEN_HOME"
-        exec uv run python client-server/graspgenx_server.py \
-            --config ext/graspgenx_checkpoints/release --assets_dir ext/gripper_descriptions \
-            --port 5556 "$@"
-        ;;
     canopy)
         require "$CANOPY_HOME/.venv/bin/python" workspace/src/canopy/servers/setup.sh
-        # The offline describer's 4 GB fit beside YOLOE but not beside SAM 3.1 and the simulator: it
-        # starts with YOLOE or a --describer list naming openai; otherwise one left up stops.
+        # The offline describer takes 4 GB of the GPU: it starts with YOLOE or a --describer list
+        # naming openai; otherwise one left up stops.
         describers=""
         detector=""
         previous=""
@@ -78,7 +69,7 @@ case "$server" in
         exec "$CANOPY_HOME/.venv/bin/python" "$CANOPY/servers/semantic_server.py" "${keys[@]}" "$@"
         ;;
     *)
-        sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
         [[ "$server" == help || "$server" == -h || "$server" == --help ]]
         ;;
 esac

@@ -77,9 +77,15 @@ ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: map}, pose: {position: {x: 2.5, y: -2.5}, orientation: {w: 1.0}}}}"
 ```
 
-Route server: a world with a graph, `g1_navigation/config/route_graph_<world>.geojson` (the
-apartment has one), also runs `route_server` under its own `lifecycle_manager_route`, for NervROS's
-walks along fixed lanes. A graph that will not load leaves Nav2 up without them.
+Route server: `route_server` runs under its own `lifecycle_manager_route`, for NervROS's walks along
+fixed lanes. The lanes come from the map: the build lays them for the committed ones, and a world
+that canopy saved has its own beside its map ([world model](world-model.md)). A graph that will not
+load leaves Nav2 up without them.
+
+https://github.com/user-attachments/assets/a099f824-64d9-481f-90e8-392ee617a80b
+
+*The G1 walks to the bed, the desk and the sofa along the lanes (blue), each way as the route server
+gives it (yellow).*
 
 Keep-out zones: `keepout:=true` turns on Nav2's keepout filter in both costmaps, and starts its
 `costmap_filter_info_server` with its own `lifecycle_manager_filters`, which exist only with it.
@@ -173,7 +179,7 @@ DDS graph. This tears it down and exits non-zero unless the graph is empty after
 | `sensors` | `false` | LiDAR sweep, relay and the odom chain. Forced on by the navigation modes, `manipulation` and `perception`. |
 | `rviz` | `false` | Config follows the mode. |
 | `odometry` | `fast_lio` | `ground_truth` reads MuJoCo state directly. |
-| `world` | `navigation` | `navigation` (the facility) or `apartment`; each has a committed map for `mode:=localization`. |
+| `world` | `navigation` | `navigation` (the facility), `apartment`, `studio`, `home`, `warehouse` or a `house_*`; each has a committed map for `mode:=localization`. All but the facility need their assets fetched once (`./scripts/setup-world-assets.sh`). |
 | `keepout` | `false` | Nav2's keepout filter in both costmaps, fed by NervROS's `/keepout_filter_mask`. |
 | `headless` | `true` | `false` opens the MuJoCo viewer and needs a display. |
 | `activate_arm` | `false` | Simulation convenience. Needs `moveit:=true`. |

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>graspgenx_inference</name>
+  <version>0.1.0</version>
+  <description>GraspGenX grasps for any object from its points and any gripper from its measures, in C++ with TensorRT, served as the propose_grasps service.</description>
+  <maintainer email="gupta.adyansh@gmail.com">Adyansh Gupta</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- NVIDIA's GraspGenX runtime (libgraspgenx_runtime) is built in the image; CUDA and TensorRT
+       come with tensorrt_engine. Without them no node is built. -->
+  <depend>eigen</depend>
+  <depend>graspgenx_inference_msgs</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>sensor_msgs</depend>
+  <depend>tensorrt_engine</depend>
+  <depend>tf2_eigen</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

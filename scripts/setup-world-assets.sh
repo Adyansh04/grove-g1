@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #
 # Fetches the third-party meshes and textures of the built worlds into workspace/assets/ and
-# converts them for MuJoCo. world:=apartment, home and warehouse need them; the others run without.
+# converts them for MuJoCo. world:=apartment, studio, home and warehouse need them, and --houses adds
+# those of the house_* worlds, another 0.9 GB of downloads. The other worlds run without.
 #
 #   ./scripts/setup-world-assets.sh
+#   ./scripts/setup-world-assets.sh --houses
 #   ./scripts/setup-world-assets.sh --only ph_sofa_02 --force
 #   WORLDGEN_HOME=/opt/grove-worldgen ./scripts/setup-world-assets.sh
 #

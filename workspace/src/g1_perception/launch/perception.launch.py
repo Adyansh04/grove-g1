@@ -9,7 +9,12 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    GroupAction,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
 from launch.conditions import IfCondition
 from launch.substitutions import EnvironmentVariable, EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
@@ -30,6 +35,15 @@ GRASP_SERVICE = "/g1_grasp_engine/generate_grasps"
 
 def _config(name):
     return os.path.join(SHARE, "config", name)
+
+
+def _included(package, launch_file, condition, **arguments):
+    """Another package's launch file, in a scope of its own: two of them have a `config` argument, and
+    what the first sets would be the second's too."""
+    path = os.path.join(get_package_share_directory(package), "launch", launch_file)
+    return GroupAction(
+        [IncludeLaunchDescription(path, launch_arguments=arguments.items())], condition=condition
+    )
 
 
 def _nodes(context, *args, **kwargs):
@@ -70,11 +84,10 @@ def _nodes(context, *args, **kwargs):
     )
 
     # The segmentation service g1_detector.yaml's segment_service names.
-    sam3 = IncludeLaunchDescription(
-        os.path.join(
-            get_package_share_directory("sam3_inference"), "launch", "sam3_segmentation.launch.py"
-        ),
-        condition=IfCondition(EqualsSubstitution(detector, "vision")),
+    sam3 = _included(
+        "sam3_inference",
+        "sam3_segmentation.launch.py",
+        IfCondition(EqualsSubstitution(detector, "vision")),
     )
     vision = Node(
         package="canopy_perception",
@@ -126,18 +139,24 @@ def _nodes(context, *args, **kwargs):
         remappings=[("objects", "/objects"), ("~/generate_grasps", GRASP_SERVICE)],
     )
 
-    graspgen = Node(
+    generated = IfCondition(EqualsSubstitution(grasp_engine, "graspgen"))
+    graspgen = _included(
+        "graspgenx_inference",
+        "graspgenx.launch.py",
+        generated,
+        gripper=_config(f"graspgenx_{hand_model}.yaml"),
+    )
+    grasps = Node(
         package="g1_perception",
-        executable="g1_graspgen_adapter",
-        name="g1_graspgen_adapter",
+        executable="g1_grasp_source",
+        name="g1_grasp_source",
         output="screen",
-        condition=IfCondition(EqualsSubstitution(grasp_engine, "graspgen")),
+        condition=generated,
         parameters=[
-            _config("g1_graspgen_adapter.yaml"),
-            # The hand's own description where it is not the Dex3, whose is the base file's.
+            _config("g1_grasp_source.yaml"),
             *(
-                [_config(f"g1_graspgen_adapter_{hand_model}.yaml")]
-                if os.path.isfile(_config(f"g1_graspgen_adapter_{hand_model}.yaml"))
+                [_config(f"g1_grasp_source_{hand_model}.yaml")]
+                if os.path.isfile(_config(f"g1_grasp_source_{hand_model}.yaml"))
                 else []
             ),
         ],
@@ -145,6 +164,7 @@ def _nodes(context, *args, **kwargs):
             ("tracked_masks", TRACKED_MASKS),
             ("depth/image_raw", DEPTH_IMAGE),
             ("depth/camera_info", DEPTH_INFO),
+            ("propose_grasps", "/propose_grasps"),
             ("~/generate_grasps", GRASP_SERVICE),
         ],
     )
@@ -164,7 +184,7 @@ def _nodes(context, *args, **kwargs):
             ("object_poses", OBJECT_POSES),
         ],
     )
-    return [mock, sam3, vision, geometry, grounder, mock_grasps, graspgen, visualizer]
+    return [mock, sam3, vision, geometry, grounder, mock_grasps, graspgen, grasps, visualizer]
 
 
 def generate_launch_description():
@@ -219,7 +239,8 @@ def generate_launch_description():
                 default_value="none",
                 choices=["none", "mock", "graspgen"],
                 description="Who answers for six-degree-of-freedom grasps: nobody, a stand-in "
-                "that needs no GPU, or the GraspGenX server on the host.",
+                "that needs no GPU, or GraspGenX in TensorRT (graspgenx_inference), which needs the "
+                "model in data/models/graspgenx.",
             ),
             DeclareLaunchArgument(
                 "visualization",
@@ -231,8 +252,8 @@ def generate_launch_description():
                 "hand_model",
                 default_value=EnvironmentVariable("G1_HAND_MODEL", default_value="inspire"),
                 choices=["dex3", "inspire"],
-                description="The hands, 'dex3' or 'inspire': which gripper description the grasp "
-                "generator is asked for. Defaults to G1_HAND_MODEL, else inspire.",
+                description="The hands, 'dex3' or 'inspire': whose measures the grasp model is given. "
+                "Defaults to G1_HAND_MODEL, else inspire.",
             ),
             OpaqueFunction(function=_nodes),
         ]

@@ -386,8 +386,8 @@ costmap_filter_info_server:
     base: 0.0
     multiplier: 1.0
 
-# Walks along fixed lanes for NervROS's WalkGraph. Its graph comes from the map, through
-# scripts/make_route_graph.py; up only for a world that has one, as the argument route_graph says.
+# Walks along fixed lanes for NervROS's WalkGraph. Its graph lies beside the map Nav2 localizes on, as
+# the argument route_graph says; canopy, when it runs, hands it a new one with each save.
 route_server:
   ros__parameters:
     use_sim_time: false
@@ -410,7 +410,6 @@ lifecycle_manager_navigation:
     # long; the default 4 s then left the rest of a run without navigation.
     bond_timeout: 10.0
 
-# Up only with a route graph, as the server it manages.
 lifecycle_manager_route:
   ros__parameters:
     use_sim_time: false

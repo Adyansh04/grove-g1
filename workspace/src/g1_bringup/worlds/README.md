@@ -5,9 +5,11 @@ camera-coverage exploration:
 
 | World | Size | What it tests |
 |---|---|---|
+| `studio` | 9.6 by 6.4 m, three rooms | A small flat for quick runs, explored in about six minutes: a living room and a kitchen in one open space, a bedroom through a door, a laden table with free floor to move it to, twin mugs, chairs and nightstands, and a box behind the wardrobe. |
 | `apartment` | 20 by 12 m, six rooms | Five furnished rooms off a hallway, all of them rectangles. |
 | `home` | 14 by 10 m, seven rooms, about 130 m² | An irregular flat: an L-shaped living room with its kitchen in the arm, a 45° bay wall, a corridor bent round a cut corner, a study alcove behind a 2 m opening, a bathroom seen from its door and an L-shaped office. |
 | `warehouse` | 24 by 19 m and 5 m high, three rooms | A hall of shelving and pallet racks with 2.2 to 4 m aisles, pallets of boxes, a forklift, a pallet jack, columns, a loading dock, and a walled office and break room. Many objects look alike, the hall's zones have no walls between them, and the top shelves are above the cameras. |
+| `house_097`, `house_185`, `house_186`, `house_187`, `house_189` | 44 to 62 m², two or three rooms | Homes and a practice from SceneSmith's example scenes: 38 to 54 things in each that nobody here chose or placed, pictures and mirrors on the walls among them. |
 
 ```bash
 ./scripts/setup-world-assets.sh    # on the host, once
@@ -24,14 +26,20 @@ ros2 launch g1_bringup bringup.launch.py world:=home mode:=localization nav:=tru
 | `../config/sim_sensors_<world>.yaml` | `sim_sensors.yaml` with every prop in `object_bodies`. `sim.launch.py` takes `sim_sensors_<world>.yaml` when one exists. |
 | `../../g1_navigation/maps/<world>.{pgm,yaml}` | The occupancy grid, which localization picks for `world:=<world>`. |
 
-All but the plan are generated. The meshes and textures are not committed. `setup-world-assets.sh`
+`actors/<name>.yaml` says who walks through a world while it runs, and where;
+`../mjcf/actors/<name>.xml` is generated from it, and `actors:=<name>` adds it to the scene. See
+[Somebody walking](#somebody-walking).
+
+All but the plans are generated. The meshes and textures are not committed. `setup-world-assets.sh`
 fetches them into `workspace/assets/` (115 MB, plus a 361 MB download cache that can be deleted)
 through `tools/world_assets.py`. It runs that in a host venv at `~/ref/grove-worldgen`, which it
 creates if missing.
 
 The models come from Poly Haven, Google Scanned Objects, NVIDIA's kitchen set and, for the
 warehouse's racks, pallets and vehicles and the home's toilet and sinks, OpenRobotics' models on
-Gazebo Fuel. Every model becomes one OBJ per material and 1K diffuse PNGs:
+Gazebo Fuel. The houses' furniture is SceneSmith's, and is fetched only with
+`setup-world-assets.sh --houses`: 0.9 GB, read straight out of the houses' archives of 6 GB. Every
+model becomes one OBJ per material and 1K diffuse PNGs:
 
 - In metres, Z up.
 - Origin at the centre of its footprint on the floor.
@@ -39,6 +47,35 @@ Gazebo Fuel. Every model becomes one OBJ per material and 1K diffuse PNGs:
 - At most 20k triangles per mesh.
 
 `workspace/assets/manifest.yaml` records each one's source, licence and bounding box.
+
+## Somebody walking
+
+An actor is a body the simulator moves along a path: a model from the manifest (`asset`), or a
+person of simple shapes (`figure: person`, `top` for the colour of their clothes). Each point of the
+path has the place (x, y), how long they wait there (s) and how fast they go on (m/s); `round: true`
+starts over at the end. They walk facing the way they go, the cameras and the LiDAR see them, and
+they push what they walk into: keep the path out of the robot's.
+
+```bash
+~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --actors workspace/src/g1_bringup/worlds/actors/apartment_person.yaml
+ros2 launch g1_bringup bringup.launch.py world:=apartment actors:=apartment_person mode:=localization nav:=true
+```
+
+The builder refuses a path that touches a wall or a thing. In MuJoCo an actor is a
+[mocap body](https://mujoco.readthedocs.io/en/stable/modeling.html#cmocap), which nothing moves but
+the simulator: `simulate/src/scripted_motion.cc` in our fork of `unitree_mujoco` sets its place from
+the `path_<body>` numbers in the scene.
+
+## Floor plans to try the map editor on
+
+`tools/build_world.py --draw` draws a world as an architect might have, with each room's name in it,
+for the [map editor](../../canopy/editor/doc/guide.md)'s **Floor plan…**. With `--wall-shift` each
+wall is 5 cm up to that far from where it stands, as buildings differ from their plans:
+
+```bash
+~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py \
+    --plan workspace/src/g1_bringup/worlds/home.yaml --draw home.svg --wall-shift 0.3
+```
 
 ## Regenerating
 
@@ -48,6 +85,16 @@ After editing a plan or an asset, for the apartment (the default plan) and the o
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --plan workspace/src/g1_bringup/worlds/home.yaml
 ~/ref/grove-worldgen/.venv/bin/python workspace/src/g1_bringup/tools/build_world.py --plan workspace/src/g1_bringup/worlds/warehouse.yaml
+```
+
+A house's plan is itself generated, by `tools/import_house.py` from the house's archive
+(`House/scene_<number>.tar` of the
+[example scenes](https://huggingface.co/datasets/nepfaff/scenesmith-example-scenes)). It keeps the
+furniture as it stands, enlarges the rooms so that the robot can walk between it, and leaves the
+walls and doors to the builder:
+
+```bash
+python3 workspace/src/g1_bringup/tools/import_house.py scene_185.tar --name house_185
 ```
 
 The output is deterministic, so an unchanged plan gives byte-identical files. Commit a world's five
@@ -107,7 +154,10 @@ into, such as the home's study alcove, shows 0%, and a low share flags furniture
 ## Credits
 
 Poly Haven assets are CC0. NVIDIA's kitchen set, Google Scanned Objects and OpenRobotics' Gazebo
-Fuel models are CC BY 4.0.
+Fuel models are CC BY 4.0. The houses are houses 97, 185, 186, 187 and 189 of
+[SceneSmith](https://scenesmith.github.io/)'s
+[example scenes](https://huggingface.co/datasets/nepfaff/scenesmith-example-scenes) by Nicholas
+Pfaff et al., Apache 2.0.
 
 | Asset | Author | Source | Licence |
 |---|---|---|---|

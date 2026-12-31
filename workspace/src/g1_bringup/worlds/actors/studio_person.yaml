@@ -1,0 +1,14 @@
+# Somebody at home while the robot explores the studio: at the open end of the kitchen they go to and fro,
+# and stand before the chair and the bin that the robot is to map. canopy keeps none of it.
+#
+# tools/build_world.py --actors turns this into mjcf/actors/studio_person.xml; run it with
+# bringup.launch.py world:=studio actors:=studio_person.
+world: studio
+actors:
+  - body: person_1
+    figure: person
+    round: true
+    # x, y (m), how long they wait there (s), how fast they go on (m/s)
+    path:
+      - [-0.5, 2.1, 20, 0.5]
+      - [-0.5, 1.2, 20, 0.5]
